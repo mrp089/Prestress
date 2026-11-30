@@ -87,7 +87,17 @@ def load(case: str, root: Path) -> dict:
         except FileNotFoundError:
             return dict(residual=np.asarray(h["residual"], float),
                         stops=[], elastic=True)
-        return dict(residual=np.asarray(h["residual"], float),
+        # Draw the mixture run's own trajectory, not the elastic heart's.
+        # They are different simulations -- the elastic one needs 15
+        # iterations where the mixture needs 8 -- so borrowing the elastic
+        # curve puts the stopping markers nowhere near it.  Older ladders
+        # predate `residual` being recorded; fall back and say so.
+        traj = max((r.get("residual") or [] for r in rows), key=len)
+        if not traj:
+            print("  heart: ladder has no residual history, top panel falls "
+                  "back to the elastic run (markers will not lie on it)")
+            traj = h["residual"]
+        return dict(residual=np.asarray(traj, float),
                     stops=[(r["aim_iterations"], r["aim_residual"],
                             r["equilibrated_max"]) for r in rows],
                     elastic=False)
@@ -132,7 +142,11 @@ def main() -> None:
         ax.set_xlabel("AIM iteration")
         if col == 0:
             ax.set_ylabel(r"residual  $\max|U|$  [mm]")
-        ax.set_title(TITLES[case], fontsize=10)
+        title = TITLES[case]
+        if case == "heart" and not d["elastic"]:
+            # the panel is now the constrained mixture, not the elastic run
+            title += "\n(Gebauer23 mixture)"
+        ax.set_title(title, fontsize=10)
         ax.grid(alpha=0.25, lw=0.5, which="both")
         if stops:
             ax.legend(fontsize=8, loc="upper right")

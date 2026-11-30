@@ -293,3 +293,60 @@ model, which is why it grows as the model is asked to do more.
 floor should collapse towards the `embedded` behaviour. That has not been run
 here, so the paragraph above is the explanation most consistent with the
 measurements, not a demonstrated result.
+
+### What sets the floor, measured
+
+`scripts/diagnose_floor.py`. The mechanism is the same in both cases and is
+not a mystery: the AIM integrates its fibre forces **once**, on the imaged
+geometry, with the fibre directions as given. The equilibrated solve
+**convects** those directions with F and re-integrates. At the AIM's fixed
+point the two configurations coincide, so the only thing left between the two
+force fields is the rotation of the fibres between the stress-free reference
+and the image.
+
+| | aorta | heart |
+|---|---|---|
+| floor | 2.52e-2 mm | 5.33e-1 mm |
+| floor / model diagonal | 1.02e-4 | 2.42e-3 |
+| fibre rotation X -> image, median | 3.02 deg | 4.32 deg |
+| \|F-I\| principal, median | 0.0266 | 0.0617 |
+| \|f_follower - f_dead\| / max\|f_dead\|, median | 2.45e-3 | 1.02e-2 |
+| resultant of that difference | 1.3e-11 mN | 4.9e-12 mN |
+
+The force difference is **self-equilibrated** to roundoff. It is an internal
+redistribution, not a net load, which is why the floor is bounded and does not
+grow with iteration.
+
+**On the aorta this mechanism dominates.** The equilibrated displacement
+correlates with the local fibre rotation at +0.61 in log-log, and the elements
+in the top decile of rotation move 4.4x those in the bottom half.
+
+**On the heart it does not.** The correlation is +0.33 and the contrast only
+2.7x, and splitting the floor by material says why:
+
+| region | elements | median \|u\| | max \|u\| |
+|---|---|---|---|
+| active myocardium | 59,801 | 5.81e-2 | 4.36e-1 |
+| passive myocardium 2-4 | 57,441 | 3.8e-3 to 4.9e-2 | 5.38e-1 |
+| **great vessels (no fibres at all)** | 49,990 | **4.65e-2** | **5.36e-1** |
+
+The great vessels carry no myocardium and so no prescribed fibre stress
+whatever, and they still move 0.96x as much as the fibred myocardium, with a
+maximum that is essentially the whole model's floor. So on the heart the floor
+is a **global structural response** -- the soft, spring-supported great vessels
+take up a redistribution that originates elsewhere -- rather than the local
+fibre effect it is on the aorta. The magnitude follows from the perturbation
+being 4.2x larger *and* landing on a far more compliant structure (great
+vessels at `MUE 1.0` kPa, held by springs, against a clamped aortic wall).
+
+This is consistent with the cylinder, measured independently and by a different
+code path: `docs/corrections.md` §5 attributes **2.0e-6 mm** of its error budget
+to the "fibre-direction reference configuration", against a measured cylinder
+floor of **1.99e-6 mm**. Same mechanism, three-digit agreement, and small there
+because an axisymmetric inflation barely rotates the fibres.
+
+A caveat on what this does and does not show: a self-equilibrated perturbation
+anywhere displaces a compliant structure everywhere, so the weak spatial
+correlation on the heart does not by itself rule the convection mechanism out
+there -- it shows the response is global. Isolating the heart's budget the way
+`docs/corrections.md` §5 isolates the cylinder's has not been done.

@@ -151,6 +151,11 @@ def main() -> None:
         U = np.linalg.norm(x_eq - h.nodes, axis=1)
         rows.append(dict(threshold=thr, aim_residual=r_aim,
                          aim_iterations=aim.iterations,
+                         # the whole trajectory, not just where it stopped:
+                         # the convergence figure draws the curve the stops
+                         # sit on, and without this it has to borrow the
+                         # elastic heart's curve, which is a different run
+                         residual=[float(v) for v in aim.residual],
                          equilibrated_max=r_eq,
                          equilibrated_p50=float(np.percentile(U, 50)),
                          equilibrated_p99=float(np.percentile(U, 99)),
