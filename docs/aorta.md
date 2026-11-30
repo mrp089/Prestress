@@ -336,24 +336,42 @@ a constraint being enforced too softly; it is what a 5:1 sliver reports when it
 is stretched 1.30 next to a clamp. Enforcing J = 1 harder cannot fix a
 quadrature artifact of the element's own shape.
 
-And it is not free. One AIM iteration under `--laugon`:
+It also reaches the same answer. The two AIM trajectories agree to about
+0.4 % for three iterations before the paths separate:
+
+| AIM iteration | penalty max\|U\| [mm] | laugon max\|U\| [mm] |
+|---|---|---|
+| 1 | 1.445890 | 1.439421 |
+| 2 | 0.932600 | 0.927949 |
+| 3 | 0.426731 | 0.424881 |
+| 4 | 0.350045 | 0.218775 |
+
+And it is not free:
 
 | | penalty | `--laugon` |
 |---|---|---|
 | Newton solves, 1st AIM iteration | 154 | 19,158 |
-| augmentations | - | 16,719 |
-| wall clock, 1st AIM iteration | ~2 min | 71 min |
-| Newton solves, **all 18** iterations | 10,363 | - |
+| augmentations, 1st iteration | - | 16,719 |
+| wall clock per AIM iteration | ~2 min | 70, 81, 74, 90 min |
+| Newton solves, **all 18** iterations | **10,363** | - |
+| Newton solves, **first 4** iterations | ~1,500 | **88,865** |
 
 A single augmented-Lagrange iteration costs 124 times the penalty version's
-first iteration and 1.85 times the **entire** 18-iteration penalty run. At 71
-minutes an iteration the full run would need about 21 hours against a 24-hour
-wall limit, and write a gigabyte of plot file per iteration.
+first and 1.85 times the **entire** 18-iteration penalty run. Over the four
+iterations it managed, it spent 8.6 times the whole penalty run's Newton
+solves to cover 4/18 of the distance -- about 39 times the cost per unit of
+progress.
 
-That is the whole case for the default: `--laugon` is 100x the cost for a
-4x improvement in a quantity that was already four orders of magnitude below
-the discretisation error, and no improvement at all in the one place it was
-wanted.
+**It does not finish.** The run (job 34662141) died after 7 h 15 min, not at
+the wall clock but on the per-solve guard in `run_febio`: the solves get
+steadily harder, and the fifth exceeded the 7,200 s timeout at 34,066 Newton
+solves and still counting. So `--laugon` on this geometry is not a slow route
+to the same place; it is not a route to it.
+
+That is the whole case for the default: `--laugon` is ~39x the cost per unit
+of progress, and does not reach the end, for a 4x improvement in a quantity
+that was already four orders of magnitude below the discretisation error -- and
+no improvement at all in the one place it was wanted.
 
 The real lever is elsewhere: **a better wall mesh**. Extruding from a decimated
 lumen surface is the limitation; slivers appear where the surface is locally

@@ -159,19 +159,30 @@ def main() -> None:
             ax.loglog(xs, xs, "-", color="0.4", lw=1.2, label="identity")
             ax.loglog(r_aim, r_eq, "-o", color=c, ms=6, lw=1.6,
                       label="equilibrated")
-            floor = r_eq.min()
-            if r_eq.max() / floor > 3:          # a floor worth naming
+            # The floor is what you get for converging the AIM all the way,
+            # so read it at the tightest stop rather than as the minimum --
+            # on the heart the loosest stop happens to sit lowest, and
+            # r_eq.min() would name that instead.
+            floor = float(r_eq[np.argmin(r_aim)])
+            # Name it when the AIM tightened far more than the answer
+            # improved.  Testing r_eq.max()/floor instead would miss exactly
+            # the strongest case -- a ladder that is *already* on its floor at
+            # the loosest stop, which is flat and so looks like no floor.
+            if (r_aim.max() / r_aim.min()) / (r_eq.max() / r_eq.min()) > 3:
                 ax.axhline(floor, color=c, lw=0.9, ls="--", alpha=0.7)
                 ax.text(hi, floor * 1.15, f"floor {floor:.2e} mm",
                         ha="right", va="bottom", fontsize=8, color=c)
+            loc = "upper left"
             if case == "heart":
                 g = np.array(GEBAUER23_LADDER, float)
                 ax.loglog(g[:, 0], g[:, 2], "--^", color="0.45", ms=6,
                           lw=1.3, label="Gebauer23 (their LV)")
                 lo = min(lo, g[:, 2].min() * 0.4)
-                ax.set_xlim(lo, hi); ax.set_ylim(lo, hi)
+                # this ladder runs along the top of the axes, where an
+                # "upper left" legend would sit on top of it
+                loc = "lower right"
             ax.set_xlim(lo, hi); ax.set_ylim(lo, hi)
-            ax.legend(fontsize=8, loc="upper left")
+            ax.legend(fontsize=8, loc=loc)
         ax.set_xlabel(r"AIM residual at stop  [mm]")
         if col == 0:
             ax.set_ylabel("spurious displacement\nafter equilibration  [mm]")

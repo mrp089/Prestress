@@ -220,14 +220,76 @@ runs: prestress to a threshold, then switch on G&R and see where it settles.
 Two things stand out, and both are worth the manuscript's attention.
 
 **Their ratio is constant at 3-4x over three decades** -- "around half an
-order of magnitude", as they put it -- with no floor. The AIM on the cylinder
-and the aorta instead reaches a floor and stops improving (see
-`docs/aorta.md`). Whether that is a difference between the algorithms or
-between the equilibration operators (they integrate the full G&R evolution to
-a limit configuration; the ladders here solve one equilibrated elastic
-problem) is exactly what the heart ladder is there to separate, since it runs
-their material on our solver.
+order of magnitude", as they put it -- with no floor, while the ladders here
+reach a floor and stop improving. That was the open question the heart ladder
+was built to settle, since it runs *their* material through *our* operator.
 
-**Their prestressing takes 136 to 745 iterations where the AIM takes 15.**
+**Their prestressing takes 136 to 745 iterations where the AIM takes 3 to 8.**
 That is not a small constant factor, and it is the clearest argument for the
 AIM in the paper.
+
+### What the heart ladder measured
+
+`output/heart_equil/summary.json`, six thresholds, equilibration converged to
+`move < 1e-6 mm` in 17 iterations every time (cap 40, no truncation warning):
+
+| threshold [mm] | AIM iterations | AIM residual [mm] | equilibrated max [mm] | ratio |
+|---|---|---|---|---|
+| 3e-1 | 3 | 2.755e-1 | 4.442e-1 | 1.6 |
+| 1e-1 | 5 | 3.203e-2 | 5.336e-1 | 16.7 |
+| 3e-2 | 6 | 9.731e-3 | 5.286e-1 | 54.3 |
+| 1e-2 | 6 | 9.731e-3 | 5.286e-1 | 54.3 |
+| 3e-3 | 7 | 2.695e-3 | 5.317e-1 | 197 |
+| 1e-3 | 8 | 5.072e-4 | 5.329e-1 | 1051 |
+
+(The 3e-2 and 1e-2 rows are identical because the residual sequence crosses
+both thresholds at the same iteration -- five distinct configurations, not
+six.)
+
+The AIM residual falls by 543x. The spurious displacement does not move: it
+sits at 5.3e-1 mm throughout. The growing ratio is the same artefact flagged in
+`docs/aorta.md` -- a constant numerator over a shrinking denominator -- and
+must not be read as amplification.
+
+The heart is the strongest version of the result because it is **already on
+its floor at the loosest stop**. The cylinder and the aorta each have a regime
+where tightening the AIM pays, and then a knee; the heart has no such regime.
+Stopping at 3e-1 mm and stopping at 1e-3 mm give the same answer to within
+20 %, for 3 iterations instead of 8.
+
+### So the floor is the fixed-mass approximation, not the AIM
+
+With the material difference removed, only the operator is left -- and the
+repository had already measured that, on the cylinder, in `docs/growth.md`:
+
+| equilibration operator | mass | behaviour |
+|---|---|---|
+| `embedded` (exact mixture, full transient) | evolves | tracks the AIM residual one for one, ratio ~3, **no floor** |
+| fibre nodal forces (the black box used here) | **fixed** | floors at 1.995e-6 mm |
+| effective pressure (Eq. 9) | **fixed** | floors at 2.403e-3 mm |
+
+Gebauer et al. integrate the full G&R evolution, so their mixture can change
+mass until it *is* homeostatic near the image; their ratio of 3-4x with no
+floor is the `embedded` row, and the cylinder's exact-mixture ratio of ~3
+reproduces it. `equilibrated_forces_residual` instead prescribes sigma_h and
+holds mass fixed, and then asks where the wall comes to rest. If the
+prescribed homeostatic state is not consistent with the imaged geometry under
+the given loads and boundary conditions, no amount of AIM convergence can
+close that gap, because the AIM is not what is wrong.
+
+That reading also predicts the ordering of the three floors, and it holds:
+
+| case | floor [mm] | how much freedom the prescribed state has |
+|---|---|---|
+| cylinder | 1.99e-6 | analytic, sigma_h constructed consistent with the geometry |
+| aorta | 2.52e-2 | patient-specific geometry, one uniform sigma_h per family |
+| heart | 5.33e-1 | four chambers, springs, five families, parameters calibrated on a *systolic LV* and used at *end diastole* |
+
+So the floor is not an error bar on the AIM. It measures how far the
+prescribed homeostatic state is from the imaged one -- a statement about the
+model, which is why it grows as the model is asked to do more.
+
+**What would test this.** Let mass adapt in the equilibration step and the
+floor should collapse towards the `embedded` behaviour. That has not been run
+here, so the paragraph above is the explanation most consistent with the
+measurements, not a demonstrated result.

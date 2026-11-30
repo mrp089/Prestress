@@ -33,6 +33,7 @@ CONTENTS = {
     "ladders/cylinder_thresholds.json": "output/thresholds/summary.json",
     "ladders/aorta_equilibrated.json": "output/aorta_equil/summary.json",
     "ladders/heart_summary.json": "output/heart/summary_heart.json",
+    "ladders/heart_equilibrated.json": "output/heart_equil/summary.json",
     "aim/cylinder_aim.npz": "output/cylinder/aim_paper.npz",
     "aim/aorta_aim.npz": "output/p97/aim_nodal.npz",
     "aim/aorta_radius.npz": "output/p97/radius.npz",
