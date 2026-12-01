@@ -54,7 +54,7 @@ from prestress.ladder import (PHASES, collect_rows, load_iterates,
                               save_iterates, selected_iterates, write_row)
 from prestress.heart import CHAMBERS, cmm_fiber_families, heart_model, load_heart
 from prestress.kinematics import fiber_stress_tensors, nodal_forces_from_stress
-from prestress.params import (GEBAUER23, GEBAUER23_RHO0, PRESETS,
+from prestress.params import (GEBAUER23, GEBAUER23_RHO0, HOMEOSTASIS, PRESETS,
                               gebauer23_active_stress_kPa)
 from prestress.vtk import write_vtk
 
@@ -65,6 +65,12 @@ def main() -> None:
     ap.add_argument("--outdir", default="output/heart_equil")
     ap.add_argument("--thresholds", type=float, nargs="+",
                     default=[3e-1, 1e-1, 3e-2, 1e-2, 3e-3, 1e-3])
+    ap.add_argument("--homeostasis", choices=sorted(HOMEOSTASIS),
+                    default="diastasis",
+                    help="which homeostatic set: 'gebauer' is their Table 1, "
+                         "arterial stretches homeostatic at a systolic LV at "
+                         "120 mmHg; 'diastasis' is the cardiac estimate for "
+                         "this state (see params.MYOCARDIUM_DIASTASIS)")
     ap.add_argument("--active", action="store_true",
                     help="add the active muscle tone of Gebauer Eq. (8); off "
                          "by default, since this is an end-diastolic state")
@@ -112,16 +118,18 @@ def main() -> None:
 
     fibers, labels = cmm_fiber_families(h)
     rho = GEBAUER23_RHO0
-    sigmas = [GEBAUER23["myocytes"].sigma_h_kPa(rho)]
+    mix = HOMEOSTASIS[args.homeostasis]
+    sigmas = [mix["myocytes"].sigma_h_kPa(rho)]
     if args.active:
-        sigmas[0] += gebauer23_active_stress_kPa(GEBAUER23["myocytes"].lam_h)
-    sigmas += [GEBAUER23["collagen"].sigma_h_kPa(rho)] * 4
+        sigmas[0] += gebauer23_active_stress_kPa(mix["myocytes"].lam_h)
+    sigmas += [mix["collagen"].sigma_h_kPa(rho)] * 4
 
     print(f"nodes {model.n_node}  elements {model.n_elem}")
     print(f"elastin  c1 = {mat.phi_e * mat.c_e:.3f} kPa   k = {mat.K:.1f} kPa")
     for lab, sg in zip(labels, sigmas):
         print(f"  {lab:18s} sigma_h = {sg:7.4f} kPa")
     print(f"  total fibre stress  {sum(sigmas):7.4f} kPa"
+          f"   [{args.homeostasis}]"
           f"{'  (active tone on)' if args.active else ''}")
 
     feb_kw = dict(rtol=args.rtol, etol=args.etol,

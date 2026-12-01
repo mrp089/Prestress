@@ -268,6 +268,39 @@ Three ways forward, none of them free:
    is no longer Gebauer's mixture.
 3. **Keep it and report the gap**, which is what this document does.
 
+### A myocardium homeostatic at diastasis
+
+`params.MYOCARDIUM_DIASTASIS`, selected with `--homeostasis diastasis`,
+which is now the default. It keeps Gebauer's Fung constants `a` and `b` --
+there is still no cardiac alternative for those -- and changes only what the
+literature does constrain for a myocardium at this state:
+
+| | Gebauer (arterial) | here | why |
+|---|---|---|---|
+| myocyte xi | 0.60 | **0.70** | myocytes are ~70 % of normal ventricular myocardium by volume |
+| collagen xi | 0.10 | **0.03** | collagen volume fraction in a normal human LV is under 3 % |
+| myocyte lam_h | 1.10 | **1.05** | slack sarcomere length is 1.9-2.0 um and passive force appears only past ~2.15 um, so at diastasis the myocyte sits just above slack |
+| collagen lam_h | 1.062 | **1.01** | myocardial collagen is crimped and limits *end* diastolic filling; at diastasis it is barely engaged |
+| **total fibre sigma_h** | **24.68 kPa** | **2.16 kPa** | |
+
+| check | value |
+|---|---|
+| reported normal human end-diastolic myofiber stress | 2.21 +/- 0.58 kPa |
+| Laplace for this geometry at 8 mmHg | 2.68 (spherical) - 5.35 (cylindrical) kPa |
+| **this set** | **2.16 kPa**, myocyte 66 %, collagen 34 % |
+
+The myocyte carrying two thirds is the right ordering for diastasis, where
+titin dominates and collagen is still crimped; Gebauer's set has it the other
+way round, with collagen at five sixths, which is an artery.
+
+**What this is and is not.** It is an estimate assembled from physiology and
+reported stresses, not a calibration: `a` and `b` are still arterial, and no
+one has fitted a constrained mixture to myocardium. Three of the four changes
+rest on histology and sarcomere mechanics rather than on any mixture model,
+which is the best available footing but is not the same as a fit. The honest
+claim is that it is the right order of magnitude for the state we load,
+where Gebauer's is out by 4.6-9.2x.
+
 ### Their own ladder, for comparison
 
 Section 3.1 of Gebauer et al. runs exactly the experiment this repository

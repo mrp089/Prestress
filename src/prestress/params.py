@@ -175,6 +175,51 @@ GEBAUER23 = {
 GEBAUER23_ACTIVE = dict(sigma_act_kPa=54.0, lam_0=0.8, lam_max=1.4)
 
 
+# ---------------------------------------------------------------------------
+# A myocardium homeostatic at diastasis
+# ---------------------------------------------------------------------------
+# Gebauer et al. say plainly why their numbers are what they are: "Material
+# parameters for constrained mixture type models of the myocardium have not
+# yet been developed.  Hence, we adopted the material parameters and
+# homeostatic stretches from Braeu et al. (2016) who developed a model of
+# vascular G&R."  The stretches 1.1 and 1.062 and the fractions 0.6/0.1/0.3
+# are therefore *arterial*, and they are homeostatic at a systolic left
+# ventricle at 120 mmHg with active tone on.
+#
+# This set keeps their Fung constants a and b -- there is still no cardiac
+# alternative for those -- and changes only what the literature does constrain
+# for a myocardium at diastasis:
+#
+#   xi_m = 0.70   myocytes are roughly 70 % of normal ventricular myocardium
+#                 by volume, against their 0.60
+#   xi_c = 0.03   collagen volume fraction in a normal human left ventricle is
+#                 under 3 % (picrosirius red histology), against their 0.10
+#   lam_m = 1.05  cardiac slack sarcomere length is ~1.9-2.0 um and passive
+#                 force appears only beyond ~2.15 um, so at diastasis the
+#                 myocyte sits just above slack -- not at the 1.10 of an
+#                 artery's smooth muscle
+#   lam_c = 1.01  myocardial collagen is crimped and is what limits *end*
+#                 diastolic filling; at diastasis it is barely engaged, so it
+#                 carries a third of the fibre stress rather than five sixths
+#
+# Total fibre stress comes to 2.16 kPa, against a reported normal human
+# end-diastolic myofiber stress of 2.21 +/- 0.58 kPa and a Laplace estimate of
+# 2.68-5.35 kPa for this geometry at 8 mmHg (scripts/diastolic_sigma_h.py).
+# Gebauer's set gives 24.68 kPa here, 4.6-9.2x too high.
+#
+# This is an estimate assembled from physiology, not a calibration: a and b
+# are still arterial, and nobody has fitted a cardiac constrained mixture.
+MYOCARDIUM_DIASTASIS = {
+    "collagen": CMMConstituent("collagen", 0.03, a=568.0, b=11.2,
+                               lam_h=1.01, n_families=4),
+    "myocytes": CMMConstituent("myocytes", 0.70, a=7.6, b=11.4, lam_h=1.05),
+    "elastin": CMMConstituent("elastin", 0.27, a=72.0),
+}
+
+#: selectable homeostatic parameter sets for the myocardium
+HOMEOSTASIS = {"gebauer": GEBAUER23, "diastasis": MYOCARDIUM_DIASTASIS}
+
+
 def gebauer23_active_stress_kPa(lam: float = 1.1) -> float:
     """Active myocyte Cauchy stress at fibre stretch ``lam`` [kPa].
 
