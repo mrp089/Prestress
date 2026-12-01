@@ -35,6 +35,8 @@ from prestress import PRESETS
 from prestress.aim import make_force_solver, run_aim
 from prestress.febio import wall_model
 from prestress.growth import equilibrated_forces_residual
+from prestress.ladder import (PHASES, collect_rows, load_iterates,
+                              save_iterates, write_row)
 from prestress.kinematics import fiber_stress_tensors, nodal_forces_from_stress
 from prestress.material import fiber_cauchy_stress
 from prestress.vtk import write_vtk
@@ -60,14 +62,19 @@ def main() -> None:
     ap.add_argument("--opt-iter", type=int, default=30)
     ap.add_argument("--beta-max", type=float, default=8.0)
     ap.add_argument("--anderson", type=int, default=5)
-    ap.add_argument("--max-stop-residual", type=float, default=1.0,
-                    help="skip iterates looser than this [mm]; the "
-                         "first one or two are the undeformed guess "
-                         "and equilibrating from them says nothing")
+    ap.add_argument("--max-stop-residual", type=float, default=float("inf"),
+                    help="skip iterates looser than this [mm]; "
+                         "the default keeps every one")
     # this fixed point contracts 0.19 per iteration here and reaches
     # 2.4e-7 mm by step 10, well inside the cap -- unlike the heart
     ap.add_argument("--equil-max-iter", type=int, default=40)
     ap.add_argument("--equil-tol", type=float, default=1e-6)
+    ap.add_argument("--phase", choices=PHASES, default="all",
+                    help="'aim' runs the AIM and stores every iterate; "
+                         "'equil' equilibrates one of them (--iterate); "
+                         "'collect' merges the rows")
+    ap.add_argument("--iterate", type=int, default=None,
+                    help="which AIM iterate to equilibrate (--phase equil)")
     args = ap.parse_args()
 
     outdir = Path(args.outdir); outdir.mkdir(parents=True, exist_ok=True)
@@ -99,60 +106,87 @@ def main() -> None:
     # The AIM is a deterministic fixed point: iterate k is the same
     # configuration whether the run was told to stop there or carried on.  So
     # run it once to the tightest tolerance and equilibrate from every
-    # iterate -- the same ladder, every iterate a data point instead of six,
-    # and the AIM paid for once rather than six times.
-    solve = make_force_solver(model, mat, mat.pressure,
-                              outdir / "febio" / "aim", forces=forces,
-                              n_steps=args.n_steps, **feb_kw)
-    tol = min(args.thresholds)
-    print("=" * 72)
-    print(f"AIM to {tol:.1e} mm, equilibrating from every iterate")
-    print("=" * 72)
-    aim = run_aim(model, solve, max_iter=args.max_iter, tol=tol,
-                  beta_max=args.beta_max, anderson=args.anderson)
-    if not aim.converged:
-        print(f"!! AIM did not reach {tol:.1e} mm "
-              f"(stopped at {aim.residual[-1]:.3e})")
-    trajectory = [float(v) for v in aim.residual]
+    # iterate.  Those equilibrations share nothing -- each starts from its own
+    # stored X_k -- so they go out as a Slurm array.  See prestress.ladder.
+    def run_the_aim():
+        solve = make_force_solver(model, mat, mat.pressure,
+                                  outdir / "febio" / "aim", forces=forces,
+                                  n_steps=args.n_steps, **feb_kw)
+        tol = min(args.thresholds)
+        print("=" * 72)
+        print(f"AIM to {tol:.1e} mm")
+        print("=" * 72)
+        aim = run_aim(model, solve, max_iter=args.max_iter, tol=tol,
+                      beta_max=args.beta_max, anderson=args.anderson)
+        if not aim.converged:
+            print(f"!! AIM did not reach {tol:.1e} mm "
+                  f"(stopped at {aim.residual[-1]:.3e})")
+        save_iterates(outdir, aim.configs, aim.residual)
+        print(f"\nstored {len(aim.configs)} iterates; "
+              f"array range for the equil phase: 1-{len(aim.configs)}")
+        return aim.configs, [float(v) for v in aim.residual]
 
-    rows = []
-    for k, (X_k, r_k) in enumerate(zip(aim.configs, aim.residual), start=1):
+    def equilibrate(k: int, X_k, trajectory):
+        r_k = trajectory[k - 1]
         if r_k > args.max_stop_residual:
-            continue
-        tag = f"it{k:02d}"
-        print(f"\n-- iterate {k}: equilibrating from {r_k:.3e} mm")
+            print(f"iterate {k}: residual {r_k:.3e} mm is above the "
+                  f"{args.max_stop_residual} mm cut; nothing to do")
+            return None
+        print(f"-- iterate {k}: equilibrating from {r_k:.3e} mm")
         r_eq, x_eq, hist = equilibrated_forces_residual(
             model, mat, X_k, mesh.nodes, fibers,
-            outdir / "febio" / f"{tag}_equil", sigma=sig,
+            outdir / "febio" / f"it{k:02d}_equil", sigma=sig,
             n_steps=args.n_steps, max_iter=args.equil_max_iter,
             tol=args.equil_tol, **feb_kw)
 
         U = np.linalg.norm(x_eq - mesh.nodes, axis=1)
-        rows.append(dict(iteration=k, aim_residual=float(r_k),
-                         aim_iterations=k, residual=trajectory[:k],
-                         equilibrated_max=float(U.max()),
-                         equilibrated_p50=float(np.percentile(U, 50)),
-                         equilibrated_p99=float(np.percentile(U, 99)),
-                         equil_iterations=len(hist)))
+        row = dict(iteration=k, aim_residual=float(r_k), aim_iterations=k,
+                   # the whole trajectory on every row, so a ladder still in
+                   # progress still draws the full curve under its markers
+                   residual=trajectory,
+                   equilibrated_max=float(U.max()),
+                   equilibrated_p50=float(np.percentile(U, 50)),
+                   equilibrated_p99=float(np.percentile(U, 99)),
+                   equil_iterations=len(hist))
         print(f"   spurious displacement max {U.max():.4e}  "
               f"p99 {np.percentile(U, 99):.4e}  median "
               f"{np.percentile(U, 50):.4e} mm   (ratio to AIM "
               f"{U.max() / r_k:.2f})")
-        write_vtk(outdir / f"equilibrated_{tag}.vtk", mesh.nodes,
+        write_row(outdir, k, row)
+        write_vtk(outdir / f"equilibrated_it{k:02d}.vtk", mesh.nodes,
                   model.elements,
                   point_data={"spurious_displacement": x_eq - mesh.nodes,
                               "magnitude_mm": U},
-                  title=f"equilibrated state, AIM iterate {k} "
-                        f"({r_k:.2e} mm)")
-        np.savez_compressed(outdir / f"aim_{tag}.npz", X=X_k,
-                            residual=np.asarray(trajectory[:k]))
-        (outdir / "summary.json").write_text(json.dumps(rows, indent=2))
+                  title=f"equilibrated state, AIM iterate {k} ({r_k:.2e} mm)")
+        return row
 
-    (outdir / "summary.json").write_text(json.dumps(rows, indent=2))
-    print("\n AIM residual [mm]   equilibrated max [mm]   ratio")
-    for r in rows:
-        print(f"   {r['aim_residual']:.3e}          {r['equilibrated_max']:.3e}"
-              f"        {r['equilibrated_max'] / r['aim_residual']:.2f}")
+    if args.phase == "aim":
+        run_the_aim()
+        return
+
+    if args.phase == "equil":
+        if args.iterate is None:
+            raise SystemExit("--phase equil needs --iterate K")
+        configs, trajectory = load_iterates(outdir)
+        if not 1 <= args.iterate <= len(configs):
+            # the array range is fixed before the AIM has said how many
+            # iterates exist, so tasks past the end must exit 0 or an
+            # afterok dependency would never release the collect phase
+            print(f"iterate {args.iterate} is past the {len(configs)} the "
+                  f"AIM produced; nothing to do")
+            return
+        equilibrate(args.iterate, configs[args.iterate - 1], trajectory)
+        return
+
+    if args.phase == "collect":
+        rows = collect_rows(outdir)
+        print(f"collected {len(rows)} rows into {outdir}/summary.json")
+    else:
+        configs, trajectory = run_the_aim()
+        for k, X_k in enumerate(configs, start=1):
+            equilibrate(k, X_k, trajectory)
+        rows = collect_rows(outdir)
+
     print(f"\nwrote results to {outdir}")
 
 

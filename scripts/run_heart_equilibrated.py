@@ -49,6 +49,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from prestress.aim import run_aim
 from prestress.febio import read_node_log, run_febio, write_elastin_feb
 from prestress.growth import equilibrated_forces_residual
+from prestress.ladder import (PHASES, collect_rows, load_iterates,
+                              save_iterates, selected_iterates, write_row)
 from prestress.heart import CHAMBERS, cmm_fiber_families, heart_model, load_heart
 from prestress.kinematics import fiber_stress_tensors, nodal_forces_from_stress
 from prestress.params import (GEBAUER23, GEBAUER23_RHO0, PRESETS,
@@ -73,11 +75,21 @@ def main() -> None:
     # contracts at 0.42, so the library default of 12 stops it at
     # ~1e-4 mm -- which would show up in the ladder as a floor that
     # is nothing but a truncated fixed point.  Give it room.
-    ap.add_argument("--max-stop-residual", type=float, default=1.0,
-                    help="skip iterates looser than this [mm]; the first one "
-                         "or two are the undeformed guess and equilibrating "
-                         "from them costs a lot and says nothing")
+    # Every iterate gets an equilibrated run: they are independent and go
+    # out in parallel, so skipping the loose ones saves nothing and they are
+    # the only stops that can show the curve rising off the floor towards
+    # the identity line.  The cut is kept as an escape hatch, off by default.
+    ap.add_argument("--max-stop-residual", type=float, default=float("inf"),
+                    help="skip iterates looser than this [mm]; "
+                         "the default keeps every one")
     ap.add_argument("--equil-max-iter", type=int, default=40)
+    ap.add_argument("--phase", choices=PHASES, default="all",
+                    help="'aim' runs the AIM and stores every iterate; "
+                         "'equil' equilibrates one of them (--iterate); "
+                         "'collect' merges the rows.  The default runs all "
+                         "three serially")
+    ap.add_argument("--iterate", type=int, default=None,
+                    help="which AIM iterate to equilibrate (--phase equil)")
     ap.add_argument("--equil-tol", type=float, default=1e-6)
     ap.add_argument("--n-steps", type=int, default=10)
     ap.add_argument("--rtol", type=float, default=1e-6)
@@ -123,56 +135,70 @@ def main() -> None:
 
     # The AIM is a deterministic fixed point, so stopping it early only
     # truncates the sequence -- iterate k is the same configuration whether
-    # the run was told to stop there or carried on.  Running it once to the
-    # tightest tolerance and equilibrating from every iterate therefore gives
-    # the same ladder as one run per threshold, with every iterate as a data
-    # point instead of six, and without paying for the AIM six times over.
+    # the run was told to stop there or carried on.  So run it once to the
+    # tightest tolerance and equilibrate from every iterate.
+    #
+    # Those equilibrations share nothing: each starts from its own stored
+    # X_k.  Serially they are ~15 h on this mesh; as a Slurm array they are
+    # the longest single one, ~2 h.  See prestress.ladder.
     work = outdir / "febio" / "aim"
-    work.mkdir(parents=True, exist_ok=True)
-
-    def solve(X: np.ndarray, k: int) -> np.ndarray:
-        feb = write_elastin_feb(work / f"aim_{k:03d}.feb", model, mat,
-                                mat.pressure, coords=X, nodal_forces=forces,
-                                n_steps=args.n_steps, **feb_kw)
-        run_febio(feb)
-        return read_node_log(work / f"aim_{k:03d}_pos.txt", model.n_node)
-
-    tol = min(args.thresholds)
-    print("=" * 72)
-    print(f"AIM to {tol:.1e} mm, equilibrating from every iterate")
-    print("=" * 72)
-    aim = run_aim(model, solve, max_iter=args.max_iter, tol=tol,
-                  beta_max=args.beta_max, anderson=args.anderson)
-    if not aim.converged:
-        print(f"!! AIM did not reach {tol:.1e} mm "
-              f"(stopped at {aim.residual[-1]:.3e})")
-    trajectory = [float(v) for v in aim.residual]
 
     # Materials 1-4 carry the prescribed fibre stress; material 5, the great
     # vessels, has no myocardium and so no homeostatic state to sit in.  A
-    # global max is dominated by it -- it is the softest part of the model and
-    # spring-supported -- which measures the response of a region the
-    # prestressing never addressed.  Report both, and lead with the
-    # myocardium.
+    # whole-mesh max is dominated by it -- it is the softest part of the model
+    # and spring-supported -- which measures the response of a region the
+    # prestressing never addressed.  Report both, and lead with the myocardium.
     myo = h.myocardial_nodes() if h.material is not None else None
     if myo is None:
         print("!! mesh carries no material ids; myocardial metrics skipped")
 
-    rows = []
-    for k, (X_k, r_k) in enumerate(zip(aim.configs, aim.residual), start=1):
+    def run_the_aim():
+        work.mkdir(parents=True, exist_ok=True)
+
+        def solve(X: np.ndarray, k: int) -> np.ndarray:
+            feb = write_elastin_feb(work / f"aim_{k:03d}.feb", model, mat,
+                                    mat.pressure, coords=X,
+                                    nodal_forces=forces,
+                                    n_steps=args.n_steps, **feb_kw)
+            run_febio(feb)
+            return read_node_log(work / f"aim_{k:03d}_pos.txt", model.n_node)
+
+        tol = min(args.thresholds)
+        print("=" * 72)
+        print(f"AIM to {tol:.1e} mm")
+        print("=" * 72)
+        aim = run_aim(model, solve, max_iter=args.max_iter, tol=tol,
+                      beta_max=args.beta_max, anderson=args.anderson)
+        if not aim.converged:
+            print(f"!! AIM did not reach {tol:.1e} mm "
+                  f"(stopped at {aim.residual[-1]:.3e})")
+        save_iterates(outdir, aim.configs, aim.residual)
+        picked = selected_iterates(aim.residual, args.max_stop_residual)
+        print(f"\nstored {len(aim.configs)} iterates; "
+              f"{len(picked)} are at or below {args.max_stop_residual} mm "
+              f"and will be equilibrated: {picked}")
+        print(f"array range for the equil phase: 1-{len(aim.configs)} "
+              f"(iterates above the cut exit immediately)")
+        return aim.configs, [float(v) for v in aim.residual]
+
+    def equilibrate(k: int, X_k, trajectory):
+        r_k = trajectory[k - 1]
         if r_k > args.max_stop_residual:
-            continue
-        tag = f"it{k:02d}"
-        print(f"\n-- iterate {k}: equilibrating from {r_k:.3e} mm")
+            print(f"iterate {k}: residual {r_k:.3e} mm is above the "
+                  f"{args.max_stop_residual} mm cut; nothing to do")
+            return None
+        print(f"-- iterate {k}: equilibrating from {r_k:.3e} mm")
         r_eq, x_eq, hist = equilibrated_forces_residual(
             model, mat, X_k, h.nodes, fibers,
-            outdir / "febio" / f"{tag}_equil", sigma=sigmas,
+            outdir / "febio" / f"it{k:02d}_equil", sigma=sigmas,
             n_steps=args.n_steps, max_iter=args.equil_max_iter,
             tol=args.equil_tol, **feb_kw)
 
         U = np.linalg.norm(x_eq - h.nodes, axis=1)
-        row = dict(iteration=k, aim_residual=float(r_k),
-                   aim_iterations=k, residual=trajectory[:k],
+        row = dict(iteration=k, aim_residual=float(r_k), aim_iterations=k,
+                   # the whole trajectory on every row, so a ladder still in
+                   # progress still draws the full curve under its markers
+                   residual=trajectory,
                    equilibrated_max=float(U.max()),
                    equilibrated_p50=float(np.percentile(U, 50)),
                    equilibrated_p99=float(np.percentile(U, 99)),
@@ -182,26 +208,51 @@ def main() -> None:
             row.update(equilibrated_max_myo=float(Um.max()),
                        equilibrated_p50_myo=float(np.percentile(Um, 50)),
                        equilibrated_p99_myo=float(np.percentile(Um, 99)))
-            print(f"   spurious displacement   myocardium max "
-                  f"{Um.max():.4e}  p99 {np.percentile(Um, 99):.4e}  "
+            print(f"   myocardium  max {Um.max():.4e}  "
+                  f"p99 {np.percentile(Um, 99):.4e}  "
                   f"median {np.percentile(Um, 50):.4e} mm")
-            print(f"                           whole mesh max "
-                  f"{U.max():.4e}  p99 {np.percentile(U, 99):.4e}  "
+            print(f"   whole mesh  max {U.max():.4e}  "
+                  f"p99 {np.percentile(U, 99):.4e}  "
                   f"median {np.percentile(U, 50):.4e} mm")
         else:
             print(f"   spurious displacement max {U.max():.4e} mm")
-        rows.append(row)
 
-        write_vtk(outdir / f"equilibrated_{tag}.vtk", h.nodes, model.elements,
+        write_row(outdir, k, row)
+        write_vtk(outdir / f"equilibrated_it{k:02d}.vtk", h.nodes,
+                  model.elements,
                   point_data={"spurious_displacement": x_eq - h.nodes,
                               "magnitude_mm": U},
-                  title=f"equilibrated heart, AIM iterate {k} "
-                        f"({r_k:.2e} mm)")
-        np.savez_compressed(outdir / f"aim_{tag}.npz", X=X_k,
-                            residual=np.asarray(trajectory[:k]))
-        (outdir / "summary.json").write_text(json.dumps(rows, indent=2))
+                  title=f"equilibrated heart, AIM iterate {k} ({r_k:.2e} mm)")
+        return row
 
-    (outdir / "summary.json").write_text(json.dumps(rows, indent=2))
+    if args.phase == "aim":
+        run_the_aim()
+        return
+
+    if args.phase == "equil":
+        if args.iterate is None:
+            raise SystemExit("--phase equil needs --iterate K")
+        configs, trajectory = load_iterates(outdir)
+        if not 1 <= args.iterate <= len(configs):
+            # A Slurm array range is fixed at submit time, before the AIM has
+            # run and said how many iterates there are, so it is set
+            # generously.  Tasks past the end are a no-op and must exit 0, or
+            # an afterok dependency would never let the collect phase run.
+            print(f"iterate {args.iterate} is past the {len(configs)} the "
+                  f"AIM produced; nothing to do")
+            return
+        equilibrate(args.iterate, configs[args.iterate - 1], trajectory)
+        return
+
+    if args.phase == "collect":
+        rows = collect_rows(outdir)
+        print(f"collected {len(rows)} rows into {outdir}/summary.json")
+    else:                                            # "all", run it serially
+        configs, trajectory = run_the_aim()
+        for k, X_k in enumerate(configs, start=1):
+            equilibrate(k, X_k, trajectory)
+        rows = collect_rows(outdir)
+
     key = "equilibrated_max_myo" if myo is not None else "equilibrated_max"
     print(f"\n AIM residual [mm]   {key} [mm]   ratio")
     for r in rows:

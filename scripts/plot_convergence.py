@@ -213,7 +213,7 @@ def main() -> None:
                         xy=(0.97, 0.04), xycoords="axes fraction",
                         ha="right", va="bottom", fontsize=7.5, color=c)
         if col == 0:
-            ax.set_ylabel(r"residual  $\max|U|$  [mm]")
+            ax.set_ylabel(r"AIM residual  $\max|U|$  [mm]")
         else:
             ax.tick_params(labelleft=False)
         title = TITLES[case]
@@ -266,9 +266,12 @@ def main() -> None:
                           lw=1.3, label="Gebauer23 (their LV)")
             ax.legend(fontsize=8, loc=loc)
         ax.set_xlim(lo, hi); ax.set_ylim(lo, hi)
-        ax.set_xlabel(r"AIM residual at stop  [mm]")
+        # deliberately the same string as the top row's ylabel:
+        # it is the same number, read along a different axis
+        ax.set_xlabel(r"AIM residual  $\max|U|$  [mm]")
         if col == 0:
-            ax.set_ylabel("spurious displacement\nafter equilibration  [mm]")
+            ax.set_ylabel("after equilibrated G&R:\n"
+                          r"spurious displacement  $\max|u|$  [mm]")
         else:
             ax.tick_params(labelleft=False)
         ax.grid(alpha=0.25, lw=0.5, which="both")
@@ -277,7 +280,11 @@ def main() -> None:
         for ax in row:
             ax.set_box_aspect(1)
 
-    fig.suptitle("AIM convergence and the cost of stopping early", fontsize=12)
+    fig.suptitle("AIM convergence (top) and what survives "
+                 "equilibrated G&R (bottom)\n"
+                 "the AIM residual is the top row's y axis and "
+                 "the bottom row's x axis",
+                 fontsize=11)
     fig.tight_layout(h_pad=2.2)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(args.out, dpi=170)

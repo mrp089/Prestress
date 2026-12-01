@@ -6,6 +6,8 @@
 import sys
 from pathlib import Path
 
+import json
+
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
@@ -228,6 +230,37 @@ def test_heart_cmm_families_are_orthonormal():
     for d, want in zip(dirs[1:], (1.0, 0.0, np.cos(np.pi / 4), np.cos(np.pi / 4))):
         got = np.abs((d * dirs[0]).sum(1))
         assert np.allclose(got, want, atol=1e-10), (labels, got[:3], want)
+
+
+def test_ladder_phases_round_trip():
+    """The three phases talk through files, so that contract needs pinning."""
+    import tempfile
+
+    from prestress.ladder import (collect_rows, load_iterates, save_iterates,
+                                  selected_iterates, write_row)
+
+    configs = [np.full((4, 3), float(k)) for k in range(1, 6)]
+    residual = [1e0, 1e-1, 1e-2, 1e-3, 1e-4]
+
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        save_iterates(d, configs, residual)
+        back, res = load_iterates(d)
+        assert len(back) == len(configs)
+        assert res == residual
+        for a, b in zip(back, configs):
+            assert np.allclose(a, b)
+
+        # rows may be written out of order and with gaps -- an array task
+        # that failed must leave a hole, not a wrong answer
+        for k in (3, 1, 4):
+            write_row(d, k, dict(iteration=k, aim_residual=residual[k - 1]))
+        rows = collect_rows(d)
+        assert [r["iteration"] for r in rows] == [1, 3, 4]
+        assert json.loads((d / "summary.json").read_text()) == rows
+
+    assert selected_iterates(residual, 1e-2) == [3, 4, 5]
+    assert selected_iterates(residual, float("inf")) == [1, 2, 3, 4, 5]
 
 
 if __name__ == "__main__":
