@@ -18,8 +18,8 @@ eva.vtu
 output/aorta/logs/
 .DS_Store
 dist/
-data/
-figures/
+/data/
+/figures/
 
 # manuscript drafts, copied in for reference
 *.docx
