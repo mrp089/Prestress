@@ -7,14 +7,23 @@ LaTeX source of
 > reference configuration for constrained mixture modeling.*
 
 translated from `Prestress_20261112_MRP.docx` (revision 757, last modified
-2026-11-09) and set in the Springer Nature journal style that *Biomechanics and
-Modeling in Mechanobiology* (BMMB) uses.
+2026-11-09).
 
 ```bash
 make
 ```
 
-builds `manuscript.pdf` (16 pages). `make help` lists the other targets.
+builds `manuscript.pdf`: letter paper, 1 in margins, 11 pt, page number centred
+in the footer, 14 pages.
+
+```bash
+make submission
+```
+
+builds the same thing with line numbers in the margin, as
+`manuscript-lineno.pdf`. It is the same source — the target defines
+`\submission`, and the preamble turns `lineno` on when that is set — so the two
+PDFs never drift apart. `make help` lists the rest.
 
 ---
 
@@ -22,26 +31,41 @@ builds `manuscript.pdf` (16 pages). `make help` lists the other targets.
 
 | | |
 |---|---|
-| `manuscript.tex` | the whole article, one file, as Springer requires |
+| `manuscript.tex` | the whole article, one file |
 | `references.bib` | the 29 references, keys `ref01` … `ref29` = numbers [1] … [29] |
 | `figures/figure1-5.png` | the five figures, extracted from the .docx unchanged |
-| `style/sn-jnl.cls` | Springer Nature class, December 2024 version |
-| `style/bst/*.bst` | `sn-vancouver-num` (used), `sn-basic`, `sn-mathphys-num` |
-| `Makefile` | build, watch, latexdiff, re-fetch the class |
+| `style/bst/sn-vancouver-num.bst` | Springer's Vancouver numbered style |
+| `Makefile` | build, submission build, watch, latexdiff, re-fetch the `.bst` |
 
-Nothing has to be installed system-wide: the Makefile puts `style/` on
-`TEXINPUTS` and `style/bst/` on `BSTINPUTS`. `make fetch-class` re-downloads the
-class and the `.bst` files from
-[Springer Nature's LaTeX author support page](https://www.springernature.com/gp/authors/campaigns/latex-author-support)
-if you want a newer template.
+The only thing vendored is the bibliography style, which the Makefile reaches
+through `BSTINPUTS`, so nothing has to be installed system-wide. `make
+fetch-bst` re-downloads it from
+[Springer Nature's LaTeX author support page](https://www.springernature.com/gp/authors/campaigns/latex-author-support).
+
+Everything else is stock TeX Live: `geometry`, `newtx`, `amsmath`, `booktabs`,
+`array`, `caption`, `natbib`, `algorithm`/`algpseudocode`, `lineno`, `hyperref`.
+
+### If you want the BMMB layout back
+
+An earlier version of this folder was set in Springer Nature's `sn-jnl.cls`, the
+class *Biomechanics and Modeling in Mechanobiology* uses. It is in the history:
+
+```bash
+git show 00e082c:manuscript/manuscript.tex
+```
+
+and `git checkout 00e082c -- manuscript/` restores that whole version, class
+file included. Springer accepts any reasonable format at initial submission, so
+the plain layout here is fine to send.
 
 ## Reference style
 
 The Word manuscript cites numerically and formats its reference list in
-Vancouver style, so the class is loaded with `sn-vancouver-num`. BMMB itself
-publishes author–year; to switch, change the `\documentclass` option to
-`sn-basic` (that `.bst` is vendored too) and drop the `\nocite` block described
-below.
+Vancouver style, so this uses `natbib` in `numbers,sort&compress` mode with
+Springer's `sn-vancouver-num.bst`. `natbib` rather than the lighter `cite`
+package because that `.bst` writes author–year labels into `\bibitem`, which
+only `natbib` knows to ignore when numbering. `sort&compress` is what turns
+`\cite{ref08,ref13,ref14,ref15}` into "[8, 13–15]", as in the source.
 
 `sn-vancouver-num.bst` numbers in **citation order**. The Word reference list is
 *not* in citation order — reference [5], for instance, first appears in the
@@ -52,13 +76,14 @@ order. It has to stay the first citation-producing command in the file.
 ## How faithful the translation is
 
 The body text is verbatim: every character of the Word document's running text
-was diffed against the LaTeX source, and nothing was added, dropped or reworded
-— typos and all (e.g. "we generalize our tissue's hyperelastic material
-behavior as comprising", "This goes on to show that the method is not restricted
-to tissue compositions"). All 14 numbered equations, both tables, all 5 figures
-and all 61 citations carry over, with the same numbers.
+was diffed against the LaTeX source, and the built PDF was diffed against it
+again. Nothing was added, dropped or reworded — typos and all (e.g. "we
+generalize our tissue's hyperelastic material behavior as comprising", "This
+goes on to show that the method is not restricted to tissue compositions"). All
+14 numbered equations, both tables, all 5 figures and all 61 citations carry
+over, with the same numbers.
 
-What the journal format necessarily changed:
+What differs from the Word document:
 
 - **Cross-references.** Word spelled out "Eq. 1", "Fig. 3A", "the Table". These
   are now `\ref`s, so they renumber themselves. One wording change followed:
@@ -68,10 +93,7 @@ What the journal format necessarily changed:
   line numbers 1–18. It is now an `algorithm` float with `algpseudocode`, which
   reproduces the same 18 numbered lines and adds the float number
   ("Algorithm 1"; Word just said "Algorithm:").
-- **Headings.** The italic run-in headings (*Mouse aorta*, *Convergence and
-  residuals*, …) are `\bmhead`, the class's own fourth-level heading, so they
-  render bold, run into the paragraph, and pick up a trailing period. The
-  "REFERENCES" heading is likewise replaced by the class's own "References".
+- **The references heading.** Word's "REFERENCES" is LaTeX's "References".
 - **Units.** `0.33 mm` was italic math in Word; it is now `0.33\,\mathrm{mm}`
   via the `\unit` macro defined in the preamble.
 - **Bibliography.** Entries were recovered from the EndNote records embedded in
@@ -82,9 +104,13 @@ What the journal format necessarily changed:
   from the formatted list, where EndNote had already truncated two of the author
   lists with "et al."; those are marked in `references.bib`.
 
+Section numbering ("1. Introduction", "2.1 Governing equations"), the italic
+fourth-level headings (*Mouse aorta*, *Convergence and residuals*, …) and the
+"Figure 1." caption prefix all match the source.
+
 What the source document does not have, and neither does this: an abstract,
 keywords, author e-mail addresses, and the declarations (funding, competing
-interests, data availability) that BMMB requires at submission.
+interests, data availability) that BMMB asks for at submission.
 
 ## Figures
 
@@ -101,17 +127,18 @@ The panels `scripts/plot_convergence.py` and `scripts/visualize_prestress.py`
 draw are the analogous figures for a different computation, not these.
 Vector originals have to come from the authors.
 
-At `width=\textwidth` (372 pt = 5.15 in) the embedded bitmaps land at:
+At `width=\textwidth`, now 6.50 in on letter paper with 1 in margins, the
+embedded bitmaps land at:
 
 | | pixels | effective |
 |---|---|---|
-| figure 1 (schematic) | 1604 × 944 | 312 dpi |
-| figure 2 (convergence) | 2000 × 1086 | 389 dpi |
-| figure 3 (residuals, 3D) | 1441 × 631 | **280 dpi** |
-| figure 4 (prestretch glyphs, 3D) | 1499 × 1107 | **291 dpi** |
-| figure 5 (histograms) | 11411 × 6471 | 2217 dpi |
+| figure 1 (schematic) | 1604 × 944 | **247 dpi** |
+| figure 2 (convergence) | 2000 × 1086 | 308 dpi |
+| figure 3 (residuals, 3D) | 1441 × 631 | **222 dpi** |
+| figure 4 (prestretch glyphs, 3D) | 1499 × 1107 | **231 dpi** |
+| figure 5 (histograms) | 11411 × 6471 | 1756 dpi |
 
-Figures 3 and 4 fall just under Springer's 300 dpi floor for halftone and
-combination art. Figures 1, 2 and 5 are line art that would be better as
-vector PDF; figures 3 and 4 are volume renderings and will stay raster, so
-those two want a re-render rather than a format change.
+The wider text block costs about 50 dpi against the old journal layout, so
+figures 1, 3 and 4 are now under the 300 dpi that Springer asks for. Figures 1,
+2 and 5 are line art and want vector PDF; figures 3 and 4 are volume renderings
+and will stay raster, so those two want a re-render at print size.

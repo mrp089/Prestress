@@ -1,43 +1,73 @@
 %% An augmented iterative method for establishing a homeostatic prestressed
 %% reference configuration for constrained mixture modeling
 %%
-%% LaTeX translation of Prestress_20261112_MRP.docx, set in the Springer Nature
-%% journal style used by Biomechanics and Modeling in Mechanobiology (BMMB).
+%% LaTeX translation of Prestress_20261112_MRP.docx.
 %% See README.md for what the translation changed and what it kept verbatim.
+%%
+%%   make              plain manuscript
+%%   make submission   the same, with line numbers in the margin
 
-\documentclass[pdflatex,sn-vancouver-num]{sn-jnl}% Vancouver Numbered Reference Style
+\documentclass[11pt,letterpaper]{article}
 
-%%%% Standard Packages
-\usepackage{graphicx}%
-\usepackage{multirow}%
-\usepackage{amsmath,amssymb,amsfonts}%
-\usepackage{amsthm}%
-\usepackage{mathrsfs}%
-\usepackage[title]{appendix}%
-\usepackage{xcolor}%
-\usepackage{textcomp}%
-\usepackage{manyfoot}%
-\usepackage{booktabs}%
-\usepackage{algorithm}%
-\usepackage{algorithmicx}%
-\usepackage{algpseudocode}%
-%%%%
+\usepackage[letterpaper,margin=1in]{geometry}
+\usepackage[T1]{fontenc}
 
-\theoremstyle{thmstyleone}%
-\newtheorem{theorem}{Theorem}%
-\newtheorem{proposition}[theorem]{Proposition}%
-\theoremstyle{thmstyletwo}%
-\newtheorem{example}{Example}%
-\newtheorem{remark}{Remark}%
-\theoremstyle{thmstylethree}%
-\newtheorem{definition}{Definition}%
+%% amsmath and amssymb must precede newtxmath, and \Bbbk is defined by both.
+\usepackage{amsmath,amssymb}
+\let\Bbbk\relax
+\usepackage{newtxtext,newtxmath}
 
-\raggedbottom
+\usepackage{graphicx}
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage[labelsep=period]{caption}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage{lineno}
+\usepackage[hidelinks]{hyperref}
 
-%% units, so that "0.33 mm" keeps an upright unit and an unbreakable thin space
+%% sn-vancouver-num.bst writes natbib-style \bibitem labels and one macro of
+%% its own class; numeric natbib ignores the labels, this absorbs the macro.
+\providecommand{\bibcommenthead}{}
+
+%% Page number, centred in the footer.
+\pagestyle{plain}
+
+%% "1. Introduction" and "2.1 Governing equations", as in the source document.
+\renewcommand{\thesection}{\arabic{section}.}
+\renewcommand{\thesubsection}{\arabic{section}.\arabic{subsection}}
+
+%% "[8, 13-15]" rather than "[8,13,14,15]", as in the source document.
+\setcitestyle{citesep={,}}
+
+%% The source document's fourth-level headings: a standalone italic line.
+\newcommand{\bmhead}[1]{%
+  \par\medskip\noindent\textit{#1}\par\nobreak\smallskip}
+
+%% Units: upright, after an unbreakable thin space.
 \newcommand{\unit}[1]{\,\mathrm{#1}}
 
+\title{\bfseries An augmented iterative method for establishing a homeostatic
+prestressed reference configuration for constrained mixture modeling}
+
+\author{%
+  Shaiv Parikh\textsuperscript{1} \quad
+  Martin R Pfaller\textsuperscript{2} \quad
+  Sandra Loerakker\textsuperscript{1}\\[1em]
+  \normalsize\parbox{\dimexpr\textwidth-2\tabcolsep\relax}{\centering
+    \textsuperscript{1}Department of Biomedical Engineering, Eindhoven
+    University of Technology, Eindhoven, the Netherlands\\
+    \textsuperscript{2}Department of Biomedical Engineering, Yale University,
+    New Haven, USA}}
+
+\date{}
+
 \begin{document}
+
+%% Line numbers only when built for submission ("make submission", which
+%% defines \submission before the document is read).
+\ifdefined\submission\linenumbers\fi
 
 %%====================================================================%%
 %% The reference list of the source document is not in citation order.
@@ -48,23 +78,6 @@
 \nocite{ref01,ref02,ref03,ref04,ref05,ref06,ref07,ref08,ref09,ref10,
         ref11,ref12,ref13,ref14,ref15,ref16,ref17,ref18,ref19,ref20,
         ref21,ref22,ref23,ref24,ref25,ref26,ref27,ref28,ref29}
-
-\title[An augmented iterative method for a homeostatic prestressed reference
-configuration]{An augmented iterative method for establishing a homeostatic
-prestressed reference configuration for constrained mixture modeling}
-
-\author*[1]{\fnm{Shaiv} \sur{Parikh}}
-
-\author[2]{\fnm{Martin R} \sur{Pfaller}}
-
-\author[1]{\fnm{Sandra} \sur{Loerakker}}
-
-\affil*[1]{\orgdiv{Department of Biomedical Engineering}, \orgname{Eindhoven
-University of Technology}, \orgaddress{\city{Eindhoven}, \country{the
-Netherlands}}}
-
-\affil[2]{\orgdiv{Department of Biomedical Engineering}, \orgname{Yale
-University}, \orgaddress{\city{New Haven}, \country{USA}}}
 
 \maketitle
 
@@ -486,15 +499,18 @@ in Table~\ref{tab:params}.
   finite element models}
   \label{tab:params}
   % two equal half-width columns, as in the source document
-  \begin{tabular*}{\textwidth}{@{}p{\dimexpr0.5\textwidth-\tabcolsep\relax}%
-                               p{\dimexpr0.5\textwidth-\tabcolsep\relax}@{}}
+  % the two column widths plus the inter-column gap already make \textwidth,
+  % so this needs no stretchable glue and is a plain tabular
+  \begin{tabular}{@{}%
+      >{\raggedright\arraybackslash}p{\dimexpr0.5\textwidth-\tabcolsep\relax}%
+      >{\raggedright\arraybackslash}p{\dimexpr0.5\textwidth-\tabcolsep\relax}@{}}
     \toprule
     $c_{1}, c_{2}$ \cite{ref13} & $235\unit{kPa}$, $4.08$ \\
     $c_{e}$ \cite{ref26}        & $1000\unit{kPa}$ \\
     $K$                         & $1000 \cdot c_{e}$ \\
     $\lambda$ \cite{ref29}      & $1.1$ \\
-    \botrule
-  \end{tabular*}
+    \bottomrule
+  \end{tabular}
 \end{table}
 
 \bmhead{Analytical verification}
@@ -769,6 +785,7 @@ agreed well with the analytical solution. This makes homeostatic constrained
 mixture models more accessible for patient-specific growth and remodeling
 simulations in commercial and open-source software.
 
+\bibliographystyle{sn-vancouver-num}
 \bibliography{references}
 
 \end{document}
