@@ -62,6 +62,16 @@ def _find(root: Path, *candidates: str) -> Path:
     raise FileNotFoundError(str(root / candidates[0]))
 
 
+def _trajectory(rows):
+    """The longest AIM residual history any ladder row recorded, or None.
+
+    Every row stores the trajectory truncated at its own stop, so the
+    longest is the whole thing.
+    """
+    best = max((r.get("residual") or [] for r in rows), key=len, default=[])
+    return best or None
+
+
 def load(case: str, root: Path) -> dict:
     """Residual history and, where it exists, the equilibrated ladder."""
     if case == "cylinder":
@@ -74,10 +84,19 @@ def load(case: str, root: Path) -> dict:
                            for s in v["stops"]],
                     elastic=False)
     if case == "aorta":
-        res = np.load(_find(root, "p97/aim_nodal.npz",
-                            "aim/aorta_aim.npz"))["residual"]
         rows = json.loads(_find(root, "aorta_equil/summary.json",
                                 "ladders/aorta_equilibrated.json").read_text())
+        # Prefer the ladder's own trajectory over the standalone p97 run.
+        # They are different runs, and since min_quality went from 0.05 to
+        # 0.10 they are not even on the same mesh -- the two agree for three
+        # iterations and then part company.  Drawing one curve under the
+        # other's markers is the bug that was fixed for the heart.
+        res = _trajectory(rows)
+        if res is None:
+            print("  aorta: ladder has no residual history, top panel falls "
+                  "back to the standalone p97 run (markers may not lie on it)")
+            res = np.load(_find(root, "p97/aim_nodal.npz",
+                                "aim/aorta_aim.npz"))["residual"]
         return dict(residual=np.asarray(res, float),
                     stops=[(r["aim_iterations"], r["aim_residual"],
                             r["equilibrated_max"]) for r in rows],
@@ -99,15 +118,22 @@ def load(case: str, root: Path) -> dict:
         # iterations where the mixture needs 8 -- so borrowing the elastic
         # curve puts the stopping markers nowhere near it.  Older ladders
         # predate `residual` being recorded; fall back and say so.
-        traj = max((r.get("residual") or [] for r in rows), key=len)
-        if not traj:
+        traj = _trajectory(rows)
+        if traj is None:
             print("  heart: ladder has no residual history, top panel falls "
                   "back to the elastic run (markers will not lie on it)")
             traj = h["residual"]
+        # Materials 1-4 carry the prescribed fibre stress; the great
+        # vessels (material 5) carry none, so they have no homeostatic state
+        # to sit in and a whole-mesh max measures a region the prestressing
+        # never addressed -- and the great vessels, being the softest and
+        # spring-supported, dominate it.  Prefer the myocardial measure.
+        myo = all("equilibrated_max_myo" in r for r in rows)
+        key = "equilibrated_max_myo" if myo else "equilibrated_max"
         return dict(residual=np.asarray(traj, float),
-                    stops=[(r["aim_iterations"], r["aim_residual"],
-                            r["equilibrated_max"]) for r in rows],
-                    elastic=False)
+                    stops=[(r["aim_iterations"], r["aim_residual"], r[key])
+                           for r in rows],
+                    elastic=False, region="myocardium" if myo else None)
     raise SystemExit(case)
 
 
@@ -132,7 +158,11 @@ def main() -> None:
     if not data:
         raise SystemExit("no results found under " + str(args.root))
 
-    fig, axes = plt.subplots(2, len(data), figsize=(4.6 * len(data), 7.2),
+    # Every axes is square (set_box_aspect below), so the slots are square
+    # too -- otherwise the bottom row floats in a wider box and the two rows
+    # drift apart.  A square bottom row also puts the identity line at 45
+    # degrees, since its x and y limits are the same.
+    fig, axes = plt.subplots(2, len(data), figsize=(3.9 * len(data), 8.2),
                              squeeze=False)
 
     # One frame for all three panels, so the floors can be read against each
@@ -159,6 +189,7 @@ def main() -> None:
     top_ylim = (bot_lim[0], 10 ** np.ceil(np.log10(res_all.max())))
     top_xlim = (0, max(len(d["residual"]) for d in data.values()) + 1)
 
+    floors: dict[str, float] = {}
     for col, (case, d) in enumerate(data.items()):
         res, stops, c = d["residual"], d["stops"], COLOR[case]
 
@@ -212,8 +243,10 @@ def main() -> None:
             lo, hi = bot_lim
             xs = np.array([lo, hi])
             ax.loglog(xs, xs, "-", color="0.4", lw=1.2, label="identity")
-            ax.loglog(r_aim, r_eq, "-o", color=c, ms=6, lw=1.6,
-                      label="equilibrated")
+            lab = "equilibrated"
+            if d.get("region"):
+                lab += f" ({d['region']})"
+            ax.loglog(r_aim, r_eq, "-o", color=c, ms=6, lw=1.6, label=lab)
             # The floor is what you get for converging the AIM all the way,
             # so read it at the tightest stop rather than as the minimum --
             # on the heart the loosest stop happens to sit lowest, and
@@ -225,14 +258,7 @@ def main() -> None:
             # the loosest stop, which is flat and so looks like no floor.
             if (r_aim.max() / r_aim.min()) / (r_eq.max() / r_eq.min()) > 3:
                 ax.axhline(floor, color=c, lw=0.9, ls="--", alpha=0.7)
-                # a floor near the top of the frame needs its label *under*
-                # the line, or the text is clipped by the axes
-                frac = ((np.log10(floor) - np.log10(lo))
-                        / (np.log10(hi) - np.log10(lo)))
-                high = frac > 0.85
-                ax.text(lo * 1.6, floor * (0.78 if high else 1.3),
-                        f"floor {floor:.2e} mm", ha="left",
-                        va="top" if high else "bottom", fontsize=8, color=c)
+                floors[case] = floor
             loc = "lower right"
             if case == "heart":
                 g = np.array(GEBAUER23_LADDER, float)
@@ -246,18 +272,23 @@ def main() -> None:
         else:
             ax.tick_params(labelleft=False)
         ax.grid(alpha=0.25, lw=0.5, which="both")
-        ax.set_aspect("equal", adjustable="box")
+
+    for row in axes:
+        for ax in row:
+            ax.set_box_aspect(1)
 
     fig.suptitle("AIM convergence and the cost of stopping early", fontsize=12)
-    fig.tight_layout()
+    fig.tight_layout(h_pad=2.2)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(args.out, dpi=170)
     fig.savefig(args.out.with_suffix(".pdf"))
     print(f"wrote {args.out}  (+ .pdf)")
     for case, d in data.items():
+        f = floors.get(case)
         print(f"  {case:9s} {len(d['residual']):3d} iterations, "
               f"final {d['residual'][-1]:.3e} mm, "
-              f"{len(d['stops'])} equilibrated stops")
+              f"{len(d['stops'])} equilibrated stops"
+              + (f", floor {f:.3e} mm" if f else ""))
 
 
 if __name__ == "__main__":

@@ -55,6 +55,24 @@ class HeartMesh:
     fiber2: np.ndarray                # (n_node, 3)
     surfaces: dict[str, np.ndarray]   # name -> (n_facet, 6) tri6
     nodesets: dict[str, np.ndarray] = field(default_factory=dict)
+    material: np.ndarray | None = None   # (n_elem,) BACI material id, 1-5
+
+    # Materials 1-4 are myocardium and carry the prescribed fibre stress;
+    # material 5 is the great vessels, a soft isotropic support with no
+    # myocardium and so no homeostatic state of its own.
+    MYOCARDIUM = (1, 2, 3, 4)
+
+    def myocardial_nodes(self) -> np.ndarray:
+        """Boolean mask over nodes touched by a myocardial element.
+
+        Evaluating the equilibration over the whole mesh measures the great
+        vessels too, which were never given a homeostatic state to sit in.
+        """
+        if self.material is None:
+            raise ValueError("mesh carries no material ids")
+        m = np.zeros(len(self.nodes), dtype=bool)
+        m[self.elements[np.isin(self.material, self.MYOCARDIUM)]] = True
+        return m
 
     @property
     def n_node(self) -> int:
@@ -102,8 +120,10 @@ def load_heart(path: str, scale: float = 1.0,
             raise ValueError(f"surface {name!r} ({key}) has no boundary facets")
         out[name] = sel
         sets[name] = np.unique(sel)
+    mat = grid.cell_data.get("element-material")
+    mat = None if mat is None else np.asarray(mat)[tet]
     return HeartMesh(nodes=nodes, elements=cells, fiber1=f1, fiber2=f2,
-                     surfaces=out, nodesets=sets)
+                     surfaces=out, nodesets=sets, material=mat)
 
 
 #: end-diastolic chamber pressures [kPa].  The ventricular values are the ones

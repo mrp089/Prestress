@@ -73,6 +73,10 @@ def main() -> None:
     # contracts at 0.42, so the library default of 12 stops it at
     # ~1e-4 mm -- which would show up in the ladder as a floor that
     # is nothing but a truncated fixed point.  Give it room.
+    ap.add_argument("--max-stop-residual", type=float, default=1.0,
+                    help="skip iterates looser than this [mm]; the first one "
+                         "or two are the undeformed guess and equilibrating "
+                         "from them costs a lot and says nothing")
     ap.add_argument("--equil-max-iter", type=int, default=40)
     ap.add_argument("--equil-tol", type=float, default=1e-6)
     ap.add_argument("--n-steps", type=int, default=10)
@@ -117,65 +121,92 @@ def main() -> None:
     forces = nodal_forces_from_stress(h.nodes, model.elements,
                                       model.elem_type, S)
 
+    # The AIM is a deterministic fixed point, so stopping it early only
+    # truncates the sequence -- iterate k is the same configuration whether
+    # the run was told to stop there or carried on.  Running it once to the
+    # tightest tolerance and equilibrating from every iterate therefore gives
+    # the same ladder as one run per threshold, with every iterate as a data
+    # point instead of six, and without paying for the AIM six times over.
+    work = outdir / "febio" / "aim"
+    work.mkdir(parents=True, exist_ok=True)
+
+    def solve(X: np.ndarray, k: int) -> np.ndarray:
+        feb = write_elastin_feb(work / f"aim_{k:03d}.feb", model, mat,
+                                mat.pressure, coords=X, nodal_forces=forces,
+                                n_steps=args.n_steps, **feb_kw)
+        run_febio(feb)
+        return read_node_log(work / f"aim_{k:03d}_pos.txt", model.n_node)
+
+    tol = min(args.thresholds)
+    print("=" * 72)
+    print(f"AIM to {tol:.1e} mm, equilibrating from every iterate")
+    print("=" * 72)
+    aim = run_aim(model, solve, max_iter=args.max_iter, tol=tol,
+                  beta_max=args.beta_max, anderson=args.anderson)
+    if not aim.converged:
+        print(f"!! AIM did not reach {tol:.1e} mm "
+              f"(stopped at {aim.residual[-1]:.3e})")
+    trajectory = [float(v) for v in aim.residual]
+
+    # Materials 1-4 carry the prescribed fibre stress; material 5, the great
+    # vessels, has no myocardium and so no homeostatic state to sit in.  A
+    # global max is dominated by it -- it is the softest part of the model and
+    # spring-supported -- which measures the response of a region the
+    # prestressing never addressed.  Report both, and lead with the
+    # myocardium.
+    myo = h.myocardial_nodes() if h.material is not None else None
+    if myo is None:
+        print("!! mesh carries no material ids; myocardial metrics skipped")
+
     rows = []
-    for thr in sorted(args.thresholds, reverse=True):
-        tag = f"thr_{thr:.0e}".replace("-", "m").replace("+", "")
-        print("=" * 72)
-        print(f"AIM stopped at {thr:.1e} mm")
-        print("=" * 72)
-        work = outdir / "febio" / tag
-        work.mkdir(parents=True, exist_ok=True)
-
-        def solve(X: np.ndarray, k: int, _w=work) -> np.ndarray:
-            feb = write_elastin_feb(_w / f"aim_{k:03d}.feb", model, mat,
-                                    mat.pressure, coords=X,
-                                    nodal_forces=forces,
-                                    n_steps=args.n_steps, **feb_kw)
-            run_febio(feb)
-            return read_node_log(_w / f"aim_{k:03d}_pos.txt", model.n_node)
-
-        aim = run_aim(model, solve, max_iter=args.max_iter, tol=thr,
-                      beta_max=args.beta_max, anderson=args.anderson)
-        if not aim.converged:
-            print(f"!! AIM did not reach {thr:.1e} mm "
-                  f"(stopped at {aim.residual[-1]:.3e})")
-        r_aim = float(aim.residual[-1])
-
-        print(f"  equilibrating from the {r_aim:.3e} mm configuration")
+    for k, (X_k, r_k) in enumerate(zip(aim.configs, aim.residual), start=1):
+        if r_k > args.max_stop_residual:
+            continue
+        tag = f"it{k:02d}"
+        print(f"\n-- iterate {k}: equilibrating from {r_k:.3e} mm")
         r_eq, x_eq, hist = equilibrated_forces_residual(
-            model, mat, aim.X, h.nodes, fibers,
+            model, mat, X_k, h.nodes, fibers,
             outdir / "febio" / f"{tag}_equil", sigma=sigmas,
             n_steps=args.n_steps, max_iter=args.equil_max_iter,
             tol=args.equil_tol, **feb_kw)
 
         U = np.linalg.norm(x_eq - h.nodes, axis=1)
-        rows.append(dict(threshold=thr, aim_residual=r_aim,
-                         aim_iterations=aim.iterations,
-                         # the whole trajectory, not just where it stopped:
-                         # the convergence figure draws the curve the stops
-                         # sit on, and without this it has to borrow the
-                         # elastic heart's curve, which is a different run
-                         residual=[float(v) for v in aim.residual],
-                         equilibrated_max=r_eq,
-                         equilibrated_p50=float(np.percentile(U, 50)),
-                         equilibrated_p99=float(np.percentile(U, 99)),
-                         equil_iterations=len(hist)))
-        print(f"  -> spurious displacement: max {r_eq:.4e}  "
-              f"p99 {np.percentile(U, 99):.4e}  median "
-              f"{np.percentile(U, 50):.4e} mm   (ratio to AIM "
-              f"{r_eq / r_aim:.2f})")
+        row = dict(iteration=k, aim_residual=float(r_k),
+                   aim_iterations=k, residual=trajectory[:k],
+                   equilibrated_max=float(U.max()),
+                   equilibrated_p50=float(np.percentile(U, 50)),
+                   equilibrated_p99=float(np.percentile(U, 99)),
+                   equil_iterations=len(hist))
+        if myo is not None:
+            Um = U[myo]
+            row.update(equilibrated_max_myo=float(Um.max()),
+                       equilibrated_p50_myo=float(np.percentile(Um, 50)),
+                       equilibrated_p99_myo=float(np.percentile(Um, 99)))
+            print(f"   spurious displacement   myocardium max "
+                  f"{Um.max():.4e}  p99 {np.percentile(Um, 99):.4e}  "
+                  f"median {np.percentile(Um, 50):.4e} mm")
+            print(f"                           whole mesh max "
+                  f"{U.max():.4e}  p99 {np.percentile(U, 99):.4e}  "
+                  f"median {np.percentile(U, 50):.4e} mm")
+        else:
+            print(f"   spurious displacement max {U.max():.4e} mm")
+        rows.append(row)
+
         write_vtk(outdir / f"equilibrated_{tag}.vtk", h.nodes, model.elements,
                   point_data={"spurious_displacement": x_eq - h.nodes,
                               "magnitude_mm": U},
-                  title=f"equilibrated heart, AIM stopped at {thr:.0e} mm")
-        np.savez_compressed(outdir / f"aim_{tag}.npz", X=aim.X,
-                            residual=np.asarray(aim.residual))
+                  title=f"equilibrated heart, AIM iterate {k} "
+                        f"({r_k:.2e} mm)")
+        np.savez_compressed(outdir / f"aim_{tag}.npz", X=X_k,
+                            residual=np.asarray(trajectory[:k]))
+        (outdir / "summary.json").write_text(json.dumps(rows, indent=2))
 
     (outdir / "summary.json").write_text(json.dumps(rows, indent=2))
-    print("\n AIM residual [mm]   equilibrated max [mm]   ratio")
+    key = "equilibrated_max_myo" if myo is not None else "equilibrated_max"
+    print(f"\n AIM residual [mm]   {key} [mm]   ratio")
     for r in rows:
-        print(f"   {r['aim_residual']:.3e}          {r['equilibrated_max']:.3e}"
-              f"        {r['equilibrated_max'] / r['aim_residual']:.2f}")
+        print(f"   {r['aim_residual']:.3e}          {r[key]:.3e}"
+              f"        {r[key] / r['aim_residual']:.2f}")
     print(f"\nwrote results to {outdir}")
 
 

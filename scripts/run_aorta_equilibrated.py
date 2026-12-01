@@ -60,6 +60,14 @@ def main() -> None:
     ap.add_argument("--opt-iter", type=int, default=30)
     ap.add_argument("--beta-max", type=float, default=8.0)
     ap.add_argument("--anderson", type=int, default=5)
+    ap.add_argument("--max-stop-residual", type=float, default=1.0,
+                    help="skip iterates looser than this [mm]; the "
+                         "first one or two are the undeformed guess "
+                         "and equilibrating from them says nothing")
+    # this fixed point contracts 0.19 per iteration here and reaches
+    # 2.4e-7 mm by step 10, well inside the cap -- unlike the heart
+    ap.add_argument("--equil-max-iter", type=int, default=40)
+    ap.add_argument("--equil-tol", type=float, default=1e-6)
     args = ap.parse_args()
 
     outdir = Path(args.outdir); outdir.mkdir(parents=True, exist_ok=True)
@@ -88,44 +96,57 @@ def main() -> None:
     forces = nodal_forces_from_stress(mesh.nodes, model.elements,
                                       model.elem_type, S)
 
-    rows = []
-    for thr in sorted(args.thresholds, reverse=True):
-        tag = f"thr_{thr:.0e}".replace("-", "m").replace("+", "")
-        print("=" * 72)
-        print(f"AIM stopped at {thr:.1e} mm")
-        print("=" * 72)
-        solve = make_force_solver(model, mat, mat.pressure,
-                                  outdir / "febio" / tag, forces=forces,
-                                  n_steps=args.n_steps, **feb_kw)
-        aim = run_aim(model, solve, max_iter=args.max_iter, tol=thr,
-                      beta_max=args.beta_max, anderson=args.anderson)
-        if not aim.converged:
-            print(f"!! AIM did not reach {thr:.1e} mm "
-                  f"(stopped at {aim.residual[-1]:.3e})")
-        r_aim = float(aim.residual[-1])
+    # The AIM is a deterministic fixed point: iterate k is the same
+    # configuration whether the run was told to stop there or carried on.  So
+    # run it once to the tightest tolerance and equilibrate from every
+    # iterate -- the same ladder, every iterate a data point instead of six,
+    # and the AIM paid for once rather than six times.
+    solve = make_force_solver(model, mat, mat.pressure,
+                              outdir / "febio" / "aim", forces=forces,
+                              n_steps=args.n_steps, **feb_kw)
+    tol = min(args.thresholds)
+    print("=" * 72)
+    print(f"AIM to {tol:.1e} mm, equilibrating from every iterate")
+    print("=" * 72)
+    aim = run_aim(model, solve, max_iter=args.max_iter, tol=tol,
+                  beta_max=args.beta_max, anderson=args.anderson)
+    if not aim.converged:
+        print(f"!! AIM did not reach {tol:.1e} mm "
+              f"(stopped at {aim.residual[-1]:.3e})")
+    trajectory = [float(v) for v in aim.residual]
 
-        print(f"  equilibrating from the {r_aim:.3e} mm configuration")
+    rows = []
+    for k, (X_k, r_k) in enumerate(zip(aim.configs, aim.residual), start=1):
+        if r_k > args.max_stop_residual:
+            continue
+        tag = f"it{k:02d}"
+        print(f"\n-- iterate {k}: equilibrating from {r_k:.3e} mm")
         r_eq, x_eq, hist = equilibrated_forces_residual(
-            model, mat, aim.X, mesh.nodes, fibers,
+            model, mat, X_k, mesh.nodes, fibers,
             outdir / "febio" / f"{tag}_equil", sigma=sig,
-            n_steps=args.n_steps, **feb_kw)
+            n_steps=args.n_steps, max_iter=args.equil_max_iter,
+            tol=args.equil_tol, **feb_kw)
 
         U = np.linalg.norm(x_eq - mesh.nodes, axis=1)
-        rows.append(dict(threshold=thr, aim_residual=r_aim,
-                         aim_iterations=aim.iterations,
-                         equilibrated_max=r_eq,
+        rows.append(dict(iteration=k, aim_residual=float(r_k),
+                         aim_iterations=k, residual=trajectory[:k],
+                         equilibrated_max=float(U.max()),
                          equilibrated_p50=float(np.percentile(U, 50)),
                          equilibrated_p99=float(np.percentile(U, 99)),
                          equil_iterations=len(hist)))
-        print(f"  -> spurious displacement: max {r_eq:.4e}  "
+        print(f"   spurious displacement max {U.max():.4e}  "
               f"p99 {np.percentile(U, 99):.4e}  median "
               f"{np.percentile(U, 50):.4e} mm   (ratio to AIM "
-              f"{r_eq / r_aim:.2f})")
+              f"{U.max() / r_k:.2f})")
         write_vtk(outdir / f"equilibrated_{tag}.vtk", mesh.nodes,
                   model.elements,
                   point_data={"spurious_displacement": x_eq - mesh.nodes,
                               "magnitude_mm": U},
-                  title=f"equilibrated state, AIM stopped at {thr:.0e} mm")
+                  title=f"equilibrated state, AIM iterate {k} "
+                        f"({r_k:.2e} mm)")
+        np.savez_compressed(outdir / f"aim_{tag}.npz", X=X_k,
+                            residual=np.asarray(trajectory[:k]))
+        (outdir / "summary.json").write_text(json.dumps(rows, indent=2))
 
     (outdir / "summary.json").write_text(json.dumps(rows, indent=2))
     print("\n AIM residual [mm]   equilibrated max [mm]   ratio")
