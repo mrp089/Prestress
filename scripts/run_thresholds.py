@@ -56,10 +56,14 @@ def main() -> None:
     # panels of fig_convergence impossible to compare.  The default
     # now overlaps those two in absolute mm (1e-1 ... 1e-3) and then
     # runs far enough below to still show the cylinder's own knee,
-    # which sits near 2e-6 mm.
+    # which sits near 2e-6 mm.  Thresholds that land on an iteration
+    # already taken are skipped, and this mesh drops 1-2 decades per
+    # iteration, so a 3-1 ladder yields far fewer stops than rungs: the
+    # last three are what put points on the plateau rather than at the
+    # knee.
     ap.add_argument("--thresholds", type=float, nargs="+",
-                    default=[1e-1, 3e-2, 1e-2, 3e-3, 1e-3,
-                             3e-4, 1e-4, 3e-5, 1e-5, 3e-6],
+                    default=[1e-1, 3e-2, 1e-2, 3e-3, 1e-3, 3e-4, 1e-4,
+                             3e-5, 1e-5, 3e-6, 1e-6, 3e-7, 1e-7],
                     help="AIM residuals [mm] to stop at and "
                          "equilibrate from")
     args = ap.parse_args()

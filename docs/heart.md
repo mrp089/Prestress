@@ -289,6 +289,22 @@ So the floor is not an error bar on the AIM. It measures how far the
 prescribed homeostatic state is from the imaged one -- a statement about the
 model, which is why it grows as the model is asked to do more.
 
+Those three floors are what `fig_convergence` now shows in a single shared
+frame. Getting them into one frame meant rerunning the cylinder: its ladder
+was hardcoded `1e-1 ... 1e-11` and spanned 9.7 decades against the other
+two's 2.5, which is a choice of threshold list and not a property of the
+method. It now runs `1e-1 ... 1e-7`, overlapping the aorta and heart in
+absolute mm and still reaching its own plateau at 1.99e-6 mm. The cylinder
+drops 1-2 decades per AIM iteration, so most rungs of a 3-1 ladder land on a
+configuration already taken and are skipped: 13 thresholds give 8 stops.
+
+One caveat on reading the three against each other. The cylinder equilibrates
+with the embedded CMM material (`equilibrated_residual`, one exact solve)
+while the aorta and heart use the nodal-force fixed point
+(`equilibrated_forces_residual`). Its floor is therefore a cleaner
+measurement than theirs, not a like-for-like one, and unifying that is still
+open.
+
 **What would test this.** Let mass adapt in the equilibration step and the
 floor should collapse towards the `embedded` behaviour. That has not been run
 here, so the paragraph above is the explanation most consistent with the

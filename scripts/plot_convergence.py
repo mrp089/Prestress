@@ -137,11 +137,6 @@ def main() -> None:
 
     # One frame for all three panels, so the floors can be read against each
     # other instead of against three different axes.
-    res_all = np.concatenate([d["residual"] for d in data.values()])
-    top_ylim = (10 ** np.floor(np.log10(res_all.min())),
-                10 ** np.ceil(np.log10(res_all.max())))
-    top_xlim = (0, max(len(d["residual"]) for d in data.values()) + 1)
-
     pts = [v for d in data.values() for s_ in d["stops"] for v in s_[1:3]]
     g = np.array(pts, float)
     if len(g):
@@ -150,7 +145,19 @@ def main() -> None:
         bot_lim = (10 ** np.floor(np.log10(g.min())) * 0.5,
                    10 ** np.ceil(np.log10(g.max())))
     else:
-        bot_lim = top_ylim
+        res_all = np.concatenate([d["residual"] for d in data.values()])
+        bot_lim = (10 ** np.floor(np.log10(res_all.min())),
+                   10 ** np.ceil(np.log10(res_all.max())))
+
+    # The top row is cut at the same floor as the bottom one.  Every stopping
+    # threshold fires above it; what lies below is the cylinder running down
+    # to solver precision, which docs/corrections.md §6 is explicit is a
+    # property of the output and not of the method.  Letting it set the scale
+    # costs the other two panels four decades of resolution, so it is clipped
+    # and the panel says where the curve goes instead.
+    res_all = np.concatenate([d["residual"] for d in data.values()])
+    top_ylim = (bot_lim[0], 10 ** np.ceil(np.log10(res_all.max())))
+    top_xlim = (0, max(len(d["residual"]) for d in data.values()) + 1)
 
     for col, (case, d) in enumerate(data.items()):
         res, stops, c = d["residual"], d["stops"], COLOR[case]
@@ -170,6 +177,10 @@ def main() -> None:
         # iteration counts are integers; let matplotlib pick 5s or 10s but
         # never 2.5
         ax.xaxis.set_major_locator(MaxNLocator(integer=True, steps=[5, 10]))
+        if res.min() < top_ylim[0]:
+            ax.annotate(f"continues to {res.min():.1e} mm\n(solver precision)",
+                        xy=(0.97, 0.04), xycoords="axes fraction",
+                        ha="right", va="bottom", fontsize=7.5, color=c)
         if col == 0:
             ax.set_ylabel(r"residual  $\max|U|$  [mm]")
         else:
@@ -214,16 +225,19 @@ def main() -> None:
             # the loosest stop, which is flat and so looks like no floor.
             if (r_aim.max() / r_aim.min()) / (r_eq.max() / r_eq.min()) > 3:
                 ax.axhline(floor, color=c, lw=0.9, ls="--", alpha=0.7)
-                ax.text(hi, floor * 1.15, f"floor {floor:.2e} mm",
-                        ha="right", va="bottom", fontsize=8, color=c)
-            loc = "upper left"
+                # a floor near the top of the frame needs its label *under*
+                # the line, or the text is clipped by the axes
+                frac = ((np.log10(floor) - np.log10(lo))
+                        / (np.log10(hi) - np.log10(lo)))
+                high = frac > 0.85
+                ax.text(lo * 1.6, floor * (0.78 if high else 1.3),
+                        f"floor {floor:.2e} mm", ha="left",
+                        va="top" if high else "bottom", fontsize=8, color=c)
+            loc = "lower right"
             if case == "heart":
                 g = np.array(GEBAUER23_LADDER, float)
                 ax.loglog(g[:, 0], g[:, 2], "--^", color="0.45", ms=6,
                           lw=1.3, label="Gebauer23 (their LV)")
-                # this ladder runs along the top of the axes, where an
-                # "upper left" legend would sit on top of it
-                loc = "lower right"
             ax.legend(fontsize=8, loc=loc)
         ax.set_xlim(lo, hi); ax.set_ylim(lo, hi)
         ax.set_xlabel(r"AIM residual at stop  [mm]")
