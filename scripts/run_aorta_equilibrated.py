@@ -70,6 +70,11 @@ def main() -> None:
     # 2.4e-7 mm by step 10, well inside the cap -- unlike the heart
     ap.add_argument("--equil-max-iter", type=int, default=40)
     ap.add_argument("--equil-tol", type=float, default=1e-6)
+    ap.add_argument("--start-from", default=None,
+                    help="npz holding a reference configuration to start the "
+                         "AIM from, instead of the imaged geometry.  At "
+                         "130 mmHg the iteration stalls from a cold start; "
+                         "seeding it with the 97 mmHg answer is continuation")
     ap.add_argument("--phase", choices=PHASES, default="all",
                     help="'aim' runs the AIM and stores every iterate; "
                          "'equil' equilibrates one of them (--iterate); "
@@ -117,8 +122,14 @@ def main() -> None:
         print("=" * 72)
         print(f"AIM to {tol:.1e} mm")
         print("=" * 72)
+        X0 = None
+        if args.start_from:
+            z = np.load(args.start_from)
+            X0 = z["X"] if "X" in z else z[sorted(
+                k for k in z.files if k.startswith("X"))[-1]]
+            print(f"continuation: starting from {args.start_from}")
         aim = run_aim(model, solve, max_iter=args.max_iter, tol=tol,
-                      beta_max=args.beta_max, anderson=args.anderson)
+                      beta_max=args.beta_max, anderson=args.anderson, X0=X0)
         if not aim.converged:
             print(f"!! AIM did not reach {tol:.1e} mm "
                   f"(stopped at {aim.residual[-1]:.3e})")

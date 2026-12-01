@@ -125,6 +125,7 @@ def run_aim(
     max_backtrack: int = 4,
     tol: float | None = None,
     anderson: int = 0,
+    X0: np.ndarray | None = None,
 ) -> AIMResult:
     """Run Algorithm 1 and return the stress-free elastin configuration.
 
@@ -170,7 +171,11 @@ def run_aim(
     different effective steps in different parts of the mesh.
     """
     x_target = mesh.nodes.copy()
-    X = x_target.copy()          # X_1 <- x
+    # X_1 <- x unless a starting reference is handed in.  Seeding from a
+    # nearby converged solution is continuation: the aorta's fixed point
+    # exists at 130 mmHg but the iteration cannot reach it from the
+    # imaged geometry, and starting at the 97 mmHg answer walks it in.
+    X = x_target.copy() if X0 is None else np.asarray(X0, float).copy()
     beta = beta0
     res: list[float] = []
     chg: list[float] = []
