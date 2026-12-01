@@ -62,7 +62,10 @@ def main() -> None:
     # last three are what put points on the plateau rather than at the
     # knee.
     ap.add_argument("--thresholds", type=float, nargs="+",
-                    default=[1e-1, 3e-2, 1e-2, 3e-3, 1e-3, 3e-4, 1e-4,
+                    # 1e0 catches the very first iterate, where the
+                    # reference is still the imaged geometry and elastin sits
+                    # at its in vivo stretch: the no-prestress anchor
+                    default=[1e0, 1e-1, 3e-2, 1e-2, 3e-3, 1e-3, 3e-4, 1e-4,
                              3e-5, 1e-5, 3e-6, 1e-6, 3e-7, 1e-7],
                     help="AIM residuals [mm] to stop at and "
                          "equilibrate from")

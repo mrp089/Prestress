@@ -63,13 +63,13 @@ def _find(root: Path, *candidates: str) -> Path:
 
 
 def _decade_grid(ax) -> None:
-    """Horizontal grid lines, one per decade, and nothing else.
+    """Grid on the major ticks only -- one line per decade on a log axis.
 
     The minor log ticks put eight more lines inside every decade, which on a
     six-decade axis is denser than the data.
     """
     ax.grid(False, which="both")
-    ax.grid(True, axis="y", which="major", alpha=0.3, lw=0.5)
+    ax.grid(True, axis="both", which="major", alpha=0.3, lw=0.5)
     ax.set_axisbelow(True)
 
 
@@ -229,7 +229,7 @@ def main() -> None:
     # and the panel says where the curve goes instead.
     res_all = np.concatenate([d["residual"] for d in data.values()])
     top_ylim = (bot_lim[0], 10 ** np.ceil(np.log10(res_all.max())))
-    top_xlim = (0, max(len(d["residual"]) for d in data.values()) + 1)
+    top_xlim = (-0.6, max(len(d["residual"]) for d in data.values()) - 0.4)
 
     floors: dict[str, float] = {}
     for col, (case, d) in enumerate(data.items()):
@@ -237,13 +237,13 @@ def main() -> None:
 
         # --- top: residual against iteration ------------------------------
         ax = axes[0][col]
-        it = np.arange(1, len(res) + 1)
+        # X_1 = x_target in run_aim, so residual[0] is the error with no
+        # prestress at all -- plot it as iteration 0, which is what it is
+        it = np.arange(0, len(res))
         ax.semilogy(it, res, "-o", color=c, ms=4, lw=1.6, zorder=3)
-        for k, (i_stop, r_stop, _) in enumerate(stops):
-            ax.plot(i_stop, r_stop, "s", color="k", ms=6, mfc="white",
-                    mew=1.3, zorder=4,
-                    label="stopping threshold" if k == 0 else None)
-        ax.set_xlabel("AIM iteration")
+        # no marker per stop: every iterate is equilibrated now, so each
+        # one is a stop and the squares would sit on every point
+        ax.set_xlabel("AIM iteration   (0 = unprestressed)")
         ax.set_xlim(*top_xlim)
         ax.set_ylim(*top_ylim)
         # iteration counts are integers; let matplotlib pick 5s or 10s but
@@ -263,8 +263,6 @@ def main() -> None:
             title += "\n(Gebauer23 mixture)"
         ax.set_title(title, fontsize=10)
         _decade_grid(ax)
-        if stops:
-            ax.legend(fontsize=8, loc="upper right")
 
         if args.top_only:
             continue

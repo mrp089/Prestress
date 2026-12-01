@@ -20,3 +20,6 @@ output/aorta/logs/
 dist/
 data/
 figures/
+
+# manuscript drafts, copied in for reference
+*.docx
