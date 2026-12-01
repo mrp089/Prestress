@@ -177,14 +177,16 @@ def main() -> None:
     ap.add_argument("--root", type=Path, default=Path("output"))
     ap.add_argument("--out", type=Path,
                     default=Path("output/fig_convergence.png"))
+    ap.add_argument("--png", action="store_true",
+                    help="also write a PNG beside the PDF, to look at")
     ap.add_argument("--top-only", action="store_true",
                     help="just the AIM convergence row; useful while the "
                          "equilibrations that fill the bottom row are still "
                          "running")
     args = ap.parse_args()
 
-    import matplotlib
-    matplotlib.use("Agg")
+    from prestress.plotstyle import save, txt, use
+    use()
     import matplotlib.pyplot as plt
     from matplotlib.ticker import MaxNLocator
 
@@ -294,8 +296,9 @@ def main() -> None:
                 ax.set_xlim(lo, hi); ax.set_ylim(lo, hi)
                 ax.set_xlabel(r"AIM residual  $\max|U|$  [mm]")
                 if col == 0:
-                    ax.set_ylabel("after equilibrated G&R:\n"
-                                  r"spurious displacement  $\max|u|$  [mm]")
+                    ax.set_ylabel(txt("after equilibrated G&R:") + "\n"
+                                  + txt("spurious displacement  ")
+                                  + r"$\max|u|$" + txt("  [mm]"))
                 else:
                     ax.tick_params(labelleft=False)
                 _decade_grid(ax)
@@ -327,8 +330,9 @@ def main() -> None:
         # it is the same number, read along a different axis
         ax.set_xlabel(r"AIM residual  $\max|U|$  [mm]")
         if col == 0:
-            ax.set_ylabel("after equilibrated G&R:\n"
-                          r"spurious displacement  $\max|u|$  [mm]")
+            ax.set_ylabel(txt("after equilibrated G&R:") + "\n"
+                          + txt("spurious displacement  ")
+                          + r"$\max|u|$" + txt("  [mm]"))
         else:
             ax.tick_params(labelleft=False)
         _decade_grid(ax)
@@ -340,16 +344,14 @@ def main() -> None:
     if args.top_only:
         fig.suptitle("AIM convergence", fontsize=12)
     else:
-        fig.suptitle("AIM convergence (top) and what survives "
-                     "equilibrated G&R (bottom)\n"
-                     "the AIM residual is the top row's y axis and "
-                     "the bottom row's x axis",
+        fig.suptitle(txt("AIM convergence (top) and what survives "
+                         "equilibrated G&R (bottom)") + "\n"
+                     + txt("the AIM residual is the top row's y axis and "
+                           "the bottom row's x axis"),
                      fontsize=11)
     fig.tight_layout(h_pad=2.2)
-    args.out.parent.mkdir(parents=True, exist_ok=True)
-    fig.savefig(args.out, dpi=170)
-    fig.savefig(args.out.with_suffix(".pdf"))
-    print(f"wrote {args.out}  (+ .pdf)")
+    out = save(fig, args.out, png=args.png)
+    print(f"wrote {out}" + (f"  (+ .png)" if args.png else ""))
     for case, d in data.items():
         f = floors.get(case)
         print(f"  {case:9s} {len(d['residual']):3d} iterations, "
