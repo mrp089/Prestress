@@ -64,6 +64,27 @@ def latest_pos(d: Path) -> Path:
     return files[-1]
 
 
+def aim_residual_field(out: Path, run: str, iterate: int | None = None):
+    """``(nodes, elements, elem_type, x_k, extra)`` for an AIM iterate.
+
+    The AIM's stopping criterion is one number, ``max |U|``.  This is the
+    field behind it: where the loaded prestressed wall still fails to land
+    on the image, at whichever iteration you ask for.
+    """
+    from prestress.febio import wall_model
+    from run_aorta import SRC, build_wall
+    _, mesh, *_ = build_wall(out / "p97" / "radius.npz", SRC, 0.10)
+    model = wall_model(mesh)
+    d = out / run / "febio" / "aim"
+    files = sorted(p for p in d.glob("aim_*_pos.txt") if p.stat().st_size)
+    if not files:
+        raise FileNotFoundError(f"no AIM iterates under {d}")
+    f = files[-1] if iterate is None else files[iterate - 1]
+    print(f"  AIM residual field from {f.name} of {len(files)}")
+    return (mesh.nodes, model.elements, model.elem_type,
+            read_pos(f, model.n_node), {})
+
+
 def case_data(case: str, out: Path):
     """(nodes, elements, elem_type, x_eq, extra) at the tightest stop."""
     if case == "heart":
@@ -106,6 +127,12 @@ def main() -> None:
                     help="warp factor; default scales each model so its "
                          "largest motion is 6%% of its own diagonal")
     ap.add_argument("--no-clip", action="store_true")
+    ap.add_argument("--aim-run", default=None,
+                    help="draw the AIM residual field of this run directory "
+                         "(e.g. aorta_equil_97mmHg) instead of the "
+                         "equilibrated field")
+    ap.add_argument("--aim-iterate", type=int, default=None,
+                    help="which AIM iterate; the last one by default")
     args = ap.parse_args()
 
     import pyvista as pv
@@ -113,7 +140,11 @@ def main() -> None:
     from visualize_prestress import CASE_VIEW, _camera, clip_plane
 
     for case in args.cases:
-        nodes, elements, etyp, x_eq, extra = case_data(case, args.root)
+        if args.aim_run:
+            nodes, elements, etyp, x_eq, extra = aim_residual_field(
+                args.root, args.aim_run, args.aim_iterate)
+        else:
+            nodes, elements, etyp, x_eq, extra = case_data(case, args.root)
         u = x_eq - nodes
         mag = np.linalg.norm(u, axis=1)
         diag = float(np.linalg.norm(nodes.max(0) - nodes.min(0)))
@@ -167,7 +198,9 @@ def main() -> None:
                     view.get("elevation", 0.0))
         pl.reset_camera()
         pl.zoom_camera(1.0)
-        out = Path(args.outdir) / f"equilibrated3d_{case}.png"
+        tag = (f"aim3d_{args.aim_run}" if args.aim_run
+               else f"equilibrated3d_{case}")
+        out = Path(args.outdir) / f"{tag}.png"
         out.parent.mkdir(parents=True, exist_ok=True)
         pl.screenshot(str(out))
         pl.close()

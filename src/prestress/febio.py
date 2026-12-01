@@ -87,13 +87,31 @@ def cylinder_model(mesh: CylinderMesh) -> FEModel:
     )
 
 
-def wall_model(mesh) -> FEModel:
-    """A vessel wall extruded from a lumen surface: wedges, clamped rings."""
+def wall_model(mesh, k_outer: float = 0.0,
+               k_outer_tangential: float = 0.0) -> FEModel:
+    """A vessel wall extruded from a lumen surface: wedges, clamped rings.
+
+    ``k_outer`` adds external tissue support on the adventitia as a Robin
+    boundary condition, ``t = -k u`` along the surface normal -- the same
+    device the heart uses for the pericardium, and what Moireau et al. and
+    Baumler et al. use on the outer aortic wall.  Without it the only thing
+    holding the wall is the clamp at each opening, so a long unsupported
+    span such as the descending aorta is free in its soft bending modes.
+
+    Zero, the default, is the traction-free adventitia the manuscript uses,
+    so existing results are unchanged unless support is asked for.
+    """
+    surfaces, robin = {}, ()
+    if k_outer:
+        surfaces = {"adventitia": mesh.outer_facets}
+        robin = (("tissue", "adventitia", float(k_outer),
+                  float(k_outer_tangential)),)
     return FEModel(
         nodes=mesh.nodes, elements=mesh.wedges, facets=mesh.lumen_facets,
         elem_type="penta6", facet_type="tri3",
         nodesets={"rings": mesh.ring_nodes},
         bcs=(("clamp", "rings", (1, 1, 1)),),
+        surfaces=surfaces, robin=robin,
     )
 
 

@@ -70,6 +70,12 @@ def main() -> None:
     # 2.4e-7 mm by step 10, well inside the cap -- unlike the heart
     ap.add_argument("--equil-max-iter", type=int, default=40)
     ap.add_argument("--equil-tol", type=float, default=1e-6)
+    ap.add_argument("--k-outer", type=float, default=0.0,
+                    help="external tissue support on the adventitia "
+                         "[kPa/mm], as a Robin BC along the surface normal.  "
+                         "0 is the traction-free wall of the manuscript.  "
+                         "For scale, Pfaller et al. (2019) use 2.0 for the "
+                         "pericardium and Gebauer et al. 0.2")
     ap.add_argument("--start-from", default=None,
                     help="npz holding a reference configuration to start the "
                          "AIM from, instead of the imaged geometry.  At "
@@ -86,7 +92,7 @@ def main() -> None:
     outdir = Path(args.outdir); outdir.mkdir(parents=True, exist_ok=True)
     surf, mesh, radius, _, _ = build_wall(
         Path("output/aorta/radius.npz"), args.src, args.thickness_frac)
-    model = wall_model(mesh)
+    model = wall_model(mesh, k_outer=args.k_outer)
     nf = mesh.node_fields
     fibers = [nf["fib1"], nf["fib2"]]
 

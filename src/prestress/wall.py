@@ -57,6 +57,7 @@ class WallMesh:
     nodes: np.ndarray          # (n_node, 3) in vivo coordinates [mm]
     wedges: np.ndarray         # (n_elem, 6) 0-based, penta6 ordering
     lumen_facets: np.ndarray   # (n_facet, 3) 0-based, normal points into the lumen
+    outer_facets: np.ndarray   # (n_facet, 3) adventitia, normal points outward
     ring_nodes: np.ndarray     # node ids on the inlet/outlet rings (all layers)
     normals: np.ndarray        # (n_surf, 3) outward unit normals of the lumen surface
     radius: np.ndarray         # (n_surf,) local lumen radius [mm]
@@ -291,6 +292,9 @@ def extrude_wall(surf, thickness: np.ndarray, n_layers: int = 2,
     # pressure acts on the lumen; FEBio applies t = -p n, so the facet winding
     # has to give a normal pointing *into* the lumen
     lumen = faces[:, [0, 2, 1]].copy()
+    # the adventitial surface is the same triangles at the outermost layer,
+    # keeping the original winding so the normal points away from the lumen
+    outer = (faces + n_layers * n_surf).copy()
 
     edges = {}
     for a, b, c in faces:
@@ -314,12 +318,16 @@ def extrude_wall(surf, thickness: np.ndarray, n_layers: int = 2,
         fields = {k: v[used] for k, v in fields.items()}
         wedges = remap[wedges]
         lumen = remap[lumen]
+        outer = remap[outer]
         ring_nodes = remap[ring_nodes]
         ring_nodes = ring_nodes[ring_nodes >= 0]
         if (lumen < 0).any():
             lumen = lumen[~(lumen < 0).any(axis=1)]
+        if (outer < 0).any():
+            outer = outer[~(outer < 0).any(axis=1)]
 
     return WallMesh(nodes=nodes, wedges=wedges, lumen_facets=lumen,
+                    outer_facets=outer,
                     ring_nodes=ring_nodes, normals=nrm,
                     radius=np.zeros(n_surf), thickness=thickness,
                     n_layers=n_layers, n_surf=n_surf, node_fields=fields)
