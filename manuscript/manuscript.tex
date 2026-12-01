@@ -22,6 +22,8 @@
 \usepackage{booktabs}
 \usepackage{algorithm}
 \usepackage{algpseudocode}
+\usepackage{bm}
+\usepackage{upgreek}
 \usepackage[labelsep=period]{caption}
 \usepackage[numbers,sort&compress]{natbib}
 \usepackage{lineno}
@@ -44,6 +46,16 @@
 %% The source document's fourth-level headings: a standalone italic line.
 \newcommand{\bmhead}[1]{%
   \par\medskip\noindent\textit{#1}\par\nobreak\smallskip}
+
+%% Tensors and vectors are bold upright.  \mathbf covers the Latin letters;
+%% Greek needs upgreek for the upright shape and bm to embolden it, since
+%% \mathbf does not reach the Greek alphabet.
+\newcommand{\tens}[1]{\mathbf{#1}}
+\newcommand{\tsigma}{\bm{\upsigma}}
+\newcommand{\tvarepsilon}{\bm{\upvarepsilon}}
+
+%% The differential d of an integral is upright, the variable after it is not.
+\newcommand{\dd}{\mathrm{d}}
 
 %% Units: upright, after an unbreakable thin space.
 \newcommand{\unit}[1]{\,\mathrm{#1}}
@@ -177,7 +189,7 @@ geometry was verified against an analytical solution for a thin-walled cylinder.
 Consider the homeostatic configuration $\kappa_o$ of a soft tissue
 (Fig.~\ref{fig:1}). In the present study, $\kappa_o$ represents the \textit{in
 vivo} geometry obtained from medical images. According to constrained mixture
-theory, each material point $\boldsymbol{x}$ in $\kappa_o$ consists of
+theory, each material point $\tens{x}$ in $\kappa_o$ consists of
 $\alpha = 1 \dots N$ structurally significant constituents, which are
 represented in a locally averaged sense \cite{ref13,ref23}. In $\kappa_o$, the
 tissue is assumed to be in mechanobiological equilibrium; which means no G\&R
@@ -187,20 +199,20 @@ inertia, the balance of linear momentum yields the quasi-static equilibrium
 equation
 
 \begin{equation}\label{eq:1}
-  \nabla \cdot \boldsymbol{\sigma}\left(\boldsymbol{x}\right) = 0,
+  \nabla \cdot \tsigma{}\left(\tens{x}\right) = 0,
 \end{equation}
 
-where, $\boldsymbol{\sigma}$ is the total Cauchy stress of the tissue. This
+where, $\tsigma{}$ is the total Cauchy stress of the tissue. This
 stress is the sum of the contributions of the individual constituents,
-$\boldsymbol{\sigma} = \sum_{\alpha=1}^{N}
-\boldsymbol{\sigma}_{\mathrm{t}}^{\alpha}$, where
-$\boldsymbol{\sigma}_{\mathrm{t}}^{\alpha}$ is the Cauchy stress of constituent
+$\tsigma{} = \sum_{\alpha=1}^{N}
+\tsigma{}_{\mathrm{t}}^{\alpha}$, where
+$\tsigma{}_{\mathrm{t}}^{\alpha}$ is the Cauchy stress of constituent
 $\alpha$ at the tissue level, i.e.\ weighted by its mass fraction. Written in
 terms of the constituent contributions, Eq.~\ref{eq:1} becomes
 
 \begin{equation}\label{eq:2}
-  \nabla \cdot \left(\boldsymbol{\sigma}_{\mathrm{t}}^{1} + \dots
-  \boldsymbol{\sigma}_{\mathrm{t}}^{N}\right) = 0.
+  \nabla \cdot \left(\tsigma{}_{\mathrm{t}}^{1} + \dots
+  \tsigma{}_{\mathrm{t}}^{N}\right) = 0.
 \end{equation}
 
 In cardiovascular tissues, elastin, collagen, and smooth muscle cells or
@@ -217,30 +229,30 @@ stresses, are prescribed in the model and known \textit{a priori}.
 Eq.~\ref{eq:2} can then be rewritten as
 
 \begin{equation}\label{eq:3}
-  \nabla \cdot \boldsymbol{\sigma}_{\mathrm{t}}^{e}
-  + \sum_{ef=1}^{N-1} \boldsymbol{f}^{ef} = 0,
+  \nabla \cdot \tsigma{}_{\mathrm{t}}^{e}
+  + \sum_{ef=1}^{N-1} \tens{f}^{ef} = 0,
 \end{equation}
 
-where $\boldsymbol{f}^{ef}\ \left(= \nabla \cdot
-\boldsymbol{\sigma}_{\mathrm{t}}^{ef}\right)$ are the body forces from the
+where $\tens{f}^{ef}\ \left(= \nabla \cdot
+\tsigma{}_{\mathrm{t}}^{ef}\right)$ are the body forces from the
 embedded fiber families acting on elastin. Eq.~\ref{eq:3} thus describes the
 mechanical equilibrium condition of elastin, loaded by the \textit{in vivo}
 traction and body forces. Together with the constitutive description for elastin
-stress, i.e., $\boldsymbol{\sigma}_{\mathrm{t}}^{e} = \frac{1}{J}
-\boldsymbol{G}_{e} \frac{\partial \psi^{e}(\boldsymbol{G}_{e})}{\partial
-\boldsymbol{C}_{\mathrm{e}}} \boldsymbol{G}_{e}^{T}$ (where,
-$\boldsymbol{G}_{e} = \frac{\partial \boldsymbol{x}}{\partial
-\boldsymbol{X}_{e}}$, $\boldsymbol{X}_{e}$ is the material position of elastin
-in the stress-free configuration, $\boldsymbol{C}_{e} = \boldsymbol{G}_{e}^{T}
-\boldsymbol{G}_{e}$, $J = \det(\boldsymbol{G}_{e})$, and $\psi^{e}$ is the
+stress, i.e., $\tsigma{}_{\mathrm{t}}^{e} = \frac{1}{J}
+\tens{G}_{e} \frac{\partial \psi^{e}(\tens{G}_{e})}{\partial
+\tens{C}_{\mathrm{e}}} \tens{G}_{e}^{T}$ (where,
+$\tens{G}_{e} = \frac{\partial \tens{x}}{\partial
+\tens{X}_{e}}$, $\tens{X}_{e}$ is the material position of elastin
+in the stress-free configuration, $\tens{C}_{e} = \tens{G}_{e}^{T}
+\tens{G}_{e}$, $J = \det(\tens{G}_{e})$, and $\psi^{e}$ is the
 strain energy density function of elastin), and boundary conditions,
 Eq.~\ref{eq:3} defines a boundary value problem for the displacement field
-$\boldsymbol{U}_{e}\ (= \boldsymbol{x} - \boldsymbol{X}_{e})$ of elastin
-\cite{ref24}. Since the current position $\boldsymbol{x}$ is known from medical
+$\tens{U}_{e}\ (= \tens{x} - \tens{X}_{e})$ of elastin
+\cite{ref24}. Since the current position $\tens{x}$ is known from medical
 imaging, the solution of Eq.~\ref{eq:3} leads to the stress-free configuration
-of elastin, $\boldsymbol{X}_{e}$. Once $\boldsymbol{X}_{e}$ is determined,
-$\boldsymbol{\sigma}_{\mathrm{t}}^{e}$ can be determined from the constitutive
-description via $\boldsymbol{G}_{e}$.
+of elastin, $\tens{X}_{e}$. Once $\tens{X}_{e}$ is determined,
+$\tsigma{}_{\mathrm{t}}^{e}$ can be determined from the constitutive
+description via $\tens{G}_{e}$.
 
 \begin{figure}[h]
   \centering
@@ -249,12 +261,12 @@ description via $\boldsymbol{G}_{e}$.
   isotropic ground substance (or elastin $e$) and embedded fiber families that
   turn over ($ef$), represented by an equivalent isotropic elastin model.
   $\kappa_o$ is under mechanical homeostasis. An additive split is created in
-  terms $\boldsymbol{F}_{in\ vivo}$ and $\boldsymbol{F}_{ef}$ which are the
-  forces generated by traction $\boldsymbol{t}(\boldsymbol{x})$ acting on the
-  boundary $ds$ of $\kappa_o$ and the traction from the embedded fiber families
-  ($\boldsymbol{t}_{ef}$) that turn over. A net force
-  $\boldsymbol{F}_{effective}$ is carried by the elastin. $\mathrm{N}$,
-  $\nabla \mathrm{N}$, and $dv$ are the shape functions, gradient of shape
+  terms $\tens{F}_{in\ vivo}$ and $\tens{F}_{ef}$ which are the
+  forces generated by traction $\tens{t}(\tens{x})$ acting on the
+  boundary $\dd s$ of $\kappa_o$ and the traction from the embedded fiber families
+  ($\tens{t}_{ef}$) that turn over. A net force
+  $\tens{F}_{effective}$ is carried by the elastin. $\mathrm{N}$,
+  $\nabla \mathrm{N}$, and $\dd v$ are the shape functions, gradient of shape
   functions and a differential volume element in $\kappa_o$, respectively.}
   \label{fig:1}
 \end{figure}
@@ -264,163 +276,163 @@ description via $\boldsymbol{G}_{e}$.
 The finite element formulation is derived from the weak form of the governing
 differential equation, which, in our case, is Eq.~\ref{eq:1}. In solid
 mechanics, the weak form can also be written in terms of virtual work, where a
-virtual displacement $\delta\boldsymbol{u}$ is considered as the weighting
+virtual displacement $\delta\tens{u}$ is considered as the weighting
 function \cite{ref25}. As per the Principle of Virtual Work (PVW), the virtual
 work is zero for a body in equilibrium. Therefore, the weak form (or virtual
 work) of Eq.~\ref{eq:1} can be written as \cite{ref25}:
 
 \begin{equation}\label{eq:4}
-  \delta W = \int \left(\nabla \cdot \boldsymbol{\sigma}\right) \cdot
-  \delta\boldsymbol{u}\ dv = 0,
+  \delta W = \int \left(\nabla \cdot \tsigma{}\right) \cdot
+  \delta\tens{u}\ \dd v = 0,
 \end{equation}
 
-where, $\delta W$ is the virtual work, and $dv$ is the volume element of the
+where, $\delta W$ is the virtual work, and $\dd v$ is the volume element of the
 tissue (Fig.~\ref{fig:1}). After applying integration by parts and Gauss's
 divergence theorem \cite{ref25}, Eq.~\ref{eq:4} can be represented in terms of
 internal virtual work and external virtual work:
 
 \begin{equation}\label{eq:5}
   \delta W = \delta W_{int} - \delta W_{ext}
-  = \int \boldsymbol{\sigma} : \delta\boldsymbol{\varepsilon}\ dv
-  - \int \boldsymbol{t} \cdot \delta\boldsymbol{u}\ ds = 0,
+  = \int \tsigma{} : \delta\tvarepsilon{}\ \dd v
+  - \int \tens{t} \cdot \delta\tens{u}\ \dd s = 0,
 \end{equation}
 
-where, $\boldsymbol{t}$ is the (\textit{in vivo}) surface traction on the tissue
-and $ds$ is the area element of the tissue's surface (Fig.~\ref{fig:1}).
-$\delta\boldsymbol{\varepsilon}$ $\left(= \frac{1}{2}\left(\nabla
-\delta\boldsymbol{u} + {\nabla \delta\boldsymbol{u}}^{T}\right)\right)$ is the
+where, $\tens{t}$ is the (\textit{in vivo}) surface traction on the tissue
+and $\dd s$ is the area element of the tissue's surface (Fig.~\ref{fig:1}).
+$\delta\tvarepsilon{}$ $\left(= \frac{1}{2}\left(\nabla
+\delta\tens{u} + {\nabla \delta\tens{u}}^{T}\right)\right)$ is the
 virtual strain tensor. From Eqs.~\ref{eq:2} and \ref{eq:3}, Eq.~\ref{eq:5} can
 be reformulated as:
 
 \begin{equation}\label{eq:6}
-  \delta W = \int \left(\boldsymbol{\sigma}_{\mathrm{t}}^{e}
-  + \sum_{ef=1}^{N-1} \boldsymbol{\sigma}_{\mathrm{t}}^{ef}\right) :
-  \delta\boldsymbol{\varepsilon}\ dv
-  - \int \boldsymbol{t} \cdot \delta\boldsymbol{u}\ ds = 0,
+  \delta W = \int \left(\tsigma{}_{\mathrm{t}}^{e}
+  + \sum_{ef=1}^{N-1} \tsigma{}_{\mathrm{t}}^{ef}\right) :
+  \delta\tvarepsilon{}\ \dd v
+  - \int \tens{t} \cdot \delta\tens{u}\ \dd s = 0,
 \end{equation}
 
 which is nothing but
 
 \begin{equation}\label{eq:7}
-  \delta W = \int \boldsymbol{\sigma}_{\mathrm{t}}^{e} :
-  \delta\boldsymbol{\varepsilon}\ dv
-  + \int \left(\sum_{ef=1}^{N-1} \boldsymbol{t}^{ef}\right) \cdot
-  \delta\boldsymbol{u}\ ds
-  - \int \boldsymbol{t} \cdot \delta\boldsymbol{u}\ ds = 0.
+  \delta W = \int \tsigma{}_{\mathrm{t}}^{e} :
+  \delta\tvarepsilon{}\ \dd v
+  + \int \left(\sum_{ef=1}^{N-1} \tens{t}^{ef}\right) \cdot
+  \delta\tens{u}\ \dd s
+  - \int \tens{t} \cdot \delta\tens{u}\ \dd s = 0.
 \end{equation}
 
 The discretized form of Eq.~\ref{eq:6} can be expressed in terms of nodal
-virtual displacements $\delta\boldsymbol{u}_{a}$ at a typical node $a$ for each
+virtual displacements $\delta\tens{u}_{a}$ at a typical node $a$ for each
 finite element ($el$) of the tissue geometry under consideration \cite{ref25}:
 
 \begin{equation}\label{eq:8}
   \begin{split}
-    \delta W^{el} &= \int \boldsymbol{\sigma}_{\mathrm{t}}^{e} :
-    (\delta\boldsymbol{u}_{a} \otimes \nabla \mathrm{N}_{a})\ dv^{el}
-    + \int \left(\sum_{\alpha=1}^{N-1} \boldsymbol{t}^{ef}\right) \cdot
-    (\mathrm{N}_{a} \delta\boldsymbol{u}_{a})\ ds^{el} \\
-    &\quad - \int \boldsymbol{t} \cdot \left(\mathrm{N}_{a}
-    \delta\boldsymbol{u}_{a}\right) ds^{el} = 0,
+    \delta W^{el} &= \int \tsigma{}_{\mathrm{t}}^{e} :
+    (\delta\tens{u}_{a} \otimes \nabla \mathrm{N}_{a})\ \dd v^{el}
+    + \int \left(\sum_{\alpha=1}^{N-1} \tens{t}^{ef}\right) \cdot
+    (\mathrm{N}_{a} \delta\tens{u}_{a})\ \dd s^{el} \\
+    &\quad - \int \tens{t} \cdot \left(\mathrm{N}_{a}
+    \delta\tens{u}_{a}\right) \dd s^{el} = 0,
   \end{split}
 \end{equation}
 
 where, $\mathrm{N}_{a}$ are the interpolation functions such that
-$\delta\boldsymbol{u} = \sum_{a=1}^{N_{el}} \mathrm{N}_{a}
-\delta\boldsymbol{u}_{a}$ ($N_{el}$ are the total number of nodes per element).
+$\delta\tens{u} = \sum_{a=1}^{N_{el}} \mathrm{N}_{a}
+\delta\tens{u}_{a}$ ($N_{el}$ are the total number of nodes per element).
 The contribution to $\delta W$ from all $\delta W^{el}$ by assembling the nodal
 forces, we get,
 
 \begin{equation}\label{eq:9}
-  \delta W = \delta\boldsymbol{u}_{a} \cdot
-  \left(\boldsymbol{T}_{a} - \boldsymbol{F}_{a}\right) = 0,
+  \delta W = \delta\tens{u}_{a} \cdot
+  \left(\tens{T}_{a} - \tens{F}_{a}\right) = 0,
 \end{equation}
 
-where, $\boldsymbol{T}_{a} = \sum\limits_{\substack{el=1 \\ el\, \ni\, a}}^{N_{el}}
-\boldsymbol{T}_{a}^{el} = \sum\limits_{\substack{el=1 \\ el\, \ni\, a}}^{N_{el}}
-\int \boldsymbol{\sigma}_{\mathrm{t}}^{e} \nabla \mathrm{N}_{a}\ dv^{el}$, and
-$\boldsymbol{F}_{a} = \sum\limits_{\substack{el=1 \\ el\, \ni\, a}}^{N_{el}}
-\boldsymbol{F}_{a}^{el} = \sum\limits_{\substack{el=1 \\ el\, \ni\, a}}^{N_{el}}
-\int \mathrm{N}_{a} \left(\boldsymbol{t} - \sum_{\alpha=1}^{N-1}
-\boldsymbol{t}^{ef}\right) ds^{el}$ \cite{ref25}. This shows that an effective
-traction $\boldsymbol{t}_{effective}$ load is acting on elastin since the stress
+where, $\tens{T}_{a} = \sum\limits_{\substack{el=1 \\ el\, \ni\, a}}^{N_{el}}
+\tens{T}_{a}^{el} = \sum\limits_{\substack{el=1 \\ el\, \ni\, a}}^{N_{el}}
+\int \tsigma{}_{\mathrm{t}}^{e} \nabla \mathrm{N}_{a}\ \dd v^{el}$, and
+$\tens{F}_{a} = \sum\limits_{\substack{el=1 \\ el\, \ni\, a}}^{N_{el}}
+\tens{F}_{a}^{el} = \sum\limits_{\substack{el=1 \\ el\, \ni\, a}}^{N_{el}}
+\int \mathrm{N}_{a} \left(\tens{t} - \sum_{\alpha=1}^{N-1}
+\tens{t}^{ef}\right) \dd s^{el}$ \cite{ref25}. This shows that an effective
+traction $\tens{t}_{effective}$ load is acting on elastin since the stress
 contributions from the embedded fiber families can be expressed in terms of
 applied traction on elastin in such a way that they reduce the effect of
-$\boldsymbol{t}$ (Fig.~\ref{fig:1}).
+$\tens{t}$ (Fig.~\ref{fig:1}).
 
 \subsection{Adaptation of the AIM to constrained mixture models}
 
 The AIM was proposed by Rausch et al.\ \cite{ref18} as an extension of the
 iterative method of Sellier \cite{ref21} to determine the stress-free
-configuration of a geometry obtained from medical images ($\boldsymbol{x}$).
+configuration of a geometry obtained from medical images ($\tens{x}$).
 Both methods start from an initial estimate of the stress-free configuration,
-$\boldsymbol{X}^{1}$, typically the imaged geometry itself. The \textit{in vivo}
-traction $\boldsymbol{t}_{ivo}$ is applied to this configuration using a finite
-element solver $S(\boldsymbol{X}^{1}, \boldsymbol{t}_{ivo})$, which yields the
-deformed configuration $\boldsymbol{x}^{1}$. In each iteration $k$, the residual
+$\tens{X}^{1}$, typically the imaged geometry itself. The \textit{in vivo}
+traction $\tens{t}_{ivo}$ is applied to this configuration using a finite
+element solver $S(\tens{X}^{1}, \tens{t}_{ivo})$, which yields the
+deformed configuration $\tens{x}^{1}$. In each iteration $k$, the residual
 displacement field is defined as the difference between the deformed and the
-target geometry, $\boldsymbol{U}^{k} = \boldsymbol{x}^{k} - \boldsymbol{x}$. In
+target geometry, $\tens{U}^{k} = \tens{x}^{k} - \tens{x}$. In
 Sellier's method, the stress-free configuration is updated by subtracting this
-residual with a constant step size, $\boldsymbol{X}^{k+1} = \boldsymbol{X}^{k} -
-\beta \boldsymbol{U}^{k}$ (where $\beta$ is the step size). The AIM introduces a
+residual with a constant step size, $\tens{X}^{k+1} = \tens{X}^{k} -
+\beta \tens{U}^{k}$ (where $\beta$ is the step size). The AIM introduces a
 step size $\beta$ which is updated in every iteration according to $\beta
-\leftarrow - \beta \frac{\boldsymbol{U}^{k-1} : [\boldsymbol{U}^{k} -
-\boldsymbol{U}^{k-1}]}{\left[\boldsymbol{U}^{k} - \boldsymbol{U}^{k-1}\right] :
-[\boldsymbol{U}^{k} - \boldsymbol{U}^{k-1}]}$ (Algorithm~\ref{alg:aim}). This
+\leftarrow - \beta \frac{\tens{U}^{k-1} : [\tens{U}^{k} -
+\tens{U}^{k-1}]}{\left[\tens{U}^{k} - \tens{U}^{k-1}\right] :
+[\tens{U}^{k} - \tens{U}^{k-1}]}$ (Algorithm~\ref{alg:aim}). This
 update reduced the number of iterations required for convergence compared with
 Sellier's method \cite{ref18}.
 
 To establish a homeostatic state for CMMs by adapting AIM, we replaced
-$\boldsymbol{t}_{ivo}$ by the effective traction $\boldsymbol{t}_{effective}$
+$\tens{t}_{ivo}$ by the effective traction $\tens{t}_{effective}$
 (\textit{cf.} Eq.~\ref{eq:9}; Algorithm~\ref{alg:aim}). With this adaptation,
 the solver only computes the response of elastin, while the prescribed stresses
-of the embedded fiber families enter through $\boldsymbol{t}_{effective}$. This
+of the embedded fiber families enter through $\tens{t}_{effective}$. This
 has two advantages. First, the resulting configuration satisfies both mechanical
 and mechanobiological equilibrium, because the turning-over constituents carry
 exactly their homeostatic stresses. Second, only an isotropic material model for
 elastin is required, which is available in most finite element packages.
 
 For convergence of our algorithm, the iterations were continued until the
-maximum residual displacement, $r_{k} = \max\left\|\boldsymbol{U}^{k}\right\|$,
+maximum residual displacement, $r_{k} = \max\left\|\tens{U}^{k}\right\|$,
 reached a numerical floor, i.e., until further iterations no longer reduced the
 residual. To detect this floor, the relative change in the residual between
 consecutive iterations was computed as $c_{k} = |r_{k} - r_{k-1}| / r_{k-1}$.
 The floor was considered reached when $c_{k}$ remained below a stagnation limit
 $\epsilon_{c} = 0.1$ for two consecutive iterations. The configuration of that
 iteration was taken as the stress-free configuration of elastin,
-$\boldsymbol{X}_{e}$.
+$\tens{X}_{e}$.
 
 \begin{algorithm}[h]
 \caption{Augmented iterative method adapted from \cite{ref18} to determine the
 stress-free configuration of elastin.}
 \label{alg:aim}
 \begin{algorithmic}[1]
-  \State Initialize: $\boldsymbol{X}^{1} \leftarrow \boldsymbol{x}$;
+  \State Initialize: $\tens{X}^{1} \leftarrow \tens{x}$;
          $\beta$; $\epsilon_{c}$
   \State set $k = 0$;\ \ converged $\leftarrow$ false
   \While{not converged}
     \State update counter, $k \leftarrow k+1$
-    \State solve $\boldsymbol{x}^{k} = S(\boldsymbol{X}^{k},
-           \boldsymbol{t}_{effective})$
-    \State $\boldsymbol{U}^{k} = \boldsymbol{x}^{k} - \boldsymbol{x}$;
-           $r_{k} = \max\left\|\boldsymbol{U}^{k}\right\|$
+    \State solve $\tens{x}^{k} = S(\tens{X}^{k},
+           \tens{t}_{effective})$
+    \State $\tens{U}^{k} = \tens{x}^{k} - \tens{x}$;
+           $r_{k} = \max\left\|\tens{U}^{k}\right\|$
     \If{$k > 1$}
       \State $c_{k} = |r_{k} - r_{k-1}| / r_{k-1}$
-      \State $\beta \leftarrow - \beta \dfrac{\boldsymbol{U}^{k-1} :
-             [\boldsymbol{U}^{k} - \boldsymbol{U}^{k-1}]}
-             {\left[\boldsymbol{U}^{k} - \boldsymbol{U}^{k-1}\right] :
-             [\boldsymbol{U}^{k} - \boldsymbol{U}^{k-1}]}$
+      \State $\beta \leftarrow - \beta \dfrac{\tens{U}^{k-1} :
+             [\tens{U}^{k} - \tens{U}^{k-1}]}
+             {\left[\tens{U}^{k} - \tens{U}^{k-1}\right] :
+             [\tens{U}^{k} - \tens{U}^{k-1}]}$
     \EndIf
     \If{$k > 2$ \textbf{and} $c_{k-1} < \epsilon_{c}$ \textbf{and}
         $c_{k} < \epsilon_{c}$}
       \State converged $\leftarrow$ true
     \Else
-      \State $\boldsymbol{X}^{k+1} \leftarrow \boldsymbol{X}^{k} -
-             \beta \boldsymbol{U}^{k}$
+      \State $\tens{X}^{k+1} \leftarrow \tens{X}^{k} -
+             \beta \tens{U}^{k}$
     \EndIf
   \EndWhile
-  \State $\boldsymbol{X}_{e} = \boldsymbol{X}^{k}$
-  \State $\boldsymbol{G}_{e} = \frac{\partial \boldsymbol{x}}{\partial
-         \boldsymbol{X}_{e}}$
+  \State $\tens{X}_{e} = \tens{X}^{k}$
+  \State $\tens{G}_{e} = \frac{\partial \tens{x}}{\partial
+         \tens{X}_{e}}$
 \end{algorithmic}
 \end{algorithm}
 
@@ -465,30 +477,30 @@ were given by \cite{ref13,ref26},
 
 \begin{equation}\label{eq:10}
   \psi^{ef} = \varphi_{ef} \frac{c_{1}}{4c_{2}}
-  \left(\exp\left(c_{2}\left(\boldsymbol{C}_{ef} : \boldsymbol{m} \otimes
-  \boldsymbol{m} - 1\right)^{2}\right) - 1\right),
+  \left(\exp\left(c_{2}\left(\tens{C}_{ef} : \tens{m} \otimes
+  \tens{m} - 1\right)^{2}\right) - 1\right),
 \end{equation}
 \begin{equation}\label{eq:11}
   \psi^{e} = \varphi_{e} c_{e} \left(\overline{I}_{1,e} - 3\right)
   + \frac{1}{2} K (\ln J_{e})^{2},
 \end{equation}
 
-where $\boldsymbol{C}_{ef}$ is the elastic right Cauchy--Green tensor of
-embedded fibers, $\boldsymbol{m}$ the orientation of the fibers, $J_{e}$ the
+where $\tens{C}_{ef}$ is the elastic right Cauchy--Green tensor of
+embedded fibers, $\tens{m}$ the orientation of the fibers, $J_{e}$ the
 determinant of the deformation gradient of elastin $=
-\det\left(\boldsymbol{G}_{\boldsymbol{e}}\right)$, and $\overline{I}_{1,e}$ the
+\det\left(\tens{G}_{e}\right)$, and $\overline{I}_{1,e}$ the
 first invariant of the isochoric right Cauchy--Green tensor of elastin ($=
-J_{e}^{-2/3} \boldsymbol{C}_{e} : \boldsymbol{I}$; $\boldsymbol{I}$ is the
+J_{e}^{-2/3} \tens{C}_{e} : \tens{I}$; $\tens{I}$ is the
 second order identity tensor). The parameters $c_{1}$ and $c_{2}$ are the
 stiffness-like and nonlinearity parameters of embedded fibers, $c_{e}$ is the
 shear modulus of elastin, and $K$ is a bulk-modulus-like penalty parameter that
 enforces near-incompressibility of elastin. In $\kappa_o$ (\textit{cf}.\
 Figure~\ref{fig:1}), the elastic deformation of embedded fibers is given by its
-deposition stretch tensor, $\boldsymbol{G}_{ef} = \lambda\,(\boldsymbol{m}
-\otimes \boldsymbol{m}) + (\boldsymbol{I} - \boldsymbol{m} \otimes
-\boldsymbol{m})$ \cite{ref08}, with $\lambda$ the deposition stretch of the
-fiber, such that $\boldsymbol{C}_{ef} = \boldsymbol{G}_{ef}^{T} \cdot
-\boldsymbol{G}_{ef}$. The cylindrical and aortic geometries were in mechanical
+deposition stretch tensor, $\tens{G}_{ef} = \lambda\,(\tens{m}
+\otimes \tens{m}) + (\tens{I} - \tens{m} \otimes
+\tens{m})$ \cite{ref08}, with $\lambda$ the deposition stretch of the
+fiber, such that $\tens{C}_{ef} = \tens{G}_{ef}^{T} \cdot
+\tens{G}_{ef}$. The cylindrical and aortic geometries were in mechanical
 equilibrium with an \textit{in vivo} blood pressure of $120\unit{mmHg}$
 ($P_{cyl}$) \cite{ref13} and $130\unit{mmHg}$ ($P_{human}$) \cite{ref26},
 respectively. The values of material parameters and fiber stretch are mentioned
@@ -520,7 +532,7 @@ analytical solution for a thin-walled cylinder. In the analytical model, the
 Cauchy stress tensor was defined as follows:
 
 \begin{equation}\label{eq:12}
-  \boldsymbol{\sigma} =
+  \tsigma{} =
   \begin{bmatrix}
     \sigma_{\theta\theta}^{ef} + \sigma_{\theta\theta}^{e} & 0 & 0 \\
     0 & \sigma_{zz}^{e} & 0 \\
@@ -552,11 +564,11 @@ $R_{i,o}$, $L_{o}$ and $H_{o}$ are the unknown undeformed inner radius, length
 and wall thickness of the cylinder consisting of elastin only. Considering the
 plane stress condition ($\sigma_{rr}^{e} = 0$) and zero-force application in the
 axial direction, the three unknown quantities were estimated by minimizing the
-objective function $\left\|\boldsymbol{r}\right\|^{2}$, where $\boldsymbol{r}$
+objective function $\left\|\tens{r}\right\|^{2}$, where $\tens{r}$
 is defined as,
 
 \begin{equation}\label{eq:14}
-  \boldsymbol{r} =
+  \tens{r} =
   \begin{bmatrix}
     \sigma_{\theta\theta}^{e} - P_{effective} \cdot
       \dfrac{r_{ivo}}{h_{ivo}} \\[6pt]
@@ -574,7 +586,7 @@ function \textit{lsqnonlin}.
 
 The AIM converged for both geometries (Fig.~\ref{fig:2}). For the cylindrical
 geometry, the maximum residual displacement
-($\max\left\|\boldsymbol{U}^{1}\right\|$) decreased from $0.16\unit{mm}$ in the
+($\max\left\|\tens{U}^{1}\right\|$) decreased from $0.16\unit{mm}$ in the
 first iteration to a numerical floor of approximately $3.7 \times
 10^{-9}\unit{mm}$, reached after $26$ iterations. For the aortic geometry, the
 initial residual was larger ($3.96\unit{mm}$), and the convergence was not
@@ -583,7 +595,7 @@ decreasing further. The floor of approximately $4.2 \times 10^{-6}\unit{mm}$ was
 reached after $67$ iterations (Fig.~\ref{fig:2}, dotted lines).
 
 At convergence, the residual displacement was well below
-$\max\left\|\boldsymbol{U}^{k}\right\|$ in nearly the entire wall of both
+$\max\left\|\tens{U}^{k}\right\|$ in nearly the entire wall of both
 geometries (Fig.~\ref{fig:3}). For the cylinder, $92\%$ of the nodes had a
 residual below $1 \times 10^{-9}\unit{mm}$. Residuals between $3$ and $4 \times
 10^{-9}\unit{mm}$ occurred in only $1.6\%$ of the elements (Fig.~\ref{fig:3}A).
@@ -598,7 +610,7 @@ reduction in diameter (Fig.~\ref{fig:3}).
   \centering
   \includegraphics[width=\textwidth]{figures/figure2.png}
   \caption{Convergence of the AIM for the cylindrical and aortic geometry. The
-  maximum residual displacement $\max\left\|\boldsymbol{U}^{k}\right\|$ is shown
+  maximum residual displacement $\max\left\|\tens{U}^{k}\right\|$ is shown
   on a logarithmic scale for each iteration $k$, up to the iteration at which
   convergence was reached.}
   \label{fig:2}
@@ -608,16 +620,16 @@ reduction in diameter (Fig.~\ref{fig:3}).
   \centering
   \includegraphics[width=\textwidth]{figures/figure3.png}
   \caption{Magnitude of the residual displacements
-  $\left\|\boldsymbol{U}^{k}\right\|$ in $mm$ at convergence, shown on the
-  stress-free configuration of elastin $\boldsymbol{X}_{e}$ for (\textbf{A}) the
+  $\left\|\tens{U}^{k}\right\|$ in $mm$ at convergence, shown on the
+  stress-free configuration of elastin $\tens{X}_{e}$ for (\textbf{A}) the
   cylinder and (\textbf{B}) the aorta. The transparent geometry represents the
-  \textit{in vivo} configuration $\boldsymbol{x}$.}
+  \textit{in vivo} configuration $\tens{x}$.}
   \label{fig:3}
 \end{figure}
 
 \bmhead{Elastin prestretches}
 
-In the cylinder, the elastin prestretch $\boldsymbol{G}_{e}$ was nearly uniform
+In the cylinder, the elastin prestretch $\tens{G}_{e}$ was nearly uniform
 (Fig.~\ref{fig:4}, top). The first principal stretch
 ($G_{e,principal1}$) was oriented circumferentially, with a median of $1.172$
 (lowest to highest stretch range: $1.159-1.185$). The second principal stretch
@@ -638,7 +650,7 @@ third.
 \begin{figure}[h]
   \centering
   \includegraphics[width=\textwidth]{figures/figure4.png}
-  \caption{Principal stretches of the elastin prestretch $\boldsymbol{G}_{e}$ at
+  \caption{Principal stretches of the elastin prestretch $\tens{G}_{e}$ at
   the integration points of the cylinder (top) and the aorta (bottom). The
   columns from left to right show the first, second and third principal
   stretches ($G_{e,\,principal1}$, $G_{e,\,principal2}$, and
@@ -652,7 +664,7 @@ third.
   \centering
   \includegraphics[width=\textwidth]{figures/figure5.png}
   \caption{Histograms of the first (left), second (middle) and third (right)
-  principal stretch of the elastin prestretch ($\boldsymbol{G}_{e}$) at all
+  principal stretch of the elastin prestretch ($\tens{G}_{e}$) at all
   integration points of the aortic geometry (bin width 0.005).}
   \label{fig:5}
 \end{figure}
@@ -758,11 +770,11 @@ outlet were fixed in all directions. The reason for fixing all the nodes at the
 openings is due to the fact that forces other than due to pressure at the
 boundaries are unknown \cite{ref26}. These boundary nodes behave differently
 from the other nodes. At a free node the AIM searches for the stress-free
-configuration in which the internal force of elastin, $\boldsymbol{T}_{a}$,
-balances the effective external load, $\boldsymbol{F}_{a}$, such that
-$\boldsymbol{T}_{a} - \boldsymbol{F}_{a}$ is minimized. At a fixed node, in
+configuration in which the internal force of elastin, $\tens{T}_{a}$,
+balances the effective external load, $\tens{F}_{a}$, such that
+$\tens{T}_{a} - \tens{F}_{a}$ is minimized. At a fixed node, in
 contrast, the position is prescribed, and these forces do not need to balance.
-Their difference, $\boldsymbol{T}_{a} - \boldsymbol{F}_{a}$, is taken up by a
+Their difference, $\tens{T}_{a} - \tens{F}_{a}$, is taken up by a
 reaction force that keeps the node in place. This has two consequences. First,
 because the fixed nodes do not move, their residual displacement is always zero,
 and their position in the stress-free configuration remains identical to that in
