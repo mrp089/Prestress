@@ -12,10 +12,17 @@ AIM residual it was started from, with the identity line for reference: a
 point on the line means the AIM residual is an honest estimate of the error,
 a point above it means the AIM residual understates the error.
 
-The heart is purely elastic -- no constrained mixture, no fibre turnover --
-so there is no separate equilibration step to run.  Reloading the same
-reference configuration reproduces the same deformation, and the AIM residual
-*is* the spurious displacement, exactly.
+All three panels share both axes, so the floors can be read against each
+other: they sit about four decades apart, and that spread is physical (see
+docs/heart.md).  Making them comparable needed the cylinder's threshold
+ladder rerun -- it used to span 9.7 decades against the other two's 2.5,
+which is a choice of threshold list, not a property of the method.
+
+One difference remains and is not cosmetic: the cylinder equilibrates with
+the embedded CMM material (`equilibrated_residual`, an exact single solve)
+while the aorta and heart use the nodal-force fixed point
+(`equilibrated_forces_residual`).  The cylinder's floor is therefore a
+cleaner measurement than the other two, not a like-for-like one.
 
     python scripts/plot_convergence.py
 """
@@ -114,6 +121,7 @@ def main() -> None:
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
+    from matplotlib.ticker import MaxNLocator
 
     data = {}
     for c in CASES:
@@ -126,6 +134,23 @@ def main() -> None:
 
     fig, axes = plt.subplots(2, len(data), figsize=(4.6 * len(data), 7.2),
                              squeeze=False)
+
+    # One frame for all three panels, so the floors can be read against each
+    # other instead of against three different axes.
+    res_all = np.concatenate([d["residual"] for d in data.values()])
+    top_ylim = (10 ** np.floor(np.log10(res_all.min())),
+                10 ** np.ceil(np.log10(res_all.max())))
+    top_xlim = (0, max(len(d["residual"]) for d in data.values()) + 1)
+
+    pts = [v for d in data.values() for s_ in d["stops"] for v in s_[1:3]]
+    g = np.array(pts, float)
+    if len(g):
+        g = np.concatenate([g, np.array(GEBAUER23_LADDER, float)[:, [0, 2]]
+                            .ravel()])
+        bot_lim = (10 ** np.floor(np.log10(g.min())) * 0.5,
+                   10 ** np.ceil(np.log10(g.max())))
+    else:
+        bot_lim = top_ylim
 
     for col, (case, d) in enumerate(data.items()):
         res, stops, c = d["residual"], d["stops"], COLOR[case]
@@ -140,8 +165,15 @@ def main() -> None:
                     mew=1.3, zorder=4,
                     label="stopping threshold" if k == 0 else None)
         ax.set_xlabel("AIM iteration")
+        ax.set_xlim(*top_xlim)
+        ax.set_ylim(*top_ylim)
+        # iteration counts are integers; let matplotlib pick 5s or 10s but
+        # never 2.5
+        ax.xaxis.set_major_locator(MaxNLocator(integer=True, steps=[5, 10]))
         if col == 0:
             ax.set_ylabel(r"residual  $\max|U|$  [mm]")
+        else:
+            ax.tick_params(labelleft=False)
         title = TITLES[case]
         if case == "heart" and not d["elastic"]:
             # the panel is now the constrained mixture, not the elastic run
@@ -154,7 +186,7 @@ def main() -> None:
         # --- bottom: what the stop costs ----------------------------------
         ax = axes[1][col]
         if d["elastic"]:
-            lo, hi = res[-1] * 0.5, res[0] * 2
+            lo, hi = bot_lim
             xs = np.array([lo, hi])
             ax.loglog(xs, xs, "-", color="0.4", lw=1.2, label="identity")
             ax.text(0.5, 0.42,
@@ -163,12 +195,10 @@ def main() -> None:
                     "displacement.",
                     transform=ax.transAxes, ha="center", va="center",
                     fontsize=9, color="0.25")
-            ax.set_xlim(lo, hi); ax.set_ylim(lo, hi)
         else:
             r_aim = np.array([s[1] for s in stops])
             r_eq = np.array([s[2] for s in stops])
-            lo = min(r_aim.min(), r_eq.min()) * 0.4
-            hi = max(r_aim.max(), r_eq.max()) * 2.5
+            lo, hi = bot_lim
             xs = np.array([lo, hi])
             ax.loglog(xs, xs, "-", color="0.4", lw=1.2, label="identity")
             ax.loglog(r_aim, r_eq, "-o", color=c, ms=6, lw=1.6,
@@ -191,15 +221,16 @@ def main() -> None:
                 g = np.array(GEBAUER23_LADDER, float)
                 ax.loglog(g[:, 0], g[:, 2], "--^", color="0.45", ms=6,
                           lw=1.3, label="Gebauer23 (their LV)")
-                lo = min(lo, g[:, 2].min() * 0.4)
                 # this ladder runs along the top of the axes, where an
                 # "upper left" legend would sit on top of it
                 loc = "lower right"
-            ax.set_xlim(lo, hi); ax.set_ylim(lo, hi)
             ax.legend(fontsize=8, loc=loc)
+        ax.set_xlim(lo, hi); ax.set_ylim(lo, hi)
         ax.set_xlabel(r"AIM residual at stop  [mm]")
         if col == 0:
             ax.set_ylabel("spurious displacement\nafter equilibration  [mm]")
+        else:
+            ax.tick_params(labelleft=False)
         ax.grid(alpha=0.25, lw=0.5, which="both")
         ax.set_aspect("equal", adjustable="box")
 

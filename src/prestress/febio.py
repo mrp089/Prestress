@@ -18,6 +18,7 @@ from __future__ import annotations
 import os
 import re
 import shutil
+import sys
 import subprocess
 from pathlib import Path
 
@@ -122,9 +123,19 @@ def plugin_path() -> str:
     p = os.environ.get("FEBIO_PLUGIN")
     if p:
         return p
-    for cand in (_PLUGIN, _PLUGIN_SO):
-        if cand.is_file():
-            return str(cand)
+    # Prefer this platform's extension.  Taking whichever file happens to
+    # exist picks up a macOS .dylib rsynced onto a Linux cluster, and FEBio
+    # then fails with nothing but "Starting without configuration file".
+    native, other = ((_PLUGIN, _PLUGIN_SO) if sys.platform == "darwin"
+                     else (_PLUGIN_SO, _PLUGIN))
+    if native.is_file():
+        return str(native)
+    if other.is_file():
+        raise FileNotFoundError(
+            f"found {other.name}, which is not loadable on "
+            f"{sys.platform}; run febio_plugin/build.sh here to build "
+            f"{native.name}"
+        )
     raise FileNotFoundError(
         "prestress_cmm plugin not found; run febio_plugin/build.sh"
     )

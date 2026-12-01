@@ -51,6 +51,17 @@ def main() -> None:
     ap.add_argument("--workdir", default=None)
     ap.add_argument("--max-iter", type=int, default=40)
     ap.add_argument("--figures-only", action="store_true")
+    # The ladder used to be 1e-1 ... 1e-11, which spans 9.7 decades
+    # where the aorta and the heart span 2.5, and made the three
+    # panels of fig_convergence impossible to compare.  The default
+    # now overlaps those two in absolute mm (1e-1 ... 1e-3) and then
+    # runs far enough below to still show the cylinder's own knee,
+    # which sits near 2e-6 mm.
+    ap.add_argument("--thresholds", type=float, nargs="+",
+                    default=[1e-1, 3e-2, 1e-2, 3e-3, 1e-3,
+                             3e-4, 1e-4, 3e-5, 1e-5, 3e-6],
+                    help="AIM residuals [mm] to stop at and "
+                         "equilibrate from")
     args = ap.parse_args()
 
     use_paper_style()
@@ -69,7 +80,7 @@ def main() -> None:
     mesh = build_cylinder_mesh(geo)
     mat = PRESETS[args.preset]
     ana = solve_cylinder_0d(mat, geo, radius_convention="mid")
-    thresholds = [10.0 ** -e for e in range(1, 12)]
+    thresholds = sorted(args.thresholds, reverse=True)
 
     summary = {}
     for mode in args.modes:
