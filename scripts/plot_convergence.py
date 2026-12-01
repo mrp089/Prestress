@@ -287,6 +287,21 @@ def main() -> None:
             lo, hi = bot_lim
             xs = np.array([lo, hi])
             ax.loglog(xs, xs, "-", color="0.4", lw=1.2, label="identity")
+            if not len(stops):
+                # AIM done, equilibrations still running: the frame and the
+                # identity line are honest, an empty panel is the point
+                ax.text(0.5, 0.5, "equilibrations\nstill running",
+                        transform=ax.transAxes, ha="center", va="center",
+                        fontsize=9, color="0.45")
+                ax.set_xlim(lo, hi); ax.set_ylim(lo, hi)
+                ax.set_xlabel(r"AIM residual  $\max|U|$  [mm]")
+                if col == 0:
+                    ax.set_ylabel("after equilibrated G&R:\n"
+                                  r"spurious displacement  $\max|u|$  [mm]")
+                else:
+                    ax.tick_params(labelleft=False)
+                _decade_grid(ax)
+                continue
             lab = "equilibrated"
             if d.get("region"):
                 lab += f" ({d['region']})"
