@@ -141,12 +141,21 @@ The whole path — tet10 elements, tri6 facets, several named surfaces, follower
 pressure and the Robin BC — was run end to end by FEBio 4.13 on an 8,731
 element patch cut out of the apex before committing to the full model.
 
-## Still open
+## The loading state, settled
 
-The atrial end-diastolic pressures are a modelling decision, not something the
-geometry settles. `ED_PRESSURE_MMHG` currently uses LV 10, RV 10 (the values
-of Pfaller et al. 2019) with LA 10 and RA 5; physiological mean atrial
-pressures are 8-12 mmHg on the left and 2-6 mmHg on the right.
+This mesh is at **diastasis** -- mid diastole, after rapid filling and before
+atrial contraction -- which is the reference configuration of the Pfaller
+et al. (2019) simulation it comes from, not end diastole. Their Table 2 gives
+the pressures that state carries, and `DIASTASIS_PRESSURE_MMHG` now uses them
+verbatim:
+
+| | left | right |
+|---|---|---|
+| ventricle | **8.0** | **6.0** mmHg |
+| atrium | **6.0** | **4.0** mmHg |
+
+This replaces an earlier guess of LV 10, RV 10, LA 10, RA 5, which had no
+source for the atria and put the right ventricle 4 mmHg too high.
 
 ## The heart as a constrained mixture (Gebauer et al. 2023)
 
@@ -201,10 +210,63 @@ four-chamber** mesh. So:
   et al. (2019) during prestressing. At `lam_h = 1.1` it would add 26.73 kPa
   along the fibre -- more than the entire passive mixture -- so this is not a
   detail. `--active` turns it on.
-* the **loading** is end-diastolic (LV/RV 10, LA 10, RA 5 mmHg), not 120 mmHg.
+* the **loading** is diastatic (LV 8, RV 6, LA 6, RA 4 mmHg), not 120 mmHg.
 
 This is therefore their constitutive model on our geometry and loading, not a
 reproduction of their simulation, and the numbers should not be read as such.
+
+### How far off are their values here, and what would fix it
+
+`scripts/diastolic_sigma_h.py`. Measured on `eva.vtu`: the LV cavity is
+125.5 mL, an equivalent sphere radius of 31.1 mm, and the median wall
+thickness from endocardium to the nearest epicardial node is 6.2 mm. At the
+diastatic LV pressure of 8 mmHg (1.067 kPa) a thin shell of that shape needs
+
+| | wall stress |
+|---|---|
+| spherical | 2.68 kPa |
+| cylindrical | 5.35 kPa |
+| **prescribed fibre stress** | **24.68 kPa** |
+
+so the prescribed homeostatic stress is **4.6 to 9.2 times** what equilibrium
+at this state requires -- and that is with the active tone off, which would
+add another 26.73 kPa. The fibres cannot carry more than the wall needs
+without leaving elastin in compression, and that is what the equilibration
+floor of 5.4e-1 mm is measuring.
+
+The natural lever is the deposition stretch, since sigma_h depends on it
+through `(lam^2 - 1) exp(b (lam^2 - 1)^2)` and so very steeply. For the
+fibres to carry half the cylindrical estimate every sigma_h has to come down
+by a factor of 9.2, which means
+
+| | Gebauer | needed here |
+|---|---|---|
+| myocyte lam_h | 1.1000 | **1.0212** |
+| collagen lam_h | 1.0620 | **1.0091** |
+
+and those are not credible deposition stretches -- Bellini et al. (2014), the
+source the manuscript cites for 1.1, give a collagen deposition stretch of
+1.25. Dividing the stiffnesses `a` or the mass fractions `xi` by 9.2 instead
+is worse: it changes the tissue rather than the state it is homeostatic in.
+
+So there is no Gebauer parameter that can be retuned to make this mixture
+homeostatic at diastasis while staying physiological. That is the honest
+conclusion, and it is not a criticism of their values: a mixture is
+homeostatic **at one loading state**, theirs is a systolic left ventricle at
+120 mmHg with active tone on, and we are asking it about a diastatic
+four-chamber heart at 8 mmHg. The floor measures exactly that distance.
+
+Three ways forward, none of them free:
+
+1. **Load at systole with the active tone on** (`--active`, 120 mmHg). Their
+   values then sit within about 2x of the Laplace estimate instead of 4-9x.
+   The geometry is still diastatic, so it is their constitutive state on the
+   wrong shape, but it is much the closest of the three.
+2. **Calibrate sigma_h to the image**: treat the scale factor as unknown and
+   choose the one that minimises the equilibration floor. Principled, and it
+   turns the floor into a measurement rather than an error -- but the result
+   is no longer Gebauer's mixture.
+3. **Keep it and report the gap**, which is what this document does.
 
 ### Their own ladder, for comparison
 

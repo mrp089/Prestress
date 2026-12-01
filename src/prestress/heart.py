@@ -129,7 +129,12 @@ def load_heart(path: str, scale: float = 1.0,
 #: end-diastolic chamber pressures [kPa].  The ventricular values are the ones
 #: used by Pfaller et al. (2019); the atrial ones are a modelling choice --
 #: physiological mean atrial pressures are 8-12 mmHg (LA) and 2-6 mmHg (RA).
-ED_PRESSURE_MMHG = {"LV": 10.0, "RV": 10.0, "LA": 10.0, "RA": 5.0}
+# Pfaller et al. (2019), Table 2, the initial state of their own
+# simulation of this geometry.  The mesh is at *diastasis* -- mid
+# diastole, after rapid filling and before atrial contraction -- not
+# end diastole, and these are the pressures that state carries.
+DIASTASIS_PRESSURE_MMHG = {"LV": 8.0, "RV": 6.0, "LA": 6.0, "RA": 4.0}
+ED_PRESSURE_MMHG = DIASTASIS_PRESSURE_MMHG
 
 MMHG_TO_KPA = 0.133322387415
 
