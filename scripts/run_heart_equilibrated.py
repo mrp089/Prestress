@@ -50,6 +50,7 @@ from prestress.aim import run_aim
 from prestress.febio import read_node_log, run_febio, write_elastin_feb
 from prestress.growth import equilibrated_forces_residual
 from prestress.ladder import (PHASES, collect_rows, load_iterates,
+                              residual_metrics,
                               save_iterates, selected_iterates, write_row)
 from prestress.heart import CHAMBERS, cmm_fiber_families, heart_model, load_heart
 from prestress.kinematics import fiber_stress_tensors, nodal_forces_from_stress
@@ -203,6 +204,14 @@ def main() -> None:
                    equilibrated_p50=float(np.percentile(U, 50)),
                    equilibrated_p99=float(np.percentile(U, 99)),
                    equil_iterations=len(hist))
+        # max|u| alone mixes a drifting pose with real strain; these do not
+        m = residual_metrics(h.nodes, x_eq, model.elements, model.elem_type,
+                             mask=myo)
+        row.update({f"myo_{k}" if myo is not None else k: v
+                    for k, v in m.items()})
+        print(f"   rigid motion explains {100 * m['rigid_share']:.1f}% of it"
+              f"   max |lambda-1| {m['max_stretch']:.4e}"
+              f"   max |u| without the pose {m['max_u_rigid_removed']:.4e} mm")
         if myo is not None:
             Um = U[myo]
             row.update(equilibrated_max_myo=float(Um.max()),

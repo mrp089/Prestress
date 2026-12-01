@@ -62,6 +62,17 @@ def _find(root: Path, *candidates: str) -> Path:
     raise FileNotFoundError(str(root / candidates[0]))
 
 
+def _decade_grid(ax) -> None:
+    """Horizontal grid lines, one per decade, and nothing else.
+
+    The minor log ticks put eight more lines inside every decade, which on a
+    six-decade axis is denser than the data.
+    """
+    ax.grid(False, which="both")
+    ax.grid(True, axis="y", which="major", alpha=0.3, lw=0.5)
+    ax.set_axisbelow(True)
+
+
 def _trajectory(rows):
     """The longest AIM residual history any ladder row recorded, or None.
 
@@ -198,7 +209,6 @@ def main() -> None:
         it = np.arange(1, len(res) + 1)
         ax.semilogy(it, res, "-o", color=c, ms=4, lw=1.6, zorder=3)
         for k, (i_stop, r_stop, _) in enumerate(stops):
-            ax.axhline(r_stop, color="0.75", lw=0.7, ls=":", zorder=1)
             ax.plot(i_stop, r_stop, "s", color="k", ms=6, mfc="white",
                     mew=1.3, zorder=4,
                     label="stopping threshold" if k == 0 else None)
@@ -221,7 +231,7 @@ def main() -> None:
             # the panel is now the constrained mixture, not the elastic run
             title += "\n(Gebauer23 mixture)"
         ax.set_title(title, fontsize=10)
-        ax.grid(alpha=0.25, lw=0.5, which="both")
+        _decade_grid(ax)
         if stops:
             ax.legend(fontsize=8, loc="upper right")
 
@@ -274,7 +284,7 @@ def main() -> None:
                           r"spurious displacement  $\max|u|$  [mm]")
         else:
             ax.tick_params(labelleft=False)
-        ax.grid(alpha=0.25, lw=0.5, which="both")
+        _decade_grid(ax)
 
     for row in axes:
         for ax in row:

@@ -36,6 +36,7 @@ from prestress.aim import make_force_solver, run_aim
 from prestress.febio import wall_model
 from prestress.growth import equilibrated_forces_residual
 from prestress.ladder import (PHASES, collect_rows, load_iterates,
+                              residual_metrics,
                               save_iterates, write_row)
 from prestress.kinematics import fiber_stress_tensors, nodal_forces_from_stress
 from prestress.material import fiber_cauchy_stress
@@ -148,10 +149,16 @@ def main() -> None:
                    equilibrated_p50=float(np.percentile(U, 50)),
                    equilibrated_p99=float(np.percentile(U, 99)),
                    equil_iterations=len(hist))
+        m = residual_metrics(mesh.nodes, x_eq, model.elements,
+                             model.elem_type)
+        row.update(m)
         print(f"   spurious displacement max {U.max():.4e}  "
               f"p99 {np.percentile(U, 99):.4e}  median "
               f"{np.percentile(U, 50):.4e} mm   (ratio to AIM "
               f"{U.max() / r_k:.2f})")
+        print(f"   rigid motion explains {100 * m['rigid_share']:.1f}% of it"
+              f"   max |lambda-1| {m['max_stretch']:.4e}"
+              f"   max |u| without the pose {m['max_u_rigid_removed']:.4e} mm")
         write_row(outdir, k, row)
         write_vtk(outdir / f"equilibrated_it{k:02d}.vtk", mesh.nodes,
                   model.elements,

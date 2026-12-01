@@ -263,6 +263,29 @@ def test_ladder_phases_round_trip():
     assert selected_iterates(residual, float("inf")) == [1, 2, 3, 4, 5]
 
 
+def test_residual_metrics_ignore_rigid_motion():
+    """The point of these metrics is that a pose is not a prestressing error."""
+    from prestress.ladder import residual_metrics
+
+    el = np.array([[0, 1, 2, 3, 4, 5, 6, 7]])
+    X = np.array([[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0],
+                  [0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]], dtype=float)
+
+    R = np.array([[0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]])
+    m = residual_metrics(X, X @ R.T + np.array([5.0, 0.0, 0.0]), el, "hex8")
+    assert m["max_u"] > 4.9                      # it moved a long way
+    assert m["max_u_rigid_removed"] < 1e-10      # but only as a rigid body
+    assert abs(m["rigid_share"] - 1.0) < 1e-10
+    assert abs(m["rigid_rotation_deg"] - 90.0) < 1e-8
+    assert m["max_stretch"] < 1e-10              # no strain at all
+
+    # a uniform 1 % stretch is a real mismatch and must show up as one
+    m = residual_metrics(X, X * 1.01, el, "hex8")
+    assert abs(m["max_stretch"] - 0.01) < 1e-10
+    assert m["rigid_share"] < 0.5
+    assert m["max_u_rigid_removed"] > 1e-3
+
+
 if __name__ == "__main__":
     fns = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
     for fn in fns:
