@@ -73,6 +73,24 @@ def _decade_grid(ax) -> None:
     ax.set_axisbelow(True)
 
 
+def _ladder(root: Path, case: str, *candidates):
+    """The ladder rows, or just the AIM trajectory if none has run yet.
+
+    The AIM phase finishes long before the equilibrations it feeds, so a
+    ladder in flight still has a convergence curve worth drawing.
+    """
+    try:
+        return json.loads(_find(root, *candidates).read_text()), None
+    except FileNotFoundError:
+        for p in (root / f"{case}_equil" / "iterates.npz",
+                  root / "iterates" / f"{case}.npz"):
+            if p.is_file():
+                print(f"  {case}: no equilibrations yet, drawing the AIM "
+                      f"trajectory from {p.name}")
+                return [], [float(v) for v in np.load(p)["residual"]]
+        raise
+
+
 def _trajectory(rows):
     """The longest AIM residual history any ladder row recorded, or None.
 
@@ -95,8 +113,11 @@ def load(case: str, root: Path) -> dict:
                            for s in v["stops"]],
                     elastic=False)
     if case == "aorta":
-        rows = json.loads(_find(root, "aorta_equil/summary.json",
-                                "ladders/aorta_equilibrated.json").read_text())
+        rows, traj = _ladder(root, "aorta", "aorta_equil/summary.json",
+                             "ladders/aorta_equilibrated.json")
+        if traj is not None:
+            return dict(residual=np.asarray(traj, float), stops=[],
+                        elastic=False)
         # Prefer the ladder's own trajectory over the standalone p97 run.
         # They are different runs, and since min_quality went from 0.05 to
         # 0.10 they are not even on the same mesh -- the two agree for three
@@ -119,8 +140,11 @@ def load(case: str, root: Path) -> dict:
         # mixture of Gebauer et al. (2023) does, and when that ladder has been
         # run it is plotted like the other two.
         try:
-            rows = json.loads(_find(root, "heart_equil/summary.json",
-                                    "ladders/heart_equilibrated.json").read_text())
+            rows, traj = _ladder(root, "heart", "heart_equil/summary.json",
+                                 "ladders/heart_equilibrated.json")
+            if traj is not None:
+                return dict(residual=np.asarray(traj, float), stops=[],
+                            elastic=False)
         except FileNotFoundError:
             return dict(residual=np.asarray(h["residual"], float),
                         stops=[], elastic=True)
@@ -153,6 +177,10 @@ def main() -> None:
     ap.add_argument("--root", type=Path, default=Path("output"))
     ap.add_argument("--out", type=Path,
                     default=Path("output/fig_convergence.png"))
+    ap.add_argument("--top-only", action="store_true",
+                    help="just the AIM convergence row; useful while the "
+                         "equilibrations that fill the bottom row are still "
+                         "running")
     args = ap.parse_args()
 
     import matplotlib
@@ -173,12 +201,15 @@ def main() -> None:
     # too -- otherwise the bottom row floats in a wider box and the two rows
     # drift apart.  A square bottom row also puts the identity line at 45
     # degrees, since its x and y limits are the same.
-    fig, axes = plt.subplots(2, len(data), figsize=(3.9 * len(data), 8.2),
+    nrows = 1 if args.top_only else 2
+    fig, axes = plt.subplots(nrows, len(data),
+                             figsize=(3.9 * len(data), 4.4 * nrows),
                              squeeze=False)
 
     # One frame for all three panels, so the floors can be read against each
     # other instead of against three different axes.
     pts = [v for d in data.values() for s_ in d["stops"] for v in s_[1:3]]
+    # with no stops yet the bottom row has no data to set a frame from
     g = np.array(pts, float)
     if len(g):
         g = np.concatenate([g, np.array(GEBAUER23_LADDER, float)[:, [0, 2]]
@@ -235,6 +266,9 @@ def main() -> None:
         if stops:
             ax.legend(fontsize=8, loc="upper right")
 
+        if args.top_only:
+            continue
+
         # --- bottom: what the stop costs ----------------------------------
         ax = axes[1][col]
         if d["elastic"]:
@@ -290,11 +324,14 @@ def main() -> None:
         for ax in row:
             ax.set_box_aspect(1)
 
-    fig.suptitle("AIM convergence (top) and what survives "
-                 "equilibrated G&R (bottom)\n"
-                 "the AIM residual is the top row's y axis and "
-                 "the bottom row's x axis",
-                 fontsize=11)
+    if args.top_only:
+        fig.suptitle("AIM convergence", fontsize=12)
+    else:
+        fig.suptitle("AIM convergence (top) and what survives "
+                     "equilibrated G&R (bottom)\n"
+                     "the AIM residual is the top row's y axis and "
+                     "the bottom row's x axis",
+                     fontsize=11)
     fig.tight_layout(h_pad=2.2)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(args.out, dpi=170)
