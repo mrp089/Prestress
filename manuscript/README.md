@@ -96,6 +96,8 @@ What differs from the Word document:
 - **The references heading.** Word's "REFERENCES" is LaTeX's "References".
 - **Units.** `0.33 mm` was italic math in Word; it is now `0.33\,\mathrm{mm}`
   via the `\unit` macro defined in the preamble.
+- **Notation.** Word set tensors in bold *italic* and the differential of an
+  integral in italic. Both are upright here; see below.
 - **Bibliography.** Entries were recovered from the EndNote records embedded in
   the .docx, so author lists and initials are rendered by the `.bst` rather than
   copied from Word's output. A few initials therefore differ in length
@@ -111,6 +113,33 @@ fourth-level headings (*Mouse aorta*, *Convergence and residuals*, …) and the
 What the source document does not have, and neither does this: an abstract,
 keywords, author e-mail addresses, and the declarations (funding, competing
 interests, data availability) that BMMB asks for at submission.
+
+## Notation
+
+Tensors and vectors are **bold upright**, scalars italic, and the differential
+of an integral upright:
+
+| | |
+|---|---|
+| `\tens{F}` | `\mathbf{F}` — Latin tensors and vectors |
+| `\tsigma`, `\tvarepsilon` | `\bm{\upsigma}`, `\bm{\upvarepsilon}` — the two Greek ones |
+| `\dd` | `\mathrm{d}`, for `\dd v`, `\dd s`, `\dd v^{el}`, `\dd s^{el}` |
+
+`\mathbf` does not reach the Greek alphabet, which is why the Greek tensors go
+through `upgreek` for the upright shape and `bm` to embolden it. Use `\tens`
+rather than `\mathbf` directly, so a change of convention is one line.
+
+`\dd` is only for differentials. The `d` in `d = \theta`, `\lambda_d^\alpha`
+and `\sigma_{dd}` is an index and stays italic.
+
+The conversion from the Word document's bold italic was mechanical and
+checked: 145 Latin tensors, 19 `\sigma`, 4 `\varepsilon`, 17 differentials, and
+one subscript `e` that Word had bolded by accident and is now a plain index.
+Diffing the PDF's text layer before and after leaves exactly that subscript.
+
+**The figures still use the old notation.** They are bitmaps from Word, so
+figure 1 shows bold *italic* **F** and **t** against the bold upright ones in
+the text. Nothing can be done about that short of redrawing it.
 
 ## Figures
 
