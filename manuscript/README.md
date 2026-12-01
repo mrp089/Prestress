@@ -89,7 +89,29 @@ interests, data availability) that BMMB requires at submission.
 ## Figures
 
 `figures/figure1-5.png` are the bitmaps embedded in the .docx, at their original
-resolution (figure 5 is 11411 × 6471 px). Figures 2–5 are plots and renderings
-produced by this repository; regenerating them as vector PDF from
-`../scripts/` would give a better result than the Word bitmaps for a final
-submission.
+resolution, unmodified.
+
+**They cannot be regenerated from this repository.** The code here is a
+*re-implementation* of the method (see the root `README.md`), and it does not
+reproduce the manuscript's numbers: the manuscript reports the cylinder
+converging to 3.7 × 10⁻⁹ mm after 26 iterations and the aorta to
+4.2 × 10⁻⁶ mm after 67, where this repository's cylinder reaches
+8.57 × 10⁻¹² mm in 11 iterations (18 on the current mesh) and its aorta in 19.
+The panels `scripts/plot_convergence.py` and `scripts/visualize_prestress.py`
+draw are the analogous figures for a different computation, not these.
+Vector originals have to come from the authors.
+
+At `width=\textwidth` (372 pt = 5.15 in) the embedded bitmaps land at:
+
+| | pixels | effective |
+|---|---|---|
+| figure 1 (schematic) | 1604 × 944 | 312 dpi |
+| figure 2 (convergence) | 2000 × 1086 | 389 dpi |
+| figure 3 (residuals, 3D) | 1441 × 631 | **280 dpi** |
+| figure 4 (prestretch glyphs, 3D) | 1499 × 1107 | **291 dpi** |
+| figure 5 (histograms) | 11411 × 6471 | 2217 dpi |
+
+Figures 3 and 4 fall just under Springer's 300 dpi floor for halftone and
+combination art. Figures 1, 2 and 5 are line art that would be better as
+vector PDF; figures 3 and 4 are volume renderings and will stay raster, so
+those two want a re-render rather than a format change.
