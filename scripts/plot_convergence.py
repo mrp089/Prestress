@@ -165,6 +165,7 @@ def load(case: str, root: Path, override: str | None = None) -> dict:
         return dict(residual=np.asarray(v["residual"], float),
                     stops=[(s["iteration"], s["residual"], s["equilibrated"])
                            for s in v["stops"]],
+                    grown=[s.get("grown") for s in v["stops"]],
                     elastic=False)
     if case == "aorta":
         rows, traj = _ladder(root, "aorta", *pre, "aorta_equil/summary.json",
@@ -186,6 +187,7 @@ def load(case: str, root: Path, override: str | None = None) -> dict:
         return dict(residual=np.asarray(res, float),
                     stops=[(r["aim_iterations"], r["aim_residual"],
                             r["equilibrated_max"]) for r in rows],
+                    grown=[r.get("grown_max") for r in rows],
                     elastic=False)
     if case == "heart":
         h = json.loads(_find(root, "heart/summary_heart.json",
@@ -220,9 +222,12 @@ def load(case: str, root: Path, override: str | None = None) -> dict:
         # spring-supported, dominate it.  Prefer the myocardial measure.
         myo = all("equilibrated_max_myo" in r for r in rows)
         key = "equilibrated_max_myo" if myo else "equilibrated_max"
+        gkey = "grown_max_myo" if myo and all(
+            "grown_max_myo" in r for r in rows) else "grown_max"
         return dict(residual=np.asarray(traj, float),
                     stops=[(r["aim_iterations"], r["aim_residual"], r[key])
                            for r in rows],
+                    grown=[r.get(gkey) for r in rows],
                     elastic=False, region="myocardium" if myo else None)
     raise SystemExit(case)
 
@@ -292,6 +297,8 @@ def main() -> None:
     # One frame for all three panels, so the floors can be read against each
     # other instead of against three different axes.
     pts = [v for d in data.values() for s_ in d["stops"] for v in s_[1:3]]
+    pts += [v for d in data.values() for v in (d.get("grown") or [])
+            if v is not None]
     # with no stops yet the bottom row has no data to set a frame from
     g = np.array(pts, float)
     if len(g):
@@ -400,6 +407,17 @@ def main() -> None:
                 lab += f" ({d['region']})"
             ax.loglog(r_aim, r_eq, "-o", color=c, ms=5 * fs, lw=1.6 * fs,
                       label=lab)
+            # Where a G&R simulation started from that iterate comes to
+            # rest: the same equilibrated mixture with the fibre mass free
+            # to follow the volume change, rather than held at its
+            # homeostatic value.  The two coincide wherever the prestress is
+            # good, because the mass laws agree at J = J_o, so a visible gap
+            # is prestress error that growth has amplified.
+            gr = [v for v in (d.get("grown") or []) if v is not None]
+            if len(gr) == len(r_aim):
+                ax.loglog(r_aim, np.asarray(gr, float), "--s",
+                          color=c, mfc="none", ms=5 * fs, lw=1.3 * fs,
+                          alpha=0.75, label="after G&R (mass balance)")
             # The floor is what you get for converging the AIM all the way,
             # so read it at the tightest stop rather than as the minimum --
             # on the heart the loosest stop happens to sit lowest, and
