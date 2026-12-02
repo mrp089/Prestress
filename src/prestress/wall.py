@@ -275,6 +275,9 @@ def extrude_wall(surf, thickness: np.ndarray, n_layers: int = 2,
     jac = _wedge_min_jacobian(nodes, wedges, reduce=None)
     quality = jac.min(axis=1) / jac.mean(axis=1)
     bad = (jac.min(axis=1) <= 0.0) | (quality <= min_quality)
+    n_col = len(faces)
+    keep_top = np.ones(n_col, bool)
+    lost_layer0 = np.empty(0, dtype=int)
     if bad.any():
         if not drop_bad:
             raise RuntimeError(f"{bad.sum()} of {len(wedges)} wedges invert")
@@ -285,16 +288,26 @@ def extrude_wall(surf, thickness: np.ndarray, n_layers: int = 2,
             f"every thickness (concave branch junctions), "
             f"{int(bad.sum()) - n_fold} are below the quality floor "
             f"{min_quality:g}")
-        lost_layer0 = np.unique(np.flatnonzero(bad[:len(faces)]))
+        # A facet is only valid while the element behind it survives, and the
+        # two surfaces lean on different elements: the luminal triangle is a
+        # face of the layer-0 wedge, the adventitial one a face of the *top*
+        # layer.  ``wedges`` is layer major, so column i of layer k sits at
+        # k * n_col + i.  Filtering both surfaces with the layer-0 mask leaves
+        # adventitial facets that outlive their element; the pressure load on
+        # the lumen never noticed, but FEBio reports them as "invalid facets"
+        # and a Robin BC on them stalls the solve.
+        lost_layer0 = np.unique(np.flatnonzero(bad[:n_col]))
+        keep_top = ~bad[(n_layers - 1) * n_col: n_layers * n_col]
         wedges = wedges[~bad]
-        faces = np.delete(faces, lost_layer0, axis=0)
 
+    # the adventitial surface is the same triangles at the outermost layer,
+    # keeping the original winding so the normal points away from the lumen
+    outer = (faces[keep_top] + n_layers * n_surf).copy()
+    if len(lost_layer0):
+        faces = np.delete(faces, lost_layer0, axis=0)
     # pressure acts on the lumen; FEBio applies t = -p n, so the facet winding
     # has to give a normal pointing *into* the lumen
     lumen = faces[:, [0, 2, 1]].copy()
-    # the adventitial surface is the same triangles at the outermost layer,
-    # keeping the original winding so the normal points away from the lumen
-    outer = (faces + n_layers * n_surf).copy()
 
     edges = {}
     for a, b, c in faces:

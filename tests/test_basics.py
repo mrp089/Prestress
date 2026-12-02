@@ -286,6 +286,51 @@ def test_residual_metrics_ignore_rigid_motion():
     assert m["max_u_rigid_removed"] > 1e-3
 
 
+def test_wall_facets_have_an_element_behind_them():
+    """Both wall surfaces are faces of surviving elements.
+
+    A luminal facet is a face of the layer-0 wedge; an adventitial facet is a
+    face of the *top*-layer wedge.  Dropping folded elements therefore needs a
+    different mask per surface.  Using the layer-0 mask for both left 35
+    adventitial facets whose element had been deleted: harmless for the
+    pressure load, which only touches the lumen, but FEBio reports them as
+    "invalid facets" and a Robin BC built on them never finishes its first
+    stiffness reformation.
+    """
+    src = Path(__file__).resolve().parents[1] / (
+        "0012_H_AO_H/Simulations/0095_0001/mesh-complete/walls_combined.vtp")
+    if not src.exists():        # the aorta mesh is not in the repository
+        return
+
+    from prestress import PRESETS
+    from prestress.wall import (extrude_wall, fiber_directions, load_lumen_surface,
+                                local_radius, smooth_normals)
+
+    surf = load_lumen_surface(str(src))
+    h = np.clip(0.10 * local_radius(surf), 0.2, 2.0)
+    f1, f2 = fiber_directions(surf, PRESETS["aorta"].fiber_angle_deg)
+    mesh = extrude_wall(surf, h, n_layers=2,
+                        node_fields={"fib1": f1, "fib2": f2,
+                                     "normal": smooth_normals(surf, 5)})
+
+    faces = {tuple(sorted(int(i) for i in row))
+             for tri in (mesh.wedges[:, :3], mesh.wedges[:, 3:]) for row in tri}
+    for name in ("lumen_facets", "outer_facets"):
+        facets = getattr(mesh, name)
+        orphan = [i for i, row in enumerate(facets)
+                  if tuple(sorted(int(x) for x in row)) not in faces]
+        assert not orphan, f"{len(orphan)} of {len(facets)} {name} are dangling"
+
+    # and the adventitia still points away from the lumen
+    X, NF = mesh.nodes, mesh.node_fields["normal"]
+    a, b, c = (X[mesh.outer_facets[:, i]] for i in range(3))
+    n = np.cross(b - a, c - a)
+    n /= np.linalg.norm(n, axis=1, keepdims=True)
+    ref = NF[mesh.outer_facets].mean(axis=1)
+    ref /= np.linalg.norm(ref, axis=1, keepdims=True)
+    assert np.einsum("ij,ij->i", n, ref).mean() > 0.9
+
+
 if __name__ == "__main__":
     fns = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
     for fn in fns:
