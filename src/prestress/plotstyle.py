@@ -22,8 +22,27 @@ from pathlib import Path
 # the same shapes under LaTeX, and stix is the closest mathtext face.
 PREAMBLE = r"""
 \usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb}
+\let\Bbbk\relax
 \usepackage{newtxtext,newtxmath}
 \usepackage{siunitx}
+\usepackage{bm}
+\usepackage{upgreek}
+%% The manuscript's notation, verbatim from manuscript/manuscript.tex, so a
+%% figure axis and the equation it refers to set the same glyphs: tensors and
+%% vectors bold upright, an upright differential, upright units after a thin
+%% space.  \mathbf does not reach Greek, hence upgreek + bm for sigma.
+\newcommand{\tens}[1]{\mathbf{#1}}
+\newcommand{\tsigma}{\bm{\upsigma}}
+\newcommand{\tvarepsilon}{\bm{\upvarepsilon}}
+\newcommand{\dd}{\mathrm{d}}
+%% siunitx defines \unit too, and its version is not the manuscript's.
+%% Define ours either way, so the preamble does not depend on load order.
+\makeatletter
+\@ifundefined{unit}%
+  {\newcommand{\unit}[1]{\,\mathrm{#1}}}%
+  {\renewcommand{\unit}[1]{\,\mathrm{#1}}}
+\makeatother
 """
 
 #: one column of a two-column page, in inches

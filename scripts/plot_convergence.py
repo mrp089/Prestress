@@ -39,14 +39,32 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 CASES = ("cylinder", "aorta", "heart")
-TITLES = {"cylinder": "idealised cylinder",
-          "aorta": "VMR 0012_H_AO_H aorta  (97 mmHg)",
-          "heart": "Pfaller19 four-chamber heart"}
+# The panel names the geometry; the line under it names the run, because the
+# aorta panel is no longer the traction-free wall it used to be.  Both go
+# through txt(), so "in vivo" is marked up for LaTeX and left alone under
+# mathtext, where \textit is not a thing.
+TITLES = {"cylinder": "idealized cylinder",
+          "aorta": "@in vivo@ aorta",
+          "heart": "@in vivo@ four-chamber heart"}
+SUBTITLES = {"aorta": "97 mmHg, external tissue support 1 kPa/mm",
+             "heart": "Gebauer et al. 2023 mixture"}
 # Gebauer et al. (2023), Sec. 3.1: their own prestress ladder on a prolate
 # spheroid LV, for comparison -- (threshold, iterations, displacement after
 # G&R) in mm.  Their ratio is a constant 3-4x over three decades.
 GEBAUER23_LADDER = [(1e-1, 136, 4e-1), (1e-2, 393, 3e-2), (1e-3, 745, 3e-3)]
-COLOR = {"cylinder": "#1f77b4", "aorta": "#d62728", "heart": "#2ca02c"}
+# This work is drawn in black throughout -- the panel title says which
+# geometry, so a colour per case would be decoration.  Colour is spent on the
+# two things that are *not* our data: the identity line and Gebauer et al.
+COLOR = {c: "black" for c in CASES}
+IDENTITY_COLOR = "#1f77b4"
+GEBAUER_COLOR = "#d62728"
+
+# The manuscript writes the residual as r_k = max||U^k|| with U a bold
+# upright tensor (\tens in manuscript.tex).  \mathbf is exactly what \tens
+# expands to and is the one spelling both LaTeX and mathtext understand, so
+# the axis and Eq. (14) set the same glyphs either way.
+LBL_U = r"AIM residual  $\max\Vert\mathbf{U}\Vert$  $[\mathrm{mm}]$"
+LBL_u = r"$\max\Vert\mathbf{u}\Vert$"
 
 
 def _find(root: Path, *candidates: str) -> Path:
@@ -60,6 +78,36 @@ def _find(root: Path, *candidates: str) -> Path:
         if p.is_file():
             return p
     raise FileNotFoundError(str(root / candidates[0]))
+
+
+def _emph(s: str) -> str:
+    """``@...@`` spans to italics, after the rest of the string is escaped.
+
+    txt() escapes TeX specials, so the markup cannot be written as \textit
+    directly -- the backslash would survive and the braces would be escaped.
+    """
+    import matplotlib.pyplot as plt
+    if "@" not in s:
+        return s
+    parts = s.split("@")
+    if not plt.rcParams.get("text.usetex"):
+        return "".join(parts)
+    return "".join(p if i % 2 == 0 else r"\textit{" + p + "}"
+                   for i, p in enumerate(parts))
+
+
+def _kv(pairs, what: str) -> dict[str, str]:
+    """``CASE=VALUE`` pairs off the command line, checked against CASES."""
+    out: dict[str, str] = {}
+    for item in pairs or ():
+        if "=" not in item:
+            raise SystemExit(f"--{what} wants CASE=VALUE, got {item!r}")
+        case, value = item.split("=", 1)
+        if case not in CASES:
+            raise SystemExit(f"--{what}: unknown case {case!r}; "
+                             f"pick from {', '.join(CASES)}")
+        out[case] = value
+    return out
 
 
 def _decade_grid(ax) -> None:
@@ -101,10 +149,16 @@ def _trajectory(rows):
     return best or None
 
 
-def load(case: str, root: Path) -> dict:
-    """Residual history and, where it exists, the equilibrated ladder."""
+def load(case: str, root: Path, override: str | None = None) -> dict:
+    """Residual history and, where it exists, the equilibrated ladder.
+
+    ``override`` is a path under ``root`` tried ahead of the usual
+    candidates, so a rerun can be plotted without being moved into place --
+    the deep ladders live beside the ones they supersede, not on top of them.
+    """
+    pre = (override,) if override else ()
     if case == "cylinder":
-        d = json.loads(_find(root, "thresholds/summary.json",
+        d = json.loads(_find(root, *pre, "thresholds/summary.json",
                              "ladders/cylinder_thresholds.json").read_text())
         # the nodal variant, to match the aorta run
         v = d.get("nodal", next(iter(d.values())))
@@ -113,7 +167,7 @@ def load(case: str, root: Path) -> dict:
                            for s in v["stops"]],
                     elastic=False)
     if case == "aorta":
-        rows, traj = _ladder(root, "aorta", "aorta_equil/summary.json",
+        rows, traj = _ladder(root, "aorta", *pre, "aorta_equil/summary.json",
                              "ladders/aorta_equilibrated.json")
         if traj is not None:
             return dict(residual=np.asarray(traj, float), stops=[],
@@ -140,7 +194,8 @@ def load(case: str, root: Path) -> dict:
         # mixture of Gebauer et al. (2023) does, and when that ladder has been
         # run it is plotted like the other two.
         try:
-            rows, traj = _ladder(root, "heart", "heart_equil/summary.json",
+            rows, traj = _ladder(root, "heart", *pre,
+                                 "heart_equil/summary.json",
                                  "ladders/heart_equilibrated.json")
             if traj is not None:
                 return dict(residual=np.asarray(traj, float), stops=[],
@@ -179,6 +234,19 @@ def main() -> None:
                     default=Path("output/fig_convergence.png"))
     ap.add_argument("--png", action="store_true",
                     help="also write a PNG beside the PDF, to look at")
+    ap.add_argument("--ladder", nargs="*", metavar="CASE=PATH",
+                    help="plot CASE from this summary.json under --root "
+                         "instead of the default, e.g. "
+                         "aorta=aorta_k1_p97_deep/summary.json")
+    ap.add_argument("--title", nargs="*", metavar="CASE=TEXT",
+                    help="override a panel title; a run with external "
+                         "tissue support is not the traction-free one the "
+                         "default titles name")
+    ap.add_argument("--font-scale", type=float, default=1.5,
+                    help="multiply every size in prestress.plotstyle by "
+                         "this.  The style is tuned for a figure printed one "
+                         "column wide; this one runs the full text width, so "
+                         "it can carry larger type")
     ap.add_argument("--top-only", action="store_true",
                     help="just the AIM convergence row; useful while the "
                          "equilibrations that fill the bottom row are still "
@@ -190,10 +258,23 @@ def main() -> None:
     import matplotlib.pyplot as plt
     from matplotlib.ticker import MaxNLocator
 
+    fs = args.font_scale
+    if fs != 1.0:
+        # plotstyle stays the single source of truth for the ratios between
+        # these; this only moves them all together
+        for key in ("font.size", "axes.labelsize", "axes.titlesize",
+                    "xtick.labelsize", "ytick.labelsize", "legend.fontsize",
+                    "figure.titlesize"):
+            plt.rcParams[key] = plt.rcParams[key] * fs
+        plt.rcParams["axes.linewidth"] *= 0.5 * (1 + fs)
+
+    ladders = _kv(args.ladder, "ladder")
+    TITLES.update(_kv(args.title, "title"))
+
     data = {}
     for c in CASES:
         try:
-            data[c] = load(c, args.root)
+            data[c] = load(c, args.root, ladders.get(c))
         except FileNotFoundError as e:
             print(f"  {c}: skipped, missing {e.filename}")
     if not data:
@@ -205,7 +286,7 @@ def main() -> None:
     # degrees, since its x and y limits are the same.
     nrows = 1 if args.top_only else 2
     fig, axes = plt.subplots(nrows, len(data),
-                             figsize=(3.9 * len(data), 4.4 * nrows),
+                             figsize=(4.5 * len(data), 5.0 * nrows),
                              squeeze=False)
 
     # One frame for all three panels, so the floors can be read against each
@@ -223,14 +304,14 @@ def main() -> None:
         bot_lim = (10 ** np.floor(np.log10(res_all.min())),
                    10 ** np.ceil(np.log10(res_all.max())))
 
-    # The top row is cut at the same floor as the bottom one.  Every stopping
-    # threshold fires above it; what lies below is the cylinder running down
-    # to solver precision, which docs/corrections.md §6 is explicit is a
-    # property of the output and not of the method.  Letting it set the scale
-    # costs the other two panels four decades of resolution, so it is clipped
-    # and the panel says where the curve goes instead.
+    # The top row spans every residual any case reached, so no point is
+    # clipped off the bottom.  That costs resolution -- the cylinder runs to
+    # solver precision and drags the axis down several decades past where any
+    # stopping threshold fires -- but a curve that leaves the frame is worse:
+    # it hides exactly the stagnation these deep runs were made to show.
     res_all = np.concatenate([d["residual"] for d in data.values()])
-    top_ylim = (bot_lim[0], 10 ** np.ceil(np.log10(res_all.max())))
+    top_ylim = (10 ** np.floor(np.log10(res_all.min())),
+                10 ** np.ceil(np.log10(res_all.max())))
     top_xlim = (-0.6, max(len(d["residual"]) for d in data.values()) - 0.4)
 
     floors: dict[str, float] = {}
@@ -242,10 +323,11 @@ def main() -> None:
         # X_1 = x_target in run_aim, so residual[0] is the error with no
         # prestress at all -- plot it as iteration 0, which is what it is
         it = np.arange(0, len(res))
-        ax.semilogy(it, res, "-o", color=c, ms=4, lw=1.6, zorder=3)
+        ax.semilogy(it, res, "-o", color=c, ms=4 * fs, lw=1.6 * fs,
+                    zorder=3)
         # no marker per stop: every iterate is equilibrated now, so each
         # one is a stop and the squares would sit on every point
-        ax.set_xlabel("AIM iteration   (0 = unprestressed)")
+        ax.set_xlabel(txt("AIM iteration   (0 = unprestressed)"))
         ax.set_xlim(*top_xlim)
         ax.set_ylim(*top_ylim)
         # iteration counts are integers; let matplotlib pick 5s or 10s but
@@ -254,16 +336,24 @@ def main() -> None:
         if res.min() < top_ylim[0]:
             ax.annotate(f"continues to {res.min():.1e} mm\n(solver precision)",
                         xy=(0.97, 0.04), xycoords="axes fraction",
-                        ha="right", va="bottom", fontsize=7.5, color=c)
+                        ha="right", va="bottom", fontsize=7.5 * fs, color=c)
         if col == 0:
-            ax.set_ylabel(r"AIM residual  $\max|U|$  [mm]")
+            ax.set_ylabel(LBL_U)
         else:
             ax.tick_params(labelleft=False)
-        title = TITLES[case]
-        if case == "heart" and not d["elastic"]:
-            # the panel is now the constrained mixture, not the elastic run
-            title += "\n(Gebauer23 mixture)"
-        ax.set_title(title, fontsize=10)
+        # the run line is dropped for the elastic heart, which is a
+        # different simulation from the mixture SUBTITLES describes
+        sub_ = SUBTITLES.get(case)
+        if case == "heart" and d["elastic"]:
+            sub_ = "elastic, no mixture"
+        # the same pad whether or not a run line follows, so the geometry
+        # names sit on one baseline across the row
+        ax.set_title(_emph(txt(TITLES[case])), pad=22)
+        if sub_:
+            # a second set_title would overwrite the first: same slot
+            ax.annotate(_emph(txt(sub_)), xy=(0.5, 1.015),
+                        xycoords="axes fraction", ha="center", va="bottom",
+                        fontsize="small", color="0.3")
         _decade_grid(ax)
 
         if args.top_only:
@@ -274,31 +364,33 @@ def main() -> None:
         if d["elastic"]:
             lo, hi = bot_lim
             xs = np.array([lo, hi])
-            ax.loglog(xs, xs, "-", color="0.4", lw=1.2, label="identity")
+            ax.loglog(xs, xs, "-", color=IDENTITY_COLOR, lw=1.4 * fs,
+                      label="identity")
             ax.text(0.5, 0.42,
                     "purely elastic:\nno constrained mixture,\nso no separate "
                     "equilibration.\nThe AIM residual *is*\nthe spurious "
                     "displacement.",
                     transform=ax.transAxes, ha="center", va="center",
-                    fontsize=9, color="0.25")
+                    fontsize=9 * fs, color="0.25")
         else:
             r_aim = np.array([s[1] for s in stops])
             r_eq = np.array([s[2] for s in stops])
             lo, hi = bot_lim
             xs = np.array([lo, hi])
-            ax.loglog(xs, xs, "-", color="0.4", lw=1.2, label="identity")
+            ax.loglog(xs, xs, "-", color=IDENTITY_COLOR, lw=1.4 * fs,
+                      label="identity")
             if not len(stops):
                 # AIM done, equilibrations still running: the frame and the
                 # identity line are honest, an empty panel is the point
                 ax.text(0.5, 0.5, "equilibrations\nstill running",
                         transform=ax.transAxes, ha="center", va="center",
-                        fontsize=9, color="0.45")
+                        fontsize=9 * fs, color="0.45")
                 ax.set_xlim(lo, hi); ax.set_ylim(lo, hi)
-                ax.set_xlabel(r"AIM residual  $\max|U|$  [mm]")
+                ax.set_xlabel(LBL_U)
                 if col == 0:
                     ax.set_ylabel(txt("after equilibrated G&R:") + "\n"
                                   + txt("spurious displacement  ")
-                                  + r"$\max|u|$" + txt("  [mm]"))
+                                  + LBL_u + txt("  ") + r"$[\mathrm{mm}]$")
                 else:
                     ax.tick_params(labelleft=False)
                 _decade_grid(ax)
@@ -306,7 +398,8 @@ def main() -> None:
             lab = "equilibrated"
             if d.get("region"):
                 lab += f" ({d['region']})"
-            ax.loglog(r_aim, r_eq, "-o", color=c, ms=6, lw=1.6, label=lab)
+            ax.loglog(r_aim, r_eq, "-o", color=c, ms=5 * fs, lw=1.6 * fs,
+                      label=lab)
             # The floor is what you get for converging the AIM all the way,
             # so read it at the tightest stop rather than as the minimum --
             # on the heart the loosest stop happens to sit lowest, and
@@ -317,22 +410,24 @@ def main() -> None:
             # the strongest case -- a ladder that is *already* on its floor at
             # the loosest stop, which is flat and so looks like no floor.
             if (r_aim.max() / r_aim.min()) / (r_eq.max() / r_eq.min()) > 3:
-                ax.axhline(floor, color=c, lw=0.9, ls="--", alpha=0.7)
+                ax.axhline(floor, color=c, lw=0.9 * fs, ls="--", alpha=0.6)
                 floors[case] = floor
             loc = "lower right"
             if case == "heart":
                 g = np.array(GEBAUER23_LADDER, float)
-                ax.loglog(g[:, 0], g[:, 2], "--^", color="0.45", ms=6,
-                          lw=1.3, label="Gebauer23 (their LV)")
-            ax.legend(fontsize=8, loc=loc)
+                ax.loglog(g[:, 0], g[:, 2], "--^", color=GEBAUER_COLOR,
+                          ms=5.5 * fs, lw=1.5 * fs,
+                          label=_emph(txt("Gebauer et al. 2023 "
+                                          "(idealized LV)")))
+            ax.legend(loc=loc)
         ax.set_xlim(lo, hi); ax.set_ylim(lo, hi)
         # deliberately the same string as the top row's ylabel:
         # it is the same number, read along a different axis
-        ax.set_xlabel(r"AIM residual  $\max|U|$  [mm]")
+        ax.set_xlabel(LBL_U)
         if col == 0:
             ax.set_ylabel(txt("after equilibrated G&R:") + "\n"
                           + txt("spurious displacement  ")
-                          + r"$\max|u|$" + txt("  [mm]"))
+                          + LBL_u + txt("  ") + r"$[\mathrm{mm}]$")
         else:
             ax.tick_params(labelleft=False)
         _decade_grid(ax)
@@ -342,13 +437,12 @@ def main() -> None:
             ax.set_box_aspect(1)
 
     if args.top_only:
-        fig.suptitle("AIM convergence", fontsize=12)
+        fig.suptitle(txt("AIM convergence"))
     else:
         fig.suptitle(txt("AIM convergence (top) and what survives "
                          "equilibrated G&R (bottom)") + "\n"
                      + txt("the AIM residual is the top row's y axis and "
-                           "the bottom row's x axis"),
-                     fontsize=11)
+                           "the bottom row's x axis"))
     fig.tight_layout(h_pad=2.2)
     out = save(fig, args.out, png=args.png)
     print(f"wrote {out}" + (f"  (+ .png)" if args.png else ""))
