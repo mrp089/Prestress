@@ -513,6 +513,7 @@ def write_mbe_feb(
     max_refs: int = 200, max_ups: int = 10, opt_iter: int = 30,
     adaptive: bool = True, plot: bool = False,
     laugon: bool = False, augtol: float = 1e-8, maxaug: int = 30,
+    auto_step: bool | None = None,
 ) -> Path:
     """Mechanobiologically equilibrated constrained mixture (``prestress_mbe``).
 
@@ -535,6 +536,10 @@ def write_mbe_feb(
     """
     path = Path(path)
     model = _as_model(mesh)
+    # write_elastin_feb calls this auto_step, and the ladder scripts build one
+    # feb_kw for whichever writer they end up using
+    if auto_step is not None:
+        adaptive = auto_step
     if families is None:
         families = [dict(c1=p.c1, c2=p.c2, lam_dep=p.lam_dep,
                          phi=p.phi_per_family)

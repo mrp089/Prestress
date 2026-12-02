@@ -30,7 +30,8 @@ import matplotlib.pyplot as plt
 
 from prestress import PRESETS, CylinderGeometry, solve_cylinder_0d
 from prestress.aim import make_solver, run_aim
-from prestress.growth import equilibrated_residual
+from prestress.febio import _as_model
+from prestress.growth import equilibrated_residual, mbe_residual
 from prestress.mesh import build_cylinder_mesh
 from prestress.plotting import use_paper_style
 
@@ -69,6 +70,17 @@ def main() -> None:
                              3e-5, 1e-5, 3e-6, 1e-6, 3e-7, 1e-7],
                     help="AIM residuals [mm] to stop at and "
                          "equilibrate from")
+    ap.add_argument("--equilibration", choices=("mbe", "forces"), default="mbe",
+                    help="'mbe' hands each stop to the prestress_mbe FEBio "
+                         "material, which also runs G&R and so reports how "
+                         "much that stop would grow; 'forces' is the older "
+                         "embedded-CMM solve, kept to compare against")
+    ap.add_argument("--every-iterate", action="store_true",
+                    help="equilibrate every AIM iterate rather than only the "
+                         "ones a threshold lands on, so the plateau is drawn "
+                         "from the iterates that are actually on it")
+    ap.add_argument("--no-growth", action="store_true")
+    ap.add_argument("--no-mass-balance", action="store_true")
     args = ap.parse_args()
 
     use_paper_style()
@@ -99,20 +111,55 @@ def main() -> None:
                             mode=mode)
         aim = run_aim(mesh, solve, max_iter=args.max_iter)
 
+        # the same single circumferential family the cylindrical fibre
+        # generator produces, but as a nodal field -- which is all the aorta
+        # and the heart can offer, so it is what the shared material takes
+        nx, ny = mesh.nodes[:, 0], mesh.nodes[:, 1]
+        rr = np.hypot(nx, ny); rr[rr == 0.0] = 1.0
+        fibers = [np.column_stack([-ny / rr, nx / rr, np.zeros_like(rr)])]
+        model = _as_model(mesh)
+
+        if args.every_iterate:
+            picks = [(None, k, X, r) for k, (X, r)
+                     in enumerate(zip(aim.configs, aim.residual), start=1)]
+        else:
+            picks, seen = [], set()
+            for thr in thresholds:
+                try:
+                    k0, X, r = aim.config_at_residual(thr)
+                except ValueError:
+                    continue
+                if k0 + 1 in seen:
+                    continue
+                seen.add(k0 + 1)
+                picks.append((thr, k0 + 1, X, r))
+
         stops = []
-        for thr in thresholds:
-            try:
-                k, X, r = aim.config_at_residual(thr)
-            except ValueError:
-                continue
-            if stops and stops[-1]["iteration"] == k + 1:
-                continue
-            d, _ = equilibrated_residual(mesh, mat, X,
-                                         workroot / f"eq_{mode}_{k + 1:03d}")
-            print(f"  threshold {thr:8.0e} -> iteration {k + 1:3d}, "
-                  f"residual {r:.3e}, equilibrated {d:.3e} mm")
-            stops.append(dict(threshold=thr, iteration=k + 1, residual=r,
-                              equilibrated=d))
+        for thr, k, X, r in picks:
+            work = workroot / f"eq_{mode}_{k:03d}"
+            grown = None
+            if args.equilibration == "mbe":
+                _, x_gr, info = mbe_residual(
+                    model, mat, X, mesh.nodes, fibers, work,
+                    growth=not args.no_growth,
+                    mass_balance=not args.no_mass_balance,
+                    n_steps=5, gr_steps=5, laugon=False)
+                d = float(np.linalg.norm(info["x_loaded"] - mesh.nodes,
+                                         axis=1).max())
+                if not args.no_growth:
+                    grown = float(np.linalg.norm(x_gr - mesh.nodes,
+                                                 axis=1).max())
+            else:
+                d, _ = equilibrated_residual(mesh, mat, X, work)
+            lab = "every" if thr is None else f"{thr:8.0e}"
+            print(f"  threshold {lab} -> iteration {k:3d}, "
+                  f"residual {r:.3e}, equilibrated {d:.3e} mm"
+                  + (f", grown {grown:.3e} mm" if grown is not None else ""))
+            stop = dict(threshold=thr, iteration=k, residual=r,
+                        equilibrated=d)
+            if grown is not None:
+                stop["grown"] = grown
+            stops.append(stop)
         summary[mode] = dict(residual=list(map(float, aim.residual)),
                              iterations=aim.iterations, stops=stops)
 
