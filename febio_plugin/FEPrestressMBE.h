@@ -17,20 +17,26 @@
 // The AIM produces a stress-free elastin configuration X_k.  The claim it
 // makes is that loading X_k by the in vivo pressure lands on the imaged
 // geometry x with every fibre family at its deposition stretch, hence at its
-// homeostatic stress sigma_h.  This material tests that claim in two stages.
+// homeostatic stress sigma_h.  Three runs of this material test that claim,
+// each a single monotone pressure ramp:
 //
-//   t <= t_h   The mixture is carried *constitutively*: each family is a Fung
-//              fibre at its elastic stretch, so a prestress that is off shows
-//              up as a fibre stress that is not sigma_h.  The configuration
-//              this lands on is the equilibrated state; its distance from the
-//              image is the spurious displacement.
+//   growth = 0            Every family is carried constitutively, a Fung
+//                         fibre at its elastic stretch, so a prestress that
+//                         is off shows up as a fibre stress that is not
+//                         sigma_h.  This is the embedded constrained
+//                         mixture, and where it rests is the equilibrated
+//                         state.
 //
-//   t >  t_h   Growth & remodelling.  Every turning-over constituent has by
-//              definition returned to its deposition stretch, so it recarries
-//              sigma_h along its *current* direction, and mass is produced or
-//              removed to keep the constituents space-filling.  If X_k were
-//              exact, stage one would already satisfy this and nothing would
-//              move.  Whatever moves is growth driven by prestress error.
+//   growth = 1            Every family is at its deposition stretch by
+//   mass_balance = 0      definition and carries sigma_h along its current
+//                         direction.  Mass is held fixed, which is the
+//                         mechanobiologically equilibrated state the ladder
+//                         has always reported.
+//
+//   growth = 1            The same, with mass free to follow the volume
+//   mass_balance = 1      change.  This is where a G&R simulation started
+//                         from X_k comes to rest, so the distance between it
+//                         and the run above is how much that iterate grows.
 //
 // The finite element model is built on X_k, so F is measured from the AIM
 // iterate and no prestretch tensor has to be passed in.  What does have to be
@@ -147,8 +153,13 @@ public:
     FEParamDouble m_lamo[MBE_MAX_FAMILIES];
     FEParamVec3   m_fiber[MBE_MAX_FAMILIES];
 
-    double m_th = 1.0;        //!< end of the loading stage
-    int    m_gr = 0;          //!< 1: run the G&R stage after t_h
+    //! 0: the mixture carries every family constitutively, a Fung fibre at
+    //! its elastic stretch.  This is the embedded constrained mixture, and
+    //! where it comes to rest is the equilibrated state.
+    //! 1: every family is at its deposition stretch and so carries sigma_h
+    //! along its current direction, which is what mechanobiological
+    //! equilibrium means.  With mass_balance on, that is the grown state.
+    int    m_gr = 0;
     int    m_mb = 1;          //!< 1: let mass follow the volume change.
                               //!< 0 holds the fibre mass fixed, which is the
                               //!< approximation prestress.growth makes and is

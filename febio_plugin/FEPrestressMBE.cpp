@@ -27,7 +27,6 @@ BEGIN_FECORE_CLASS(FEPrestressMBE, FEUncoupledMaterial)
     ADD_PARAMETER(m_fiber[3],                                  "fiber4"    );
     ADD_PARAMETER(m_fiber[4],                                  "fiber5"    );
     ADD_PARAMETER(m_fiber[5],                                  "fiber6"    );
-    ADD_PARAMETER(m_th   ,                                     "t_h"       );
     ADD_PARAMETER(m_gr   , FE_RANGE_CLOSED(0, 1)             , "growth"    );
     ADD_PARAMETER(m_mb   , FE_RANGE_CLOSED(0, 1)             , "mass_balance");
 END_FECORE_CLASS();
@@ -98,7 +97,7 @@ bool FEPrestressMBE::Init()
             return false;
         }
     }
-    // The G&R stage divides by phi_c0 to convert a mixture-level volume
+    // The equilibrated branch divides by phi_c0 to convert a mixture-level volume
     // fraction into a per-family mass factor, and splits the grown mass among
     // the families in proportion to phi_f.  Neither is defined without fibres.
     if (m_gr && m_phic0 <= 0.0)
@@ -108,7 +107,7 @@ bool FEPrestressMBE::Init()
         return false;
     }
     // phi_e + sum(phi_f) = 1 is what makes the mass balance close; a mixture
-    // that is not space-filling would grow (or shrink) at t_h even with a
+    // that is not space-filling would grow (or shrink) even with a
     // perfect prestress, which would be read as prestress error.
     const double tot = m_phie + m_phic0;
     if (m_gr && fabs(tot - 1.0) > 1e-8)
@@ -120,11 +119,17 @@ bool FEPrestressMBE::Init()
     return true;
 }
 
+//! Which mixture this is, decided once rather than part way through a solve.
+//!
+//! This used to switch at t_h: constitutive up to it, equilibrated after.
+//! That is a step change in the fibre stress of (sigma_c - sigma_h), which on
+//! an iterate that is off by a tenth of a millimetre is not small, and Newton
+//! cannot cross it -- the cylinder failed to converge at t = 1.0 every time.
+//! The two are different mixtures answering different questions, so they are
+//! now different runs, each with a monotone pressure ramp.
 bool FEPrestressMBE::Growing() const
 {
-    if (m_gr == 0) return false;
-    const double eps = std::numeric_limits<double>::epsilon();
-    return GetFEModel()->GetTime().currentTime > m_th * (1.0 + eps) + eps;
+    return m_gr != 0;
 }
 
 //-----------------------------------------------------------------------------
@@ -310,7 +315,7 @@ double FEPrestressMBE::DevStrainEnergyDensity(FEMaterialPoint& mp)
 
     double W = m_phie * m_ce * (I1bar - 3.0) + m_mrc2 * (I2bar - 3.0);
 
-    // Only the loading stage has a fibre strain energy: once a family is
+    // Only the constitutive branch has a fibre strain energy: once a family is
     // mechanobiologically equilibrated it carries a prescribed stress, which
     // is not the gradient of a stored energy.
     if (!Growing())

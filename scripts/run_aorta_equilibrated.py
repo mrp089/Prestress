@@ -94,7 +94,6 @@ def main() -> None:
     ap.add_argument("--no-mass-balance", action="store_true",
                     help="hold the fibre mass fixed in the G&R stage, which "
                          "is the approximation the forces route makes")
-    ap.add_argument("--gr-steps", type=int, default=10)
     ap.add_argument("--phase", choices=PHASES, default="all",
                     help="'aim' runs the AIM and stores every iterate; "
                          "'equil' equilibrates one of them (--iterate); "
@@ -171,17 +170,25 @@ def main() -> None:
             # them up; write_mbe_feb checks they close with phi_e
             families = [dict(c1=mat.c1, c2=mat.c2, lam_dep=mat.lam_dep,
                              phi=mat.phi_per_family) for _ in fibers]
+            kw = dict(families=families, n_steps=args.n_steps, **feb_kw)
+            # the equilibrated state: mechanobiological equilibrium at fixed
+            # mass, which is what the forces route solves and what the ladder
+            # has always reported.  --no-growth asks for the embedded
+            # constrained mixture instead, every family carried
+            # constitutively.
             r_eq, x_eq, info = mbe_residual(
                 model, mat, X_k, mesh.nodes, fibers,
-                outdir / "febio" / f"it{k:02d}_equil", families=families,
-                growth=not args.no_growth,
-                mass_balance=not args.no_mass_balance,
-                n_steps=args.n_steps, gr_steps=args.gr_steps, **feb_kw)
+                outdir / "febio" / f"it{k:02d}_equil",
+                growth=not args.no_growth, mass_balance=False, **kw)
             hist = info["drift"]
-            # the loading stage is the equilibrated state the ladder has
-            # always reported; the G&R stage is the new number
-            x_eq = info["x_loaded"] if args.no_growth else x_eq
-            grown = None if args.no_growth else info
+            # and the same mixture with mass free to follow the volume
+            # change: where a G&R simulation started from X_k comes to rest
+            if not args.no_mass_balance:
+                _, x_gr, gr = mbe_residual(
+                    model, mat, X_k, mesh.nodes, fibers,
+                    outdir / "febio" / f"it{k:02d}_grown",
+                    growth=True, mass_balance=True, **kw)
+                grown = dict(gr, x=x_gr)
         else:
             r_eq, x_eq, hist = equilibrated_forces_residual(
                 model, mat, X_k, mesh.nodes, fibers,
@@ -199,18 +206,13 @@ def main() -> None:
                    equilibrated_p99=float(np.percentile(U, 99)),
                    equil_iterations=len(hist))
         if grown is not None:
-            G = np.linalg.norm(grown["x_loaded"] - mesh.nodes, axis=1)
-            Ug = np.linalg.norm(x_eq - mesh.nodes, axis=1)
-            row.update(equilibrated_max=float(G.max()),
-                       equilibrated_p50=float(np.percentile(G, 50)),
-                       equilibrated_p99=float(np.percentile(G, 99)),
-                       grown_max=float(Ug.max()),
-                       grown_p99=float(np.percentile(Ug, 99)),
-                       grown_p50=float(np.percentile(Ug, 50)),
+            G = np.linalg.norm(grown["x"] - mesh.nodes, axis=1)
+            row.update(grown_max=float(G.max()),
+                       grown_p99=float(np.percentile(G, 99)),
+                       grown_p50=float(np.percentile(G, 50)),
                        drift=grown["drift"], times=grown["times"])
-            print(f"   after G&R: max {Ug.max():.4e}  p99 "
-                  f"{np.percentile(Ug, 99):.4e} mm  (loading stage "
-                  f"{G.max():.4e} mm)")
+            print(f"   with mass balance: max {G.max():.4e}  p99 "
+                  f"{np.percentile(G, 99):.4e} mm")
         m = residual_metrics(mesh.nodes, x_eq, model.elements,
                              model.elem_type)
         row.update(m)

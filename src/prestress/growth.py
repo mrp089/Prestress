@@ -196,22 +196,26 @@ def mbe_reference_maps(model, X, x, fibers):
 def mbe_residual(
     model, p, X: np.ndarray, x_target: np.ndarray, fibers, workdir,
     families=None, growth: bool = True, mass_balance: bool = True,
-    n_steps: int = 10, gr_steps: int = 10, t_end: float | None = None,
-    **feb_kw,
+    n_steps: int = 10, **feb_kw,
 ) -> tuple[float, np.ndarray, dict]:
     """Equilibrate one AIM iterate with the ``prestress_mbe`` material.
 
+    One monotone pressure ramp of the constrained mixture built on ``X``.
+    ``growth`` picks the mixture: off, every family is carried
+    constitutively and the solve rests at the equilibrated state; on, every
+    family sits at its deposition stretch carrying sigma_h, which is
+    mechanobiological equilibrium, and ``mass_balance`` then decides whether
+    mass may follow the volume change.  Calling this twice, with ``growth``
+    on and ``mass_balance`` off and then on, brackets how much a G&R
+    simulation started from ``X`` would grow.
+
     This is the same question :func:`equilibrated_forces_residual` answers,
     asked of a constitutive model inside the solver rather than of a
-    fixed-point loop in Python, and it answers one more: with ``growth`` on,
-    the mixture is then held at the in vivo pressure while every family sits
-    at its deposition stretch and the mass follows the volume change, so how
-    far it drifts is how much a G&R simulation started from ``X`` would grow.
+    fixed-point loop in Python.
 
-    Returns ``(max |x - x_target|, x, info)``; ``info`` carries the
-    end-of-loading residual separately from the grown one.
+    Returns ``(max |x - x_target|, x, info)``.
     """
-    from .febio import read_node_log, read_node_log_all, run_febio, write_mbe_feb
+    from .febio import read_node_log_all, run_febio, write_mbe_feb
 
     workdir = Path(workdir)
     workdir.mkdir(parents=True, exist_ok=True)
@@ -220,8 +224,7 @@ def mbe_residual(
     feb = write_mbe_feb(workdir / "mbe.feb", model, p, p.pressure, X,
                         J_ref=J_ref, lam_o=lam_o, fibers=fibers,
                         families=families, growth=growth,
-                        mass_balance=mass_balance, n_steps=n_steps,
-                        gr_steps=gr_steps, t_end=t_end, **feb_kw)
+                        mass_balance=mass_balance, n_steps=n_steps, **feb_kw)
     run_febio(feb, plugin=True)
 
     xs, ts = read_node_log_all(workdir / "mbe_pos.txt", model.n_node)
@@ -229,15 +232,9 @@ def mbe_residual(
         raise RuntimeError(f"no output written for {feb}")
     d = np.abs(xs - x_target[None]).max(axis=(1, 2))
 
-    # the loading stage ends at t_h = 1 by write_mbe_feb's default
-    t_h = feb_kw.get("t_h", 1.0)
-    i_load = int(np.argmin(np.abs(np.asarray(ts) - t_h)))
     x = xs[-1]
     info = dict(times=[float(v) for v in ts],
-                drift=[float(v) for v in d],
-                loaded_residual=float(d[i_load]),
-                grown_residual=float(d[-1]),
-                x_loaded=xs[i_load])
+                drift=[float(v) for v in d])
     return float(np.abs(x - x_target).max()), x, info
 
 

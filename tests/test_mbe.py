@@ -170,14 +170,27 @@ def test_matches_the_embedded_cmm_on_a_converged_iterate():
 def test_growth_is_driven_by_prestress_error():
     """A good prestress must not grow, and a bad one must.
 
-    This is the measurement the material exists to make.  The G&R stage holds
-    the pressure flat and puts every family back at its deposition stretch,
-    so a configuration that was already homeostatic has nothing to do, while
-    one that was not moves further away.
+    This is the measurement the material exists to make.  Two runs of the
+    same mechanobiologically equilibrated mixture, one holding the fibre mass
+    fixed and one letting it follow the volume change: a configuration that
+    was already homeostatic sits at J = J_o, where the two mass laws agree
+    exactly, so they land in the same place, while one that was not opens a
+    gap.
     """
     mesh, model = _cylinder()
     mat = PRESETS["paper"]
     fibers = _fiber_field(model, mat)
+
+    def gap(X, d):
+        """|x_grown - x_equilibrated| for one iterate."""
+        _, x_eq, _ = mbe_residual(model, mat, X, model.nodes, fibers,
+                                  d / "eq", growth=True, mass_balance=False,
+                                  n_steps=5, laugon=False)
+        _, x_gr, _ = mbe_residual(model, mat, X, model.nodes, fibers,
+                                  d / "gr", growth=True, mass_balance=True,
+                                  n_steps=5, laugon=False)
+        return (float(np.abs(x_gr - x_eq).max()),
+                float(np.abs(x_eq - model.nodes).max()))
 
     with tempfile.TemporaryDirectory() as d:
         d = Path(d)
@@ -186,22 +199,15 @@ def test_growth_is_driven_by_prestress_error():
         aim = run_aim(mesh, solve, max_iter=12)
 
         # iterate 1 is the unprestressed geometry, the worst the ladder holds
-        _, _, bad = mbe_residual(model, mat, aim.configs[0], model.nodes,
-                                 fibers, d / "bad", growth=True, n_steps=5,
-                                 gr_steps=5, laugon=False)
-        _, _, good = mbe_residual(model, mat, aim.configs[-1], model.nodes,
-                                  fibers, d / "good", growth=True, n_steps=5,
-                                  gr_steps=5, laugon=False)
+        bad_gap, bad_eq = gap(aim.configs[0], d / "bad")
+        good_gap, good_eq = gap(aim.configs[-1], d / "good")
 
-    assert good["grown_residual"] < 10.0 * good["loaded_residual"] + 1e-6, (
-        f"a converged iterate grew from {good['loaded_residual']:.3e} to "
-        f"{good['grown_residual']:.3e} mm")
-    assert bad["grown_residual"] > bad["loaded_residual"], (
-        f"the unprestressed iterate did not grow: "
-        f"{bad['loaded_residual']:.3e} -> {bad['grown_residual']:.3e} mm")
-    assert bad["grown_residual"] > good["grown_residual"], (
-        "a worse prestress has to grow more, got "
-        f"{bad['grown_residual']:.3e} vs {good['grown_residual']:.3e} mm")
+    assert good_gap < 1e-3, (
+        f"a converged iterate grew {good_gap:.3e} mm when mass was freed; "
+        f"its equilibrated error is {good_eq:.3e} mm")
+    assert bad_gap > good_gap, (
+        f"a worse prestress has to grow more, got {bad_gap:.3e} vs "
+        f"{good_gap:.3e} mm")
 
 
 # ---------------------------------------------------------------------------

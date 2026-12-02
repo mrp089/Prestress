@@ -104,7 +104,6 @@ def main() -> None:
                          "nodal-force fixed point, kept to compare against")
     ap.add_argument("--no-growth", action="store_true")
     ap.add_argument("--no-mass-balance", action="store_true")
-    ap.add_argument("--gr-steps", type=int, default=10)
     ap.add_argument("--equil-tol", type=float, default=1e-6)
     ap.add_argument("--n-steps", type=int, default=10)
     ap.add_argument("--rtol", type=float, default=1e-6)
@@ -225,16 +224,21 @@ def main() -> None:
         print(f"-- iterate {k}: equilibrating from {r_k:.3e} mm")
         grown = None
         if args.equilibration == "mbe":
+            kw = dict(families=families, n_steps=args.n_steps, **feb_kw)
+            # mechanobiological equilibrium at fixed mass: the number the
+            # ladder reports, and what the forces route solves
             r_eq, x_eq, info = mbe_residual(
                 model, mat_mbe, X_k, h.nodes, fibers,
-                outdir / "febio" / f"it{k:02d}_equil", families=families,
-                growth=not args.no_growth,
-                mass_balance=not args.no_mass_balance,
-                n_steps=args.n_steps, gr_steps=args.gr_steps, **feb_kw)
+                outdir / "febio" / f"it{k:02d}_equil",
+                growth=not args.no_growth, mass_balance=False, **kw)
             hist = info["drift"]
-            x_grown = x_eq
-            x_eq = info["x_loaded"]
-            grown = None if args.no_growth else (info, x_grown)
+            # the same mixture with mass free to follow the volume change
+            if not args.no_mass_balance:
+                _, x_gr, gr = mbe_residual(
+                    model, mat_mbe, X_k, h.nodes, fibers,
+                    outdir / "febio" / f"it{k:02d}_grown",
+                    growth=True, mass_balance=True, **kw)
+                grown = (gr, x_gr)
         else:
             r_eq, x_eq, hist = equilibrated_forces_residual(
                 model, mat, X_k, h.nodes, fibers,

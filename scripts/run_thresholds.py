@@ -139,14 +139,17 @@ def main() -> None:
             work = workroot / f"eq_{mode}_{k:03d}"
             grown = None
             if args.equilibration == "mbe":
-                _, x_gr, info = mbe_residual(
+                _, x_eq, info = mbe_residual(
                     model, mat, X, mesh.nodes, fibers, work,
-                    growth=not args.no_growth,
-                    mass_balance=not args.no_mass_balance,
-                    n_steps=5, gr_steps=5, laugon=False)
-                d = float(np.linalg.norm(info["x_loaded"] - mesh.nodes,
-                                         axis=1).max())
-                if not args.no_growth:
+                    growth=not args.no_growth, mass_balance=False,
+                    n_steps=5, laugon=False)
+                d = float(np.linalg.norm(x_eq - mesh.nodes, axis=1).max())
+                if not args.no_mass_balance:
+                    _, x_gr, _ = mbe_residual(
+                        model, mat, X, mesh.nodes, fibers,
+                        work.with_name(work.name + "_grown"),
+                        growth=True, mass_balance=True,
+                        n_steps=5, laugon=False)
                     grown = float(np.linalg.norm(x_gr - mesh.nodes,
                                                  axis=1).max())
             else:

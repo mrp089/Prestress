@@ -505,34 +505,32 @@ def write_mbe_feb(
     families=None,
     growth: bool = True,
     mass_balance: bool = True,
-    t_h: float = 1.0,
-    t_end: float | None = None,
     n_steps: int = 10,
-    gr_steps: int = 10,
     etol: float = 1e-8, rtol: float = 1e-6, min_residual: float = 1e-10,
     max_refs: int = 200, max_ups: int = 10, opt_iter: int = 30,
     adaptive: bool = True, plot: bool = False,
     laugon: bool = False, augtol: float = 1e-8, maxaug: int = 30,
     auto_step: bool | None = None,
 ) -> Path:
-    """Mechanobiologically equilibrated constrained mixture (``prestress_mbe``).
+    """Constrained mixture for all three geometries (``prestress_mbe``).
 
-    One material for all three geometries.  The model is built on ``coords``,
-    the AIM iterate, and runs in two stages: the pressure is ramped to the in
-    vivo value over ``t in [0, t_h]`` with every family carried
-    constitutively, and -- if ``growth`` -- the mixture is then held at that
-    pressure through ``t in [t_h, t_end]`` with every family back at its
-    deposition stretch, which is what mechanobiological equilibrium means.
+    One monotone pressure ramp on ``coords``, the AIM iterate.  ``growth``
+    picks which mixture: off, every family is carried constitutively and the
+    solve rests at the equilibrated state; on, every family sits at its
+    deposition stretch carrying sigma_h, which is mechanobiological
+    equilibrium, and ``mass_balance`` then decides whether mass may follow the
+    volume change.  The distance between the two ``growth`` runs is how much a
+    G&R simulation started from ``coords`` would grow.
 
     ``J_ref`` is ``det(F_o)`` and ``lam_o`` a sequence of ``|F_o M_f|``, both
     of shape ``(n_elem, n_gp)``, where ``F_o`` maps the AIM iterate onto the
     imaged geometry.  They are what tells the material where the homeostatic
     state sits; :func:`prestress.growth.mbe_reference_maps` builds them.
 
-    ``families`` is a sequence of dicts with keys ``c1``, ``c2``, ``lam_dep``
-    and ``phi``; without it one family is taken from ``p``.  The mass
-    fractions have to close with ``phi_e``, because a mixture that is not
-    space-filling grows at ``t_h`` however good the prestress is.
+    ``families`` is a sequence of dicts with keys ``c2``, ``lam_dep``, ``phi``
+    and either ``c1`` or ``sigma_h``; without it one family is taken from
+    ``p``.  The mass fractions have to close with ``phi_e``, because a mixture
+    that is not space-filling grows however good the prestress is.
     """
     path = Path(path)
     model = _as_model(mesh)
@@ -558,37 +556,10 @@ def write_mbe_feb(
             f"phi_e {p.phi_e:g} + sum(phi_f) {phi_c:g} = {p.phi_e + phi_c:g}, "
             "not 1; the constituents would not be space-filling")
 
-    t_end = t_h if not growth else (t_h * 2.0 if t_end is None else t_end)
-    dt = t_h / n_steps
-    n_total = n_steps + (gr_steps if growth else 0)
-    dt_gr = (t_end - t_h) / gr_steps if growth and gr_steps else dt
-
-    stepper = (
-        '    <time_stepper type="default">\n'
-        f"      <dtmin>{min(dt, dt_gr) * 1e-3:.12g}</dtmin>\n"
-        f"      <dtmax>{max(dt, dt_gr):.12g}</dtmax>\n"
-        "      <max_retries>6</max_retries>\n"
-        f"      <opt_iter>{opt_iter}</opt_iter>\n"
-        "      <aggressiveness>0</aggressiveness>\n"
-        "    </time_stepper>\n"
-        if adaptive else ""
-    )
-    control = (
-        "    <analysis>STATIC</analysis>\n"
-        f"    <time_steps>{n_total}</time_steps>\n"
-        f"    <step_size>{dt:.12g}</step_size>\n"
-        "    <plot_level>PLOT_MAJOR_ITRS</plot_level>\n"
-        "    <output_level>OUTPUT_MAJOR_ITRS</output_level>\n"
-        + stepper
-        + _SOLVER.format(etol=etol, rtol=rtol, min_residual=min_residual,
-                         max_refs=max_refs, max_ups=max_ups)
-    )
-
     # A family may give its homeostatic stress directly instead of a Fung
     # c1.  The heart's constituents come from Gebauer et al. (2023, Table 1)
     # as stresses, not as our fibre law, so c1 is chosen to make the law pass
-    # through (lam_dep, sigma_h) exactly; c2 then sets the stiffness about
-    # that point and the G&R stage never sees the law at all.
+    # through (lam_dep, sigma_h); with growth on the law is never evaluated.
     families = [dict(f) for f in families]
     for f in families:
         if f.get("sigma_h") is None:
@@ -599,6 +570,28 @@ def write_mbe_feb(
             raise ValueError("a family given sigma_h needs lam_dep > 1")
         denom = f["phi"] * i4 * (i4 - 1.0) * np.exp(c2 * (i4 - 1.0) ** 2)
         f["c1"] = f["sigma_h"] / denom
+
+    dt = 1.0 / n_steps
+    stepper = (
+        '    <time_stepper type="default">\n'
+        f"      <dtmin>{dt * 1e-3:.12g}</dtmin>\n"
+        f"      <dtmax>{dt:.12g}</dtmax>\n"
+        "      <max_retries>6</max_retries>\n"
+        f"      <opt_iter>{opt_iter}</opt_iter>\n"
+        "      <aggressiveness>0</aggressiveness>\n"
+        "    </time_stepper>\n"
+        if adaptive else ""
+    )
+    control = (
+        "    <analysis>STATIC</analysis>\n"
+        f"    <time_steps>{n_steps}</time_steps>\n"
+        f"    <step_size>{dt:.12g}</step_size>\n"
+        "    <plot_level>PLOT_MAJOR_ITRS</plot_level>\n"
+        "    <output_level>OUTPUT_MAJOR_ITRS</output_level>\n"
+        + stepper
+        + _SOLVER.format(etol=etol, rtol=rtol, min_residual=min_residual,
+                         max_refs=max_refs, max_ups=max_ups)
+    )
 
     def _pad(key, default):
         vals = [f.get(key, default) for f in families]
@@ -622,7 +615,6 @@ def write_mbe_feb(
                   for i in range(n_fam))
         + "".join(f'      <fiber{i + 1} type="map">fiber{i + 1}</fiber{i + 1}>\n'
                   for i in range(n_fam))
-        + f"      <t_h>{t_h:.12g}</t_h>\n"
         + f"      <growth>{1 if growth else 0}</growth>\n"
         + f"      <mass_balance>{1 if mass_balance else 0}</mass_balance>\n"
         + "    </material>\n"
@@ -633,15 +625,9 @@ def write_mbe_feb(
         blocks.append(_fmt_mp_map(f"lam_o{i}", lo))
         blocks.append(_fmt_node_map(f"fiber{i}", fb))
 
-    # the pressure is held flat through the G&R stage: anything that moves
-    # there moves because the mixture is not in equilibrium, not because the
-    # loading changed
-    pts = ["        <point>0,0</point>", f"        <point>{t_h:.12g},1</point>"]
-    if growth:
-        pts.append(f"        <point>{t_end:.12g},1</point>")
-
     return _assemble(
-        path, model, coords, material, pressure, control, "\n".join(pts),
+        path, model, coords, material, pressure, control,
+        "        <point>0,0</point>\n        <point>1,1</point>",
         meshdata="\n".join(blocks), extra_nodesets=_fmt_all_nodeset(model),
         domain_opts=_fmt_domain_opts(laugon, augtol, maxaug), plot=plot,
         plot_vars='      <var type="displacement"/>\n'
