@@ -278,6 +278,30 @@ def _fmt_mp_map(name: str, values: np.ndarray) -> str:
     )
 
 
+def _gp_directions(model: FEModel, dirs: np.ndarray) -> np.ndarray:
+    """A nodal direction field at the integration points, renormalised.
+
+    The same interpolation :func:`prestress.kinematics.fiber_stress_tensors`
+    does, carried out here so that the material is handed the directions
+    rather than the nodal field.  FEBio's own evaluation of a ``NodeData``
+    vec3 map at an integration point is not this interpolation: on the
+    axisymmetric cylinder it breaks the symmetry, and the mixture then rests
+    2e-3 mm off the imaged geometry with a hoop component that has nowhere
+    physical to come from.
+    """
+    from .elements import element_for
+
+    d = np.asarray(dirs, dtype=float)
+    if d.ndim == 3:
+        # already at the integration points, e.g. an analytic generator a
+        # nodal field could only approximate
+        m = d
+    else:
+        N = element_for(model.elem_type).values()
+        m = np.einsum("gn,eni->egi", N, d[model.elements])
+    return m / np.linalg.norm(m, axis=-1, keepdims=True)
+
+
 #: must match MBE_MAX_FAMILIES in febio_plugin/FEPrestressMBE.h
 MBE_MAX_FAMILIES = 6
 
@@ -613,8 +637,9 @@ def write_mbe_feb(
         '      <J_ref type="map">J_ref</J_ref>\n'
         + "".join(f'      <lam_o{i + 1} type="map">lam_o{i + 1}</lam_o{i + 1}>\n'
                   for i in range(n_fam))
-        + "".join(f'      <fiber{i + 1} type="map">fiber{i + 1}</fiber{i + 1}>\n'
-                  for i in range(n_fam))
+        + "".join(f'      <fiber{i + 1}_{a} type="map">fiber{i + 1}_{a}'
+                  f'</fiber{i + 1}_{a}>\n'
+                  for i in range(n_fam) for a in "xyz")
         + f"      <growth>{1 if growth else 0}</growth>\n"
         + f"      <mass_balance>{1 if mass_balance else 0}</mass_balance>\n"
         + "    </material>\n"
@@ -623,12 +648,14 @@ def write_mbe_feb(
     blocks = [_fmt_mp_map("J_ref", J_ref)]
     for i, (lo, fb) in enumerate(zip(lam_o, fibers), start=1):
         blocks.append(_fmt_mp_map(f"lam_o{i}", lo))
-        blocks.append(_fmt_node_map(f"fiber{i}", fb))
+        m = _gp_directions(model, fb)
+        for a, comp in enumerate("xyz"):
+            blocks.append(_fmt_mp_map(f"fiber{i}_{comp}", m[:, :, a]))
 
     return _assemble(
         path, model, coords, material, pressure, control,
         "        <point>0,0</point>\n        <point>1,1</point>",
-        meshdata="\n".join(blocks), extra_nodesets=_fmt_all_nodeset(model),
+        meshdata="\n".join(blocks),
         domain_opts=_fmt_domain_opts(laugon, augtol, maxaug), plot=plot,
         plot_vars='      <var type="displacement"/>\n'
                   '      <var type="stress"/>\n'
@@ -722,7 +749,16 @@ def write_cmm_feb(
     )
     blocks = []
     if fiber is not None:
-        blocks.append(_fmt_node_map("fiber_dir", fiber))
+        # FEBio cannot read a vec3 map at an integration point: a NodeData map
+        # evaluated there indexes the nodal array by the Gauss point number,
+        # so every element would silently get the directions stored at nodes
+        # 1..ngauss.  prestress_mbe carries its directions as three scalar
+        # MAT_POINTS maps for this reason; this material has only the
+        # <fiber> generator, so an arbitrary field cannot be handed to it.
+        raise NotImplementedError(
+            "prestress_cmm takes its fibre direction from the <fiber> "
+            "generator; pass fiber=None and use prestress_mbe for an "
+            "arbitrary direction field")
     if lam_ref is not None:
         blocks.append(_fmt_mp_map("lam_ref", lam_ref))
     if J_ref is not None:

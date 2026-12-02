@@ -21,12 +21,12 @@ BEGIN_FECORE_CLASS(FEPrestressMBE, FEUncoupledMaterial)
     ADD_PARAMETER(m_lamo[3],                                   "lam_o4"    );
     ADD_PARAMETER(m_lamo[4],                                   "lam_o5"    );
     ADD_PARAMETER(m_lamo[5],                                   "lam_o6"    );
-    ADD_PARAMETER(m_fiber[0],                                  "fiber1"    );
-    ADD_PARAMETER(m_fiber[1],                                  "fiber2"    );
-    ADD_PARAMETER(m_fiber[2],                                  "fiber3"    );
-    ADD_PARAMETER(m_fiber[3],                                  "fiber4"    );
-    ADD_PARAMETER(m_fiber[4],                                  "fiber5"    );
-    ADD_PARAMETER(m_fiber[5],                                  "fiber6"    );
+    ADD_PARAMETER(m_fibx[0], "fiber1_x"); ADD_PARAMETER(m_fiby[0], "fiber1_y"); ADD_PARAMETER(m_fibz[0], "fiber1_z");
+    ADD_PARAMETER(m_fibx[1], "fiber2_x"); ADD_PARAMETER(m_fiby[1], "fiber2_y"); ADD_PARAMETER(m_fibz[1], "fiber2_z");
+    ADD_PARAMETER(m_fibx[2], "fiber3_x"); ADD_PARAMETER(m_fiby[2], "fiber3_y"); ADD_PARAMETER(m_fibz[2], "fiber3_z");
+    ADD_PARAMETER(m_fibx[3], "fiber4_x"); ADD_PARAMETER(m_fiby[3], "fiber4_y"); ADD_PARAMETER(m_fibz[3], "fiber4_z");
+    ADD_PARAMETER(m_fibx[4], "fiber5_x"); ADD_PARAMETER(m_fiby[4], "fiber5_y"); ADD_PARAMETER(m_fibz[4], "fiber5_z");
+    ADD_PARAMETER(m_fibx[5], "fiber6_x"); ADD_PARAMETER(m_fiby[5], "fiber6_y"); ADD_PARAMETER(m_fibz[5], "fiber6_z");
     ADD_PARAMETER(m_gr   , FE_RANGE_CLOSED(0, 1)             , "growth"    );
     ADD_PARAMETER(m_mb   , FE_RANGE_CLOSED(0, 1)             , "mass_balance");
 END_FECORE_CLASS();
@@ -72,7 +72,7 @@ FEPrestressMBE::FEPrestressMBE(FEModel* pfem) : FEUncoupledMaterial(pfem)
     for (int f = 0; f < MBE_MAX_FAMILIES; ++f)
     {
         m_lamo[f] = 1.0;
-        m_fiber[f] = vec3d(0, 1, 0);
+        m_fibx[f] = 0.0; m_fiby[f] = 1.0; m_fibz[f] = 0.0;
     }
 }
 
@@ -151,7 +151,7 @@ void FEPrestressMBE::CachePoint(FEMaterialPoint& mp, FEMBEPoint& pt)
     for (int f = 0; f < m_nfam; ++f)
     {
         pt.m_lamo[f] = m_lamo[f](mp);
-        vec3d M = m_fiber[f](mp);
+        vec3d M(m_fibx[f](mp), m_fiby[f](mp), m_fibz[f](mp));
         M.unit();
         pt.m_M[f] = M;
     }
@@ -193,13 +193,16 @@ mat3ds FEPrestressMBE::DevStressCore(FEMaterialPoint& mp)
     const bool grow = Growing();
     const double Jo = pt.m_Jo;
 
-    // Elastin does not turn over, so the weight of its (reference-volume)
-    // modulus never changes.  The families are referred to the in vivo
-    // configuration, hence the J_o: with the mass held fixed their weight is
-    // phi_f J_o / J, and in the G&R stage mass production replaces that by
-    // whatever keeps the constituents space-filling.
-    const double fscale = grow
-        ? (m_mb ? (1.0 - m_phie * Jo / J) / m_phic0 : 1.0)
+    // Current volume fraction of a fibre family, over its homeostatic one.
+    //
+    // The families' mass is referred to the imaged configuration while the
+    // model is built on X_k, so a family whose mass is held fixed occupies
+    // phi_f J_o / J of the current volume.  With mass free to follow the
+    // volume change, the families take up whatever elastin -- which does not
+    // turn over -- leaves them, which is what keeps the mixture
+    // space-filling.  Both are 1 at J = J_o, as they have to be.
+    const double fscale = (grow && m_mb)
+        ? (1.0 - m_phie * Jo / J) / m_phic0
         : Jo / J;
 
     // --- elastin: the uncoupled Mooney-Rivlin of write_elastin_feb
@@ -222,7 +225,13 @@ mat3ds FEPrestressMBE::DevStressCore(FEMaterialPoint& mp)
         const double lam_e = m_G[f] * lam / pt.m_lamo[f];
         const double sig = grow ? m_sigh[f] : FiberStress(f, lam_e);
         mat3ds nn = dyad(fv / lam);
-        s += (nn * (fscale * m_phif[f] * sig / J)).dev();
+        // phi_f^cur * sigma_f: the push-forward of the family's 2nd PK
+        // stress already turned sigma into a Cauchy stress, so there is no
+        // second division by J here.  (sigma = J^-1 F S F^T with
+        // S = 2 psi' (G/lam_o)^2 M(x)M gives lam_e^2 S_2PK / J, which is
+        // what FiberStress returns over J, and the J cancels against the
+        // reference-volume weight J_o.)
+        s += (nn * (fscale * m_phif[f] * sig)).dev();
         if (f == 0)
         {
             pt.m_lame = lam_e;
@@ -327,7 +336,9 @@ double FEPrestressMBE::DevStrainEnergyDensity(FEMaterialPoint& mp)
             const double lam = (et.m_F * pt.m_M[f]).norm();
             const double lam_e = m_G[f] * lam / pt.m_lamo[f];
             const double x = lam_e * lam_e - 1.0;
-            W += m_phif[f] * Jo / J * m_c1[f] / (4.0 * m_c2[f])
+            // per unit reference volume, like the elastin term above:
+            // the family's mass sits in J_o of this volume
+            W += m_phif[f] * Jo * m_c1[f] / (4.0 * m_c2[f])
                * (exp(m_c2[f] * x * x) - 1.0);
         }
     }

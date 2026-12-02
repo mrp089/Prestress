@@ -167,13 +167,14 @@ def mbe_reference_maps(model, X, x, fibers):
     which makes the elastic fibre stretch ``G_f |F M_f| / |F_o M_f|`` equal
     the deposition stretch exactly when the solve sits on the image.
 
-    ``fibers`` are nodal direction fields on the reference mesh, the same
-    convention :func:`prestress.kinematics.convect_directions` uses.
+    ``fibers`` are direction fields on the reference mesh, either nodal, the
+    convention :func:`prestress.kinematics.convect_directions` uses, or
+    already at the integration points.
 
     Returns ``(J_ref, [lam_o per family])``, each ``(n_elem, n_gp)``.
     """
     from .kinematics import deformation_gradients
-    from .elements import element_for
+    from .febio import _gp_directions
 
     F = deformation_gradients(X, x, model.elements, model.elem_type)
     J_ref = np.linalg.det(F)
@@ -183,12 +184,10 @@ def mbe_reference_maps(model, X, x, fibers):
             f"{n} integration points have det(F_o) <= 0; the map from the AIM "
             "iterate onto the imaged geometry is inverted there")
 
-    N = element_for(model.elem_type).values()       # (n_gp, n_node_per_elem)
     lam_o = []
     for f in fibers:
         # the direction field at the integration points, then pushed forward
-        M = np.einsum("gn,eni->egi", N, np.asarray(f, float)[model.elements])
-        M /= np.linalg.norm(M, axis=-1, keepdims=True)
+        M = _gp_directions(model, f)
         lam_o.append(np.linalg.norm(np.einsum("egij,egj->egi", F, M), axis=-1))
     return J_ref, lam_o
 

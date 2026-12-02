@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Verification of the ``prestress_mbe`` FEBio material.
 
-Four checks, cheapest first, each isolating one thing the material has to get
+Six checks, cheapest first, each isolating one thing the material has to get
 right.  They all run on the idealised cylinder, which is small enough that the
 whole file is a couple of minutes, and they need the plugin
 (``febio_plugin/build.sh``) and FEBio on PATH or in ``FEBIO_EXE``.
@@ -23,7 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from prestress import PRESETS, CylinderGeometry
 from prestress.aim import make_solver, run_aim
 from prestress.febio import _as_model, read_node_log, run_febio, write_mbe_feb
-from prestress.growth import (equilibrated_residual, mbe_reference_maps,
+from prestress.growth import (equilibrated_forces_residual, mbe_reference_maps,
                               mbe_residual)
 from prestress.kinematics import deformation_gradients
 from prestress.material import fiber_cauchy_stress
@@ -121,23 +121,24 @@ def test_homeostatic_state_carries_sigma_h():
 def test_matches_the_embedded_cmm_on_a_converged_iterate():
     """Two independent C++ mixtures, identical inputs, identical answer.
 
-    ``prestress_cmm`` solves the same loading stage with a separate
-    implementation, so handing both the same AIM iterate, the same nodal
-    fibre field and the same reference maps has to land them on the same
-    configuration.  That is what lets the cylinder's ladder move onto the new
-    material without moving its numbers.
+    ``prestress_cmm`` solves the same loading with a separate implementation,
+    so handing both the same AIM iterate and the same fibre architecture has
+    to land them on the same configuration.  That is what lets the cylinder's
+    ladder move onto the new material without moving its numbers.
 
-    The fibre field has to be passed to the old material explicitly.  Left to
-    itself it uses ``<fiber type="cylindrical">``, the analytic
-    circumferential direction at each Gauss point, while anything that has to
-    work on an aorta can only interpolate a nodal field -- on a coarse
-    cylinder the two differ enough to swamp the comparison.
+    The old material gets its direction from FEBio's ``<fiber
+    type="cylindrical">`` generator, which it evaluates at each integration
+    point of the reference mesh.  The new one is handed that same analytic
+    direction, evaluated at those points here, rather than a nodal field: an
+    interpolated nodal field is a different architecture on a coarse
+    cylinder, and comparing the two would measure that difference instead of
+    the materials.
     """
+    from prestress.elements import element_for
     from prestress.febio import write_cmm_feb
 
     mesh, model = _cylinder()
     mat = PRESETS["paper"]
-    fibers = _fiber_field(model, mat)
 
     with tempfile.TemporaryDirectory() as d:
         d = Path(d)
@@ -146,13 +147,21 @@ def test_matches_the_embedded_cmm_on_a_converged_iterate():
         aim = run_aim(mesh, solve, max_iter=12)
         X = aim.configs[-1]
 
-        J_ref, lam_o = mbe_reference_maps(model, X, model.nodes, fibers)
+        # the generator's own direction, at the integration points of the
+        # reference mesh the model is built on
+        N = element_for(model.elem_type).values()
+        P = np.einsum("gn,eni->egi", N, X[model.elements])
+        r = np.hypot(P[..., 0], P[..., 1])
+        r[r == 0.0] = 1.0
+        e_theta = np.stack([-P[..., 1] / r, P[..., 0] / r,
+                            np.zeros_like(r)], axis=-1)
+        fibers = [e_theta] * mat.n_families
 
         old = d / "old"; old.mkdir()
+        J_ref, lam_o = mbe_reference_maps(model, X, model.nodes, fibers)
         feb = write_cmm_feb(old / "cmm.feb", mesh, mat, mat.pressure, X,
                             lam_ref=lam_o[0], J_ref=J_ref, phi_c=mat.phi_ef,
-                            k_d=0.0, n_steps=5, laugon=False,
-                            fiber=fibers[0])
+                            k_d=0.0, n_steps=5, laugon=False)
         run_febio(feb, plugin=True)
         x_old = read_node_log(old / "cmm_pos.txt", model.n_node)
 
@@ -208,6 +217,49 @@ def test_growth_is_driven_by_prestress_error():
     assert bad_gap > good_gap, (
         f"a worse prestress has to grow more, got {bad_gap:.3e} vs "
         f"{good_gap:.3e} mm")
+
+
+# ---------------------------------------------------------------------------
+def test_agrees_with_the_nodal_force_route():
+    """The material and the fixed point must find the same equilibrium.
+
+    ``equilibrated_forces_residual`` answers the same question without a
+    plugin: it prescribes each family's homeostatic stress as nodal loads,
+    recomputed on the current configuration and swept to a fixed point.  The
+    two discretise the same equations, so on the same iterate they have to
+    agree to solver tolerance.
+
+    This is the check that catches a fibre field the material is not
+    actually reading.  FEBio cannot evaluate a vec3 map at an integration
+    point -- ``FEDomainMap::valueVec3d`` has no ``FMT_MATPOINTS`` branch and
+    returns zero, and ``FENodeDataMap::valueVec3d`` indexes the nodal array
+    by the Gauss point number -- so a material handed its directions that way
+    silently uses nonsense, lands 2e-3 mm off, and still converges.  Nothing
+    that compares one plugin material against another can see it, because
+    both read the same nonsense.
+    """
+    mesh, model = _cylinder()
+    mat = PRESETS["paper"]
+    fibers = _fiber_field(model, mat)
+
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        solve = make_solver(mesh, mat, mat.pressure, d / "aim", mode="nodal",
+                            n_steps=5, laugon=False)
+        aim = run_aim(mesh, solve, max_iter=20, tol=1e-11)
+        X = aim.configs[-1]
+
+        r_f, x_f, _ = equilibrated_forces_residual(
+            model, mat, X, model.nodes, fibers, d / "forces",
+            n_steps=5, laugon=False, verbose=False)
+        r_m, x_m, _ = mbe_residual(
+            model, mat, X, model.nodes, fibers, d / "mbe",
+            growth=True, mass_balance=False, n_steps=5, laugon=False)
+
+    gap = float(np.abs(x_m - x_f).max())
+    assert gap < 1e-7, (
+        f"the material and the nodal-force route land {gap:.3e} mm apart "
+        f"({r_m:.3e} vs {r_f:.3e} mm from the imaged geometry)")
 
 
 # ---------------------------------------------------------------------------

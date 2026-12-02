@@ -151,7 +151,17 @@ public:
     // per-integration-point maps
     FEParamDouble m_Jref;
     FEParamDouble m_lamo[MBE_MAX_FAMILIES];
-    FEParamVec3   m_fiber[MBE_MAX_FAMILIES];
+    //! Fibre directions, as three scalar per-integration-point maps rather
+    //! than one vec3 map.  FEBio has no way to read a vec3 map at a material
+    //! point: FEDomainMap::valueVec3d has no FMT_MATPOINTS branch and returns
+    //! the zero vector, while FENodeDataMap::valueVec3d indexes the nodal
+    //! array by the integration-point number, so a NodeData map silently
+    //! hands every element the directions stored at nodes 1..ngauss.  The
+    //! scalar path (FEDomainMap::value) does handle FMT_MATPOINTS, which is
+    //! how J_ref and lam_o get here, so the directions go the same way.
+    FEParamDouble m_fibx[MBE_MAX_FAMILIES];
+    FEParamDouble m_fiby[MBE_MAX_FAMILIES];
+    FEParamDouble m_fibz[MBE_MAX_FAMILIES];
 
     //! 0: the mixture carries every family constitutively, a Fung fibre at
     //! its elastic stretch.  This is the embedded constrained mixture, and
