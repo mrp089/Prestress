@@ -48,7 +48,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from prestress.aim import run_aim
 from prestress.febio import read_node_log, run_febio, write_elastin_feb
-from prestress.growth import equilibrated_forces_residual
+from prestress.growth import equilibrated_forces_residual, mbe_residual
 from prestress.ladder import (PHASES, collect_rows, load_iterates,
                               residual_metrics,
                               save_iterates, selected_iterates, write_row)
@@ -97,6 +97,14 @@ def main() -> None:
                          "three serially")
     ap.add_argument("--iterate", type=int, default=None,
                     help="which AIM iterate to equilibrate (--phase equil)")
+    ap.add_argument("--equilibration", choices=("mbe", "forces"), default="mbe",
+                    help="'mbe' hands the mixture to the prestress_mbe FEBio "
+                         "material, which also runs G&R and so reports how "
+                         "much the iterate would grow; 'forces' is the older "
+                         "nodal-force fixed point, kept to compare against")
+    ap.add_argument("--no-growth", action="store_true")
+    ap.add_argument("--no-mass-balance", action="store_true")
+    ap.add_argument("--gr-steps", type=int, default=10)
     ap.add_argument("--equil-tol", type=float, default=1e-6)
     ap.add_argument("--n-steps", type=int, default=10)
     ap.add_argument("--rtol", type=float, default=1e-6)
@@ -123,6 +131,24 @@ def main() -> None:
     if args.active:
         sigmas[0] += gebauer23_active_stress_kPa(mix["myocytes"].lam_h)
     sigmas += [mix["collagen"].sigma_h_kPa(rho)] * 4
+
+    # The same five constituents as a mixture the solver carries itself.
+    # PRESETS["heart_cmm"] folds elastin's mass fraction into c_e, because
+    # only elastin reaches FEBio on the forces route; prestress_mbe wants the
+    # fractions explicit and space-filling, so it is unfolded here with K
+    # held where it was.
+    el = mix["elastin"]
+    phi_e = el.mass_fraction
+    mat_mbe = dataclasses.replace(
+        mat, phi_ef=1.0 - phi_e, c_e=mat.c_e / phi_e,
+        bulk_ratio=mat.K / (mat.c_e / phi_e))
+    myo_c, col_c = mix["myocytes"], mix["collagen"]
+    families = [dict(c2=myo_c.b, lam_dep=myo_c.lam_h,
+                     phi=myo_c.mass_fraction, sigma_h=sigmas[0])]
+    families += [dict(c2=col_c.b, lam_dep=col_c.lam_h,
+                      phi=col_c.mass_fraction / col_c.n_families,
+                      sigma_h=sigmas[1 + i])
+                 for i in range(col_c.n_families)]
 
     print(f"nodes {model.n_node}  elements {model.n_elem}")
     print(f"elastin  c1 = {mat.phi_e * mat.c_e:.3f} kPa   k = {mat.K:.1f} kPa")
@@ -197,11 +223,24 @@ def main() -> None:
                   f"{args.max_stop_residual} mm cut; nothing to do")
             return None
         print(f"-- iterate {k}: equilibrating from {r_k:.3e} mm")
-        r_eq, x_eq, hist = equilibrated_forces_residual(
-            model, mat, X_k, h.nodes, fibers,
-            outdir / "febio" / f"it{k:02d}_equil", sigma=sigmas,
-            n_steps=args.n_steps, max_iter=args.equil_max_iter,
-            tol=args.equil_tol, **feb_kw)
+        grown = None
+        if args.equilibration == "mbe":
+            r_eq, x_eq, info = mbe_residual(
+                model, mat_mbe, X_k, h.nodes, fibers,
+                outdir / "febio" / f"it{k:02d}_equil", families=families,
+                growth=not args.no_growth,
+                mass_balance=not args.no_mass_balance,
+                n_steps=args.n_steps, gr_steps=args.gr_steps, **feb_kw)
+            hist = info["drift"]
+            x_grown = x_eq
+            x_eq = info["x_loaded"]
+            grown = None if args.no_growth else (info, x_grown)
+        else:
+            r_eq, x_eq, hist = equilibrated_forces_residual(
+                model, mat, X_k, h.nodes, fibers,
+                outdir / "febio" / f"it{k:02d}_equil", sigma=sigmas,
+                n_steps=args.n_steps, max_iter=args.equil_max_iter,
+                tol=args.equil_tol, **feb_kw)
 
         U = np.linalg.norm(x_eq - h.nodes, axis=1)
         row = dict(iteration=k, aim_residual=float(r_k), aim_iterations=k,
@@ -212,6 +251,18 @@ def main() -> None:
                    equilibrated_p50=float(np.percentile(U, 50)),
                    equilibrated_p99=float(np.percentile(U, 99)),
                    equil_iterations=len(hist))
+        if grown is not None:
+            info, x_grown = grown
+            Ug = np.linalg.norm(x_grown - h.nodes, axis=1)
+            row.update(grown_max=float(Ug.max()),
+                       grown_p99=float(np.percentile(Ug, 99)),
+                       grown_p50=float(np.percentile(Ug, 50)),
+                       drift=info["drift"], times=info["times"])
+            if myo is not None:
+                row["grown_max_myo"] = float(Ug[myo].max())
+            print(f"   after G&R: max {Ug.max():.4e}  p99 "
+                  f"{np.percentile(Ug, 99):.4e} mm  (loading stage "
+                  f"{U.max():.4e} mm)")
         # max|u| alone mixes a drifting pose with real strain; these do not
         m = residual_metrics(h.nodes, x_eq, model.elements, model.elem_type,
                              mask=myo)
