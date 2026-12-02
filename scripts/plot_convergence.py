@@ -43,9 +43,9 @@ CASES = ("cylinder", "aorta", "heart")
 # aorta panel is no longer the traction-free wall it used to be.  Both go
 # through txt(), so "in vivo" is marked up for LaTeX and left alone under
 # mathtext, where \textit is not a thing.
-TITLES = {"cylinder": "idealized cylinder",
-          "aorta": "@in vivo@ aorta",
-          "heart": "@in vivo@ four-chamber heart"}
+TITLES = {"cylinder": "Idealized cylinder",
+          "aorta": "@In vivo@ aorta",
+          "heart": "@In vivo@ four-chamber heart"}
 SUBTITLES = {"aorta": "97 mmHg, external tissue support 1 kPa/mm",
              "heart": "Gebauer et al. 2023 mixture"}
 # Gebauer et al. (2023), Sec. 3.1: their own prestress ladder on a prolate
