@@ -278,6 +278,10 @@ def _fmt_mp_map(name: str, values: np.ndarray) -> str:
     )
 
 
+#: must match MBE_MAX_FAMILIES in febio_plugin/FEPrestressMBE.h
+MBE_MAX_FAMILIES = 6
+
+
 # ---------------------------------------------------------------------------
 # model writers
 # ---------------------------------------------------------------------------
@@ -536,8 +540,9 @@ def write_mbe_feb(
                          phi=p.phi_per_family)
                     for _ in range(p.n_families)]
     n_fam = len(families)
-    if not 1 <= n_fam <= 4:
-        raise ValueError(f"prestress_mbe carries 1 to 4 families, got {n_fam}")
+    if not 1 <= n_fam <= MBE_MAX_FAMILIES:
+        raise ValueError(f"prestress_mbe carries 1 to {MBE_MAX_FAMILIES} "
+                         f"families, got {n_fam}")
     if len(fibers) != n_fam or len(lam_o) != n_fam:
         raise ValueError(
             f"{n_fam} families but {len(fibers)} direction fields and "
@@ -574,9 +579,26 @@ def write_mbe_feb(
                          max_refs=max_refs, max_ups=max_ups)
     )
 
-    def _four(key, default):
+    # A family may give its homeostatic stress directly instead of a Fung
+    # c1.  The heart's constituents come from Gebauer et al. (2023, Table 1)
+    # as stresses, not as our fibre law, so c1 is chosen to make the law pass
+    # through (lam_dep, sigma_h) exactly; c2 then sets the stiffness about
+    # that point and the G&R stage never sees the law at all.
+    families = [dict(f) for f in families]
+    for f in families:
+        if f.get("sigma_h") is None:
+            continue
+        G, c2 = f["lam_dep"], f["c2"]
+        i4 = G * G
+        if i4 <= 1.0:
+            raise ValueError("a family given sigma_h needs lam_dep > 1")
+        denom = f["phi"] * i4 * (i4 - 1.0) * np.exp(c2 * (i4 - 1.0) ** 2)
+        f["c1"] = f["sigma_h"] / denom
+
+    def _pad(key, default):
         vals = [f.get(key, default) for f in families]
-        return ",".join(f"{v:.12g}" for v in vals + [default] * (4 - n_fam))
+        return ",".join(f"{v:.12g}"
+                        for v in vals + [default] * (MBE_MAX_FAMILIES - n_fam))
 
     material = (
         '    <material id="1" name="wall_material" type="prestress_mbe">\n'
@@ -586,10 +608,10 @@ def write_mbe_feb(
         f"      <mr_c2>{p.mr_c2:.12g}</mr_c2>\n"
         f"      <k>{p.K:.12g}</k>\n"
         f"      <n_families>{n_fam}</n_families>\n"
-        f"      <c1>{_four('c1', 1.0)}</c1>\n"
-        f"      <c2>{_four('c2', 1.0)}</c2>\n"
-        f"      <lam_dep>{_four('lam_dep', 1.0)}</lam_dep>\n"
-        f"      <phi_f>{_four('phi', 0.0)}</phi_f>\n"
+        f"      <c1>{_pad('c1', 1.0)}</c1>\n"
+        f"      <c2>{_pad('c2', 1.0)}</c2>\n"
+        f"      <lam_dep>{_pad('lam_dep', 1.0)}</lam_dep>\n"
+        f"      <phi_f>{_pad('phi', 0.0)}</phi_f>\n"
         '      <J_ref type="map">J_ref</J_ref>\n'
         + "".join(f'      <lam_o{i + 1} type="map">lam_o{i + 1}</lam_o{i + 1}>\n'
                   for i in range(n_fam))

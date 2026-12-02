@@ -19,10 +19,14 @@ BEGIN_FECORE_CLASS(FEPrestressMBE, FEUncoupledMaterial)
     ADD_PARAMETER(m_lamo[1],                                   "lam_o2"    );
     ADD_PARAMETER(m_lamo[2],                                   "lam_o3"    );
     ADD_PARAMETER(m_lamo[3],                                   "lam_o4"    );
+    ADD_PARAMETER(m_lamo[4],                                   "lam_o5"    );
+    ADD_PARAMETER(m_lamo[5],                                   "lam_o6"    );
     ADD_PARAMETER(m_fiber[0],                                  "fiber1"    );
     ADD_PARAMETER(m_fiber[1],                                  "fiber2"    );
     ADD_PARAMETER(m_fiber[2],                                  "fiber3"    );
     ADD_PARAMETER(m_fiber[3],                                  "fiber4"    );
+    ADD_PARAMETER(m_fiber[4],                                  "fiber5"    );
+    ADD_PARAMETER(m_fiber[5],                                  "fiber6"    );
     ADD_PARAMETER(m_th   ,                                     "t_h"       );
     ADD_PARAMETER(m_gr   , FE_RANGE_CLOSED(0, 1)             , "growth"    );
     ADD_PARAMETER(m_mb   , FE_RANGE_CLOSED(0, 1)             , "mass_balance");

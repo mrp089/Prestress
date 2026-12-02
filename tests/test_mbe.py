@@ -205,6 +205,40 @@ def test_growth_is_driven_by_prestress_error():
 
 
 # ---------------------------------------------------------------------------
+def test_sigma_h_calibration_round_trips():
+    """A family given sigma_h must carry exactly that at its deposition stretch.
+
+    The heart's constituents come from Gebauer et al. (2023, Table 1) as
+    homeostatic stresses rather than as our fibre law, so write_mbe_feb picks
+    c1 to put the law through that point.  If the factor were wrong every
+    heart number would be wrong by it, silently.
+    """
+    from prestress.febio import write_mbe_feb
+
+    mesh, model = _cylinder()
+    mat = dataclasses.replace(PRESETS["paper"], phi_ef=0.4, n_families=2)
+    fibers = _fiber_field(model, mat)
+    sig = [3.7, 1.9]
+    families = [dict(c2=4.08, lam_dep=1.08, phi=0.2, sigma_h=v) for v in sig]
+
+    with tempfile.TemporaryDirectory() as d:
+        feb = write_mbe_feb(Path(d) / "m.feb", model, mat, mat.pressure,
+                            model.nodes, J_ref=np.ones((model.n_elem, 8)),
+                            lam_o=[np.ones((model.n_elem, 8))] * 2,
+                            fibers=fibers, families=families, growth=False)
+        text = feb.read_text()
+
+    c1 = [float(v) for v in
+          text.split("<c1>")[1].split("</c1>")[0].split(",")][:2]
+    for s_want, c1_f, f in zip(sig, c1, families):
+        i4 = f["lam_dep"] ** 2
+        s_got = (f["phi"] * c1_f * i4 * (i4 - 1.0)
+                 * np.exp(f["c2"] * (i4 - 1.0) ** 2))
+        assert abs(s_got - s_want) < 1e-10 * s_want, (
+            f"calibrated family carries {s_got:.6g} kPa, not {s_want:.6g}")
+
+
+# ---------------------------------------------------------------------------
 if __name__ == "__main__":
     only = None
     if "-k" in sys.argv:

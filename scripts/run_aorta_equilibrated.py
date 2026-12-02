@@ -34,7 +34,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from prestress import PRESETS
 from prestress.aim import make_force_solver, run_aim
 from prestress.febio import wall_model
-from prestress.growth import equilibrated_forces_residual
+from prestress.growth import equilibrated_forces_residual, mbe_residual
 from prestress.ladder import (PHASES, collect_rows, load_iterates,
                               residual_metrics,
                               save_iterates, write_row)
@@ -83,6 +83,18 @@ def main() -> None:
                          "AIM from, instead of the imaged geometry.  At "
                          "130 mmHg the iteration stalls from a cold start; "
                          "seeding it with the 97 mmHg answer is continuation")
+    ap.add_argument("--equilibration", choices=("mbe", "forces"), default="mbe",
+                    help="'mbe' hands the mixture to the prestress_mbe FEBio "
+                         "material, which also runs G&R and so reports how "
+                         "much the iterate would grow; 'forces' is the older "
+                         "nodal-force fixed point, kept to compare against")
+    ap.add_argument("--no-growth", action="store_true",
+                    help="stop the mbe run at the end of loading, so it "
+                         "reports the equilibrated state only")
+    ap.add_argument("--no-mass-balance", action="store_true",
+                    help="hold the fibre mass fixed in the G&R stage, which "
+                         "is the approximation the forces route makes")
+    ap.add_argument("--gr-steps", type=int, default=10)
     ap.add_argument("--phase", choices=PHASES, default="all",
                     help="'aim' runs the AIM and stores every iterate; "
                          "'equil' equilibrates one of them (--iterate); "
@@ -153,11 +165,29 @@ def main() -> None:
                   f"{args.max_stop_residual} mm cut; nothing to do")
             return None
         print(f"-- iterate {k}: equilibrating from {r_k:.3e} mm")
-        r_eq, x_eq, hist = equilibrated_forces_residual(
-            model, mat, X_k, mesh.nodes, fibers,
-            outdir / "febio" / f"it{k:02d}_equil", sigma=sig,
-            n_steps=args.n_steps, max_iter=args.equil_max_iter,
-            tol=args.equil_tol, **feb_kw)
+        grown = None
+        if args.equilibration == "mbe":
+            # two diagonal families sharing phi_ef, as PRESETS["aorta"] sets
+            # them up; write_mbe_feb checks they close with phi_e
+            families = [dict(c1=mat.c1, c2=mat.c2, lam_dep=mat.lam_dep,
+                             phi=mat.phi_per_family) for _ in fibers]
+            r_eq, x_eq, info = mbe_residual(
+                model, mat, X_k, mesh.nodes, fibers,
+                outdir / "febio" / f"it{k:02d}_equil", families=families,
+                growth=not args.no_growth,
+                mass_balance=not args.no_mass_balance,
+                n_steps=args.n_steps, gr_steps=args.gr_steps, **feb_kw)
+            hist = info["drift"]
+            # the loading stage is the equilibrated state the ladder has
+            # always reported; the G&R stage is the new number
+            x_eq = info["x_loaded"] if args.no_growth else x_eq
+            grown = None if args.no_growth else info
+        else:
+            r_eq, x_eq, hist = equilibrated_forces_residual(
+                model, mat, X_k, mesh.nodes, fibers,
+                outdir / "febio" / f"it{k:02d}_equil", sigma=sig,
+                n_steps=args.n_steps, max_iter=args.equil_max_iter,
+                tol=args.equil_tol, **feb_kw)
 
         U = np.linalg.norm(x_eq - mesh.nodes, axis=1)
         row = dict(iteration=k, aim_residual=float(r_k), aim_iterations=k,
@@ -168,6 +198,19 @@ def main() -> None:
                    equilibrated_p50=float(np.percentile(U, 50)),
                    equilibrated_p99=float(np.percentile(U, 99)),
                    equil_iterations=len(hist))
+        if grown is not None:
+            G = np.linalg.norm(grown["x_loaded"] - mesh.nodes, axis=1)
+            Ug = np.linalg.norm(x_eq - mesh.nodes, axis=1)
+            row.update(equilibrated_max=float(G.max()),
+                       equilibrated_p50=float(np.percentile(G, 50)),
+                       equilibrated_p99=float(np.percentile(G, 99)),
+                       grown_max=float(Ug.max()),
+                       grown_p99=float(np.percentile(Ug, 99)),
+                       grown_p50=float(np.percentile(Ug, 50)),
+                       drift=grown["drift"], times=grown["times"])
+            print(f"   after G&R: max {Ug.max():.4e}  p99 "
+                  f"{np.percentile(Ug, 99):.4e} mm  (loading stage "
+                  f"{G.max():.4e} mm)")
         m = residual_metrics(mesh.nodes, x_eq, model.elements,
                              model.elem_type)
         row.update(m)

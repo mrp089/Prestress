@@ -66,8 +66,10 @@
 #include "FEBioMech/FEUncoupledMaterial.h"
 #include <FECore/FEModelParam.h>
 
-//! Most fibre families any of the three geometries needs (aorta 2, heart 2).
-#define MBE_MAX_FAMILIES 4
+//! Most fibre families any of the three geometries needs: the aorta has
+//! two diagonal ones, the heart of Gebauer et al. (2023) five -- one
+//! myocyte family and four collagen families in the myocyte plane.
+#define MBE_MAX_FAMILIES 6
 
 class FEPrestressMBE;
 
@@ -87,7 +89,7 @@ public:
 
     // per-point reference state, read once from the mapped parameters
     double m_Jo = 1.0;                          //!< det(F_o)
-    double m_lamo[MBE_MAX_FAMILIES] = {1, 1, 1, 1};  //!< |F_o M_f|
+    double m_lamo[MBE_MAX_FAMILIES] = {1, 1, 1, 1, 1, 1};  //!< |F_o M_f|
     vec3d  m_M[MBE_MAX_FAMILIES];               //!< fibre directions on X_k
     bool   m_cached = false;
 
@@ -135,10 +137,10 @@ public:
 
     // fibre families
     int    m_nfam = 1;
-    double m_c1[MBE_MAX_FAMILIES]   = {235.0, 235.0, 235.0, 235.0};
-    double m_c2[MBE_MAX_FAMILIES]   = {4.08, 4.08, 4.08, 4.08};
-    double m_G[MBE_MAX_FAMILIES]    = {1.1, 1.1, 1.1, 1.1};
-    double m_phif[MBE_MAX_FAMILIES] = {0.33, 0.0, 0.0, 0.0};
+    double m_c1[MBE_MAX_FAMILIES]   = {235.0, 235.0, 235.0, 235.0, 235.0, 235.0};
+    double m_c2[MBE_MAX_FAMILIES]   = {4.08, 4.08, 4.08, 4.08, 4.08, 4.08};
+    double m_G[MBE_MAX_FAMILIES]    = {1.1, 1.1, 1.1, 1.1, 1.1, 1.1};
+    double m_phif[MBE_MAX_FAMILIES] = {0.33, 0.0, 0.0, 0.0, 0.0, 0.0};
 
     // per-integration-point maps
     FEParamDouble m_Jref;
@@ -152,7 +154,7 @@ public:
                               //!< approximation prestress.growth makes and is
                               //!< here so the two can be compared directly.
 
-    double m_sigh[MBE_MAX_FAMILIES] = {0, 0, 0, 0};  //!< homeostatic stresses
+    double m_sigh[MBE_MAX_FAMILIES] = {0, 0, 0, 0, 0, 0};  //!< homeostatic stresses
     double m_phic0 = 0.0;     //!< sum of the family mass fractions
 
     DECLARE_FECORE_CLASS();
