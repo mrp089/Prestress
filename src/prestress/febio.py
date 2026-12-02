@@ -94,7 +94,10 @@ def wall_model(mesh, k_outer: float = 0.0,
     ``k_outer`` adds external tissue support on the adventitia as a Robin
     boundary condition, ``t = -k u`` along the surface normal -- the same
     device the heart uses for the pericardium, and what Moireau et al. and
-    Baumler et al. use on the outer aortic wall.  Without it the only thing
+    Baumler et al. use on the outer aortic wall.  Their values, converted to
+    kPa/mm: Moireau et al. (2012) 0.01 opposite the spine, 0.1 in its
+    vicinity and 100 against it (1e3/1e4/1e7 dyn/cm3, cgs, Tables 3 and 4);
+    Baumler et al. (2020) a uniform 10 (1e7 N/m3).  Without it the only thing
     holding the wall is the clamp at each opening, so a long unsupported
     span such as the descending aorta is free in its soft bending modes.
 

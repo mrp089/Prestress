@@ -74,8 +74,10 @@ def main() -> None:
                     help="external tissue support on the adventitia "
                          "[kPa/mm], as a Robin BC along the surface normal.  "
                          "0 is the traction-free wall of the manuscript.  "
-                         "For scale, Pfaller et al. (2019) use 2.0 for the "
-                         "pericardium and Gebauer et al. 0.2")
+                         "For scale, on the aorta Moireau et al. (2012) use "
+                         "0.01 opposite the spine, 0.1 in its vicinity and "
+                         "100 against it, and Baeumler et al. (2020) a "
+                         "uniform 10 (1e7 N/m3)")
     ap.add_argument("--start-from", default=None,
                     help="npz holding a reference configuration to start the "
                          "AIM from, instead of the imaged geometry.  At "
