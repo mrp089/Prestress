@@ -254,6 +254,18 @@ def _fmt_node_map(name: str, values: np.ndarray) -> str:
     )
 
 
+def _fmt_all_nodeset(model: FEModel) -> str:
+    """The node set every ``_fmt_node_map`` block is written against.
+
+    ``NodeData`` carries a ``node_set`` attribute and FEBio rejects the file
+    outright if that set was never declared, so a writer that emits a nodal
+    map has to emit this too.
+    """
+    return ('    <NodeSet name="all">\n      '
+            + ",".join(str(i + 1) for i in range(model.n_node))
+            + "\n    </NodeSet>\n")
+
+
 def _fmt_mp_map(name: str, values: np.ndarray) -> str:
     """Per-integration-point scalar map, ``values`` of shape (n_elem, n_gp)."""
     rows = "\n".join(
@@ -465,11 +477,7 @@ def write_elastin_feb(
     )
     nodesets, loads = "", ""
     if nodal_forces is not None:
-        nodesets = (
-            '    <NodeSet name="all">\n'
-            + "      " + ",".join(str(i + 1) for i in range(model.n_node))
-            + "\n    </NodeSet>\n"
-        )
+        nodesets = _fmt_all_nodeset(model)
         loads = (
             '    <nodal_load name="fiber_forces" type="nodal_force" '
             'node_set="all">\n'
@@ -484,6 +492,135 @@ def write_elastin_feb(
         extra_nodesets=nodesets, extra_loads=loads,
         plot=plot, plot_vars='      <var type="displacement"/>\n'
                              '      <var type="stress"/>\n',
+    )
+
+
+def write_mbe_feb(
+    path, mesh, p: MaterialParams, pressure: float, coords,
+    J_ref: np.ndarray, lam_o, fibers,
+    families=None,
+    growth: bool = True,
+    mass_balance: bool = True,
+    t_h: float = 1.0,
+    t_end: float | None = None,
+    n_steps: int = 10,
+    gr_steps: int = 10,
+    etol: float = 1e-8, rtol: float = 1e-6, min_residual: float = 1e-10,
+    max_refs: int = 200, max_ups: int = 10, opt_iter: int = 30,
+    adaptive: bool = True, plot: bool = False,
+    laugon: bool = False, augtol: float = 1e-8, maxaug: int = 30,
+) -> Path:
+    """Mechanobiologically equilibrated constrained mixture (``prestress_mbe``).
+
+    One material for all three geometries.  The model is built on ``coords``,
+    the AIM iterate, and runs in two stages: the pressure is ramped to the in
+    vivo value over ``t in [0, t_h]`` with every family carried
+    constitutively, and -- if ``growth`` -- the mixture is then held at that
+    pressure through ``t in [t_h, t_end]`` with every family back at its
+    deposition stretch, which is what mechanobiological equilibrium means.
+
+    ``J_ref`` is ``det(F_o)`` and ``lam_o`` a sequence of ``|F_o M_f|``, both
+    of shape ``(n_elem, n_gp)``, where ``F_o`` maps the AIM iterate onto the
+    imaged geometry.  They are what tells the material where the homeostatic
+    state sits; :func:`prestress.growth.mbe_reference_maps` builds them.
+
+    ``families`` is a sequence of dicts with keys ``c1``, ``c2``, ``lam_dep``
+    and ``phi``; without it one family is taken from ``p``.  The mass
+    fractions have to close with ``phi_e``, because a mixture that is not
+    space-filling grows at ``t_h`` however good the prestress is.
+    """
+    path = Path(path)
+    model = _as_model(mesh)
+    if families is None:
+        families = [dict(c1=p.c1, c2=p.c2, lam_dep=p.lam_dep,
+                         phi=p.phi_per_family)
+                    for _ in range(p.n_families)]
+    n_fam = len(families)
+    if not 1 <= n_fam <= 4:
+        raise ValueError(f"prestress_mbe carries 1 to 4 families, got {n_fam}")
+    if len(fibers) != n_fam or len(lam_o) != n_fam:
+        raise ValueError(
+            f"{n_fam} families but {len(fibers)} direction fields and "
+            f"{len(lam_o)} lam_o maps")
+    phi_c = sum(f["phi"] for f in families)
+    if abs(p.phi_e + phi_c - 1.0) > 1e-8:
+        raise ValueError(
+            f"phi_e {p.phi_e:g} + sum(phi_f) {phi_c:g} = {p.phi_e + phi_c:g}, "
+            "not 1; the constituents would not be space-filling")
+
+    t_end = t_h if not growth else (t_h * 2.0 if t_end is None else t_end)
+    dt = t_h / n_steps
+    n_total = n_steps + (gr_steps if growth else 0)
+    dt_gr = (t_end - t_h) / gr_steps if growth and gr_steps else dt
+
+    stepper = (
+        '    <time_stepper type="default">\n'
+        f"      <dtmin>{min(dt, dt_gr) * 1e-3:.12g}</dtmin>\n"
+        f"      <dtmax>{max(dt, dt_gr):.12g}</dtmax>\n"
+        "      <max_retries>6</max_retries>\n"
+        f"      <opt_iter>{opt_iter}</opt_iter>\n"
+        "      <aggressiveness>0</aggressiveness>\n"
+        "    </time_stepper>\n"
+        if adaptive else ""
+    )
+    control = (
+        "    <analysis>STATIC</analysis>\n"
+        f"    <time_steps>{n_total}</time_steps>\n"
+        f"    <step_size>{dt:.12g}</step_size>\n"
+        "    <plot_level>PLOT_MAJOR_ITRS</plot_level>\n"
+        "    <output_level>OUTPUT_MAJOR_ITRS</output_level>\n"
+        + stepper
+        + _SOLVER.format(etol=etol, rtol=rtol, min_residual=min_residual,
+                         max_refs=max_refs, max_ups=max_ups)
+    )
+
+    def _four(key, default):
+        vals = [f.get(key, default) for f in families]
+        return ",".join(f"{v:.12g}" for v in vals + [default] * (4 - n_fam))
+
+    material = (
+        '    <material id="1" name="wall_material" type="prestress_mbe">\n'
+        "      <density>1.0</density>\n"
+        f"      <c_e>{p.c_e:.12g}</c_e>\n"
+        f"      <phi_e>{p.phi_e:.12g}</phi_e>\n"
+        f"      <mr_c2>{p.mr_c2:.12g}</mr_c2>\n"
+        f"      <k>{p.K:.12g}</k>\n"
+        f"      <n_families>{n_fam}</n_families>\n"
+        f"      <c1>{_four('c1', 1.0)}</c1>\n"
+        f"      <c2>{_four('c2', 1.0)}</c2>\n"
+        f"      <lam_dep>{_four('lam_dep', 1.0)}</lam_dep>\n"
+        f"      <phi_f>{_four('phi', 0.0)}</phi_f>\n"
+        '      <J_ref type="map">J_ref</J_ref>\n'
+        + "".join(f'      <lam_o{i + 1} type="map">lam_o{i + 1}</lam_o{i + 1}>\n'
+                  for i in range(n_fam))
+        + "".join(f'      <fiber{i + 1} type="map">fiber{i + 1}</fiber{i + 1}>\n'
+                  for i in range(n_fam))
+        + f"      <t_h>{t_h:.12g}</t_h>\n"
+        + f"      <growth>{1 if growth else 0}</growth>\n"
+        + f"      <mass_balance>{1 if mass_balance else 0}</mass_balance>\n"
+        + "    </material>\n"
+    )
+
+    blocks = [_fmt_mp_map("J_ref", J_ref)]
+    for i, (lo, fb) in enumerate(zip(lam_o, fibers), start=1):
+        blocks.append(_fmt_mp_map(f"lam_o{i}", lo))
+        blocks.append(_fmt_node_map(f"fiber{i}", fb))
+
+    # the pressure is held flat through the G&R stage: anything that moves
+    # there moves because the mixture is not in equilibrium, not because the
+    # loading changed
+    pts = ["        <point>0,0</point>", f"        <point>{t_h:.12g},1</point>"]
+    if growth:
+        pts.append(f"        <point>{t_end:.12g},1</point>")
+
+    return _assemble(
+        path, model, coords, material, pressure, control, "\n".join(pts),
+        meshdata="\n".join(blocks), extra_nodesets=_fmt_all_nodeset(model),
+        domain_opts=_fmt_domain_opts(laugon, augtol, maxaug), plot=plot,
+        plot_vars='      <var type="displacement"/>\n'
+                  '      <var type="stress"/>\n'
+                  '      <var type="relative volume"/>\n'
+                  '      <var type="velocity"/>\n',
     )
 
 
@@ -578,12 +715,13 @@ def write_cmm_feb(
     if J_ref is not None:
         blocks.append(_fmt_mp_map("J_ref", J_ref))
 
+    nodesets = _fmt_all_nodeset(model) if fiber is not None else ""
     pts = [f"        <point>0,0</point>", f"        <point>{t_gr:.12g},1</point>"]
     if t_end > t_gr:
         pts.append(f"        <point>{t_end:.12g},1</point>")
     return _assemble(
         path, model, coords, material, pressure, control, "\n".join(pts),
-        meshdata="\n".join(blocks),
+        meshdata="\n".join(blocks), extra_nodesets=nodesets,
         domain_opts=_fmt_domain_opts(laugon, augtol, maxaug), plot=plot,
         plot_vars='      <var type="displacement"/>\n'
                   '      <var type="stress"/>\n'

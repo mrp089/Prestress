@@ -1,0 +1,224 @@
+#!/usr/bin/env python3
+"""Verification of the ``prestress_mbe`` FEBio material.
+
+Four checks, cheapest first, each isolating one thing the material has to get
+right.  They all run on the idealised cylinder, which is small enough that the
+whole file is a couple of minutes, and they need the plugin
+(``febio_plugin/build.sh``) and FEBio on PATH or in ``FEBIO_EXE``.
+
+    python tests/test_mbe.py [-k name]
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import sys
+import tempfile
+from pathlib import Path
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from prestress import PRESETS, CylinderGeometry
+from prestress.aim import make_solver, run_aim
+from prestress.febio import _as_model, read_node_log, run_febio, write_mbe_feb
+from prestress.growth import (equilibrated_residual, mbe_reference_maps,
+                              mbe_residual)
+from prestress.kinematics import deformation_gradients
+from prestress.material import fiber_cauchy_stress
+from prestress.mesh import build_cylinder_mesh
+
+# small enough to solve in seconds, fine enough that the answer is not a
+# quadrature artefact
+GEO = CylinderGeometry(n_theta=8, n_r=2, n_z=2)
+
+
+def _cylinder():
+    mesh = build_cylinder_mesh(GEO)
+    return mesh, _as_model(mesh)
+
+
+def _fiber_field(model, mat):
+    """One circumferential family, as a nodal direction field."""
+    x, y = model.nodes[:, 0], model.nodes[:, 1]
+    r = np.hypot(x, y)
+    r[r == 0.0] = 1.0
+    f = np.column_stack([-y / r, x / r, np.zeros_like(r)])
+    return [f] * mat.n_families
+
+
+# ---------------------------------------------------------------------------
+def test_elastin_only_reproduces_mooney_rivlin():
+    """With no fibres the mixture must be FEBio's own Mooney-Rivlin.
+
+    The AIM solves an elastin-only model through ``write_elastin_feb``; if the
+    ground substance of the new material disagreed with it, every comparison
+    between the two would be measuring that disagreement instead of the
+    prestress.
+    """
+    from prestress.febio import write_elastin_feb
+
+    mesh, model = _cylinder()
+    mat = dataclasses.replace(PRESETS["paper"], phi_ef=0.0, n_families=1)
+    fibers = _fiber_field(model, mat)
+    J_ref = np.ones((model.n_elem, 8))
+    lam_o = [np.ones((model.n_elem, 8))]
+
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        feb = write_elastin_feb(d / "mr.feb", model, mat, mat.pressure,
+                                n_steps=5, laugon=False)
+        run_febio(feb)
+        x_mr = read_node_log(d / "mr_pos.txt", model.n_node)
+
+        feb = write_mbe_feb(d / "mbe.feb", model, mat, mat.pressure,
+                            model.nodes, J_ref=J_ref, lam_o=lam_o,
+                            fibers=fibers, growth=False, n_steps=5)
+        run_febio(feb, plugin=True)
+        x_mbe = read_node_log(d / "mbe_pos.txt", model.n_node)
+
+    err = np.abs(x_mbe - x_mr).max()
+    assert err < 1e-7, f"elastin path differs from Mooney-Rivlin by {err:.3e} mm"
+
+
+# ---------------------------------------------------------------------------
+def test_homeostatic_state_carries_sigma_h():
+    """At the imaged geometry every family must sit at its deposition stretch.
+
+    This is the claim the whole method rests on, and it is a property of the
+    maps rather than of the solver: with ``F = F_o`` the elastic stretch is
+    ``G |F M| / |F_o M|`` and has to be exactly ``G``, whatever the mesh does
+    in between.
+    """
+    mesh, model = _cylinder()
+    mat = PRESETS["paper"]
+    fibers = _fiber_field(model, mat)
+
+    # any invertible map will do; a uniform inflation plus a shear is a
+    # harder test than a pure stretch because it rotates the fibre
+    A = np.array([[1.12, 0.04, 0.0], [0.0, 1.07, 0.03], [0.0, 0.0, 0.93]])
+    X = model.nodes @ np.linalg.inv(A).T
+
+    J_ref, lam_o = mbe_reference_maps(model, X, model.nodes, fibers)
+    F = deformation_gradients(X, model.nodes, model.elements, model.elem_type)
+
+    assert np.allclose(J_ref, np.linalg.det(A)), "det(F_o) is not det(A)"
+
+    # lam_e at the imaged geometry, computed exactly as the material does
+    from prestress.elements import element_for
+    N = element_for(model.elem_type).values()
+    M = np.einsum("gn,eni->egi", N, fibers[0][model.elements])
+    M /= np.linalg.norm(M, axis=-1, keepdims=True)
+    lam = np.linalg.norm(np.einsum("egij,egj->egi", F, M), axis=-1)
+    lam_e = mat.lam_dep * lam / lam_o[0]
+
+    err = np.abs(lam_e - mat.lam_dep).max()
+    assert err < 1e-12, f"elastic stretch is off the deposition stretch by {err:.3e}"
+
+
+# ---------------------------------------------------------------------------
+def test_matches_the_embedded_cmm_on_a_converged_iterate():
+    """Two independent C++ mixtures, identical inputs, identical answer.
+
+    ``prestress_cmm`` solves the same loading stage with a separate
+    implementation, so handing both the same AIM iterate, the same nodal
+    fibre field and the same reference maps has to land them on the same
+    configuration.  That is what lets the cylinder's ladder move onto the new
+    material without moving its numbers.
+
+    The fibre field has to be passed to the old material explicitly.  Left to
+    itself it uses ``<fiber type="cylindrical">``, the analytic
+    circumferential direction at each Gauss point, while anything that has to
+    work on an aorta can only interpolate a nodal field -- on a coarse
+    cylinder the two differ enough to swamp the comparison.
+    """
+    from prestress.febio import write_cmm_feb
+
+    mesh, model = _cylinder()
+    mat = PRESETS["paper"]
+    fibers = _fiber_field(model, mat)
+
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        solve = make_solver(mesh, mat, mat.pressure, d / "aim", mode="nodal",
+                            n_steps=5, laugon=False)
+        aim = run_aim(mesh, solve, max_iter=12)
+        X = aim.configs[-1]
+
+        J_ref, lam_o = mbe_reference_maps(model, X, model.nodes, fibers)
+
+        old = d / "old"; old.mkdir()
+        feb = write_cmm_feb(old / "cmm.feb", mesh, mat, mat.pressure, X,
+                            lam_ref=lam_o[0], J_ref=J_ref, phi_c=mat.phi_ef,
+                            k_d=0.0, n_steps=5, laugon=False,
+                            fiber=fibers[0])
+        run_febio(feb, plugin=True)
+        x_old = read_node_log(old / "cmm_pos.txt", model.n_node)
+
+        r_new, x_new, info = mbe_residual(
+            model, mat, X, model.nodes, fibers, d / "new",
+            growth=False, n_steps=5, laugon=False)
+
+    gap = np.abs(x_new - x_old).max()
+    assert gap < 1e-6, (
+        f"prestress_mbe and prestress_cmm land {gap:.3e} mm apart on the "
+        f"same inputs (new residual {r_new:.3e} mm)")
+
+
+# ---------------------------------------------------------------------------
+def test_growth_is_driven_by_prestress_error():
+    """A good prestress must not grow, and a bad one must.
+
+    This is the measurement the material exists to make.  The G&R stage holds
+    the pressure flat and puts every family back at its deposition stretch,
+    so a configuration that was already homeostatic has nothing to do, while
+    one that was not moves further away.
+    """
+    mesh, model = _cylinder()
+    mat = PRESETS["paper"]
+    fibers = _fiber_field(model, mat)
+
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        solve = make_solver(mesh, mat, mat.pressure, d / "aim", mode="nodal",
+                            n_steps=5, laugon=False)
+        aim = run_aim(mesh, solve, max_iter=12)
+
+        # iterate 1 is the unprestressed geometry, the worst the ladder holds
+        _, _, bad = mbe_residual(model, mat, aim.configs[0], model.nodes,
+                                 fibers, d / "bad", growth=True, n_steps=5,
+                                 gr_steps=5, laugon=False)
+        _, _, good = mbe_residual(model, mat, aim.configs[-1], model.nodes,
+                                  fibers, d / "good", growth=True, n_steps=5,
+                                  gr_steps=5, laugon=False)
+
+    assert good["grown_residual"] < 10.0 * good["loaded_residual"] + 1e-6, (
+        f"a converged iterate grew from {good['loaded_residual']:.3e} to "
+        f"{good['grown_residual']:.3e} mm")
+    assert bad["grown_residual"] > bad["loaded_residual"], (
+        f"the unprestressed iterate did not grow: "
+        f"{bad['loaded_residual']:.3e} -> {bad['grown_residual']:.3e} mm")
+    assert bad["grown_residual"] > good["grown_residual"], (
+        "a worse prestress has to grow more, got "
+        f"{bad['grown_residual']:.3e} vs {good['grown_residual']:.3e} mm")
+
+
+# ---------------------------------------------------------------------------
+if __name__ == "__main__":
+    only = None
+    if "-k" in sys.argv:
+        only = sys.argv[sys.argv.index("-k") + 1]
+    tests = [(n, f) for n, f in sorted(globals().items())
+             if n.startswith("test_") and callable(f)
+             and (only is None or only in n)]
+    failed = 0
+    for name, fn in tests:
+        try:
+            fn()
+            print(f"ok  {name}")
+        except Exception as exc:                       # noqa: BLE001
+            failed += 1
+            print(f"FAIL {name}\n     {type(exc).__name__}: {exc}")
+    print(f"\n{len(tests) - failed} of {len(tests)} tests passed")
+    sys.exit(1 if failed else 0)

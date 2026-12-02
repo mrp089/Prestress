@@ -157,6 +157,90 @@ def equilibrated_residual(
     return float(np.abs(x - mesh.nodes).max()), x
 
 
+def mbe_reference_maps(model, X, x, fibers):
+    """Where the homeostatic state sits, as the ``prestress_mbe`` maps.
+
+    ``F_o = dx/dX`` carries the AIM iterate ``X`` onto the imaged geometry
+    ``x``.  The material needs only two things from it per integration point:
+    ``det(F_o)``, which converts a mass fraction referred to the in vivo
+    configuration into one referred to ``X``, and ``|F_o M_f|`` per family,
+    which makes the elastic fibre stretch ``G_f |F M_f| / |F_o M_f|`` equal
+    the deposition stretch exactly when the solve sits on the image.
+
+    ``fibers`` are nodal direction fields on the reference mesh, the same
+    convention :func:`prestress.kinematics.convect_directions` uses.
+
+    Returns ``(J_ref, [lam_o per family])``, each ``(n_elem, n_gp)``.
+    """
+    from .kinematics import deformation_gradients
+    from .elements import element_for
+
+    F = deformation_gradients(X, x, model.elements, model.elem_type)
+    J_ref = np.linalg.det(F)
+    if not np.all(J_ref > 0.0):
+        n = int((J_ref <= 0.0).sum())
+        raise ValueError(
+            f"{n} integration points have det(F_o) <= 0; the map from the AIM "
+            "iterate onto the imaged geometry is inverted there")
+
+    N = element_for(model.elem_type).values()       # (n_gp, n_node_per_elem)
+    lam_o = []
+    for f in fibers:
+        # the direction field at the integration points, then pushed forward
+        M = np.einsum("gn,eni->egi", N, np.asarray(f, float)[model.elements])
+        M /= np.linalg.norm(M, axis=-1, keepdims=True)
+        lam_o.append(np.linalg.norm(np.einsum("egij,egj->egi", F, M), axis=-1))
+    return J_ref, lam_o
+
+
+def mbe_residual(
+    model, p, X: np.ndarray, x_target: np.ndarray, fibers, workdir,
+    families=None, growth: bool = True, mass_balance: bool = True,
+    n_steps: int = 10, gr_steps: int = 10, t_end: float | None = None,
+    **feb_kw,
+) -> tuple[float, np.ndarray, dict]:
+    """Equilibrate one AIM iterate with the ``prestress_mbe`` material.
+
+    This is the same question :func:`equilibrated_forces_residual` answers,
+    asked of a constitutive model inside the solver rather than of a
+    fixed-point loop in Python, and it answers one more: with ``growth`` on,
+    the mixture is then held at the in vivo pressure while every family sits
+    at its deposition stretch and the mass follows the volume change, so how
+    far it drifts is how much a G&R simulation started from ``X`` would grow.
+
+    Returns ``(max |x - x_target|, x, info)``; ``info`` carries the
+    end-of-loading residual separately from the grown one.
+    """
+    from .febio import read_node_log, read_node_log_all, run_febio, write_mbe_feb
+
+    workdir = Path(workdir)
+    workdir.mkdir(parents=True, exist_ok=True)
+    J_ref, lam_o = mbe_reference_maps(model, X, x_target, fibers)
+
+    feb = write_mbe_feb(workdir / "mbe.feb", model, p, p.pressure, X,
+                        J_ref=J_ref, lam_o=lam_o, fibers=fibers,
+                        families=families, growth=growth,
+                        mass_balance=mass_balance, n_steps=n_steps,
+                        gr_steps=gr_steps, t_end=t_end, **feb_kw)
+    run_febio(feb, plugin=True)
+
+    xs, ts = read_node_log_all(workdir / "mbe_pos.txt", model.n_node)
+    if len(xs) == 0:
+        raise RuntimeError(f"no output written for {feb}")
+    d = np.abs(xs - x_target[None]).max(axis=(1, 2))
+
+    # the loading stage ends at t_h = 1 by write_mbe_feb's default
+    t_h = feb_kw.get("t_h", 1.0)
+    i_load = int(np.argmin(np.abs(np.asarray(ts) - t_h)))
+    x = xs[-1]
+    info = dict(times=[float(v) for v in ts],
+                drift=[float(v) for v in d],
+                loaded_residual=float(d[i_load]),
+                grown_residual=float(d[-1]),
+                x_loaded=xs[i_load])
+    return float(np.abs(x - x_target).max()), x, info
+
+
 def equilibrated_forces_residual(
     model, p, X: np.ndarray, x_target: np.ndarray, fibers, workdir,
     sigma: float | "Sequence[float]" | None = None,

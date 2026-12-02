@@ -13,7 +13,7 @@ fi
 
 g++ -O2 -fPIC $SHARED -std=c++17 -w \
     -I"$FEBIO_SRC" \
-    "$HERE/FEPrestressCMM.cpp" "$HERE/dllmain.cpp" \
+    "$HERE/FEPrestressCMM.cpp" "$HERE/FEPrestressMBE.cpp" "$HERE/dllmain.cpp" \
     -L"$FEBIO_LIB" -lfebiomech -lfecore \
     -Wl,-rpath,"$FEBIO_LIB" \
     -o "$HERE/prestress_cmm.$EXT"
