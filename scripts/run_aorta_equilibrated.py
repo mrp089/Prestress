@@ -32,7 +32,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from prestress import PRESETS
-from prestress.aim import make_force_solver, run_aim
+from prestress.aim import make_force_solver, make_mbe_solver, run_aim
 from prestress.febio import wall_model
 from prestress.growth import equilibrated_forces_residual, mbe_residual
 from prestress.ladder import (PHASES, collect_rows, load_iterates,
@@ -100,6 +100,24 @@ def main() -> None:
                          "'collect' merges the rows")
     ap.add_argument("--iterate", type=int, default=None,
                     help="which AIM iterate to equilibrate (--phase equil)")
+    ap.add_argument("--aim", choices=("elastin", "mbe"), default="elastin",
+                    help="which forward model the AIM iterates on. "
+                         "'elastin' is the manuscript's black box: elastin "
+                         "alone, the fibre families handed over as a load "
+                         "assembled once on the imaged geometry.  'mbe' "
+                         "iterates on the mixture itself, so the AIM's fixed "
+                         "point is in equilibrium as a mixture and the "
+                         "equilibrated residual has no floor to reach.  Not "
+                         "a black box: the solver needs the fibre "
+                         "architecture and rebuilds J_ref and lam_o every "
+                         "iteration.")
+    ap.add_argument("--no-laugon", action="store_true",
+                    help="enforce incompressibility with the bulk penalty "
+                         "alone rather than an augmented Lagrangian.  The "
+                         "ladders used to do this on the equilibration while "
+                         "the AIM used the augmented Lagrangian, which is "
+                         "itself a model mismatch and was worth a factor of "
+                         "32 in the cylinder's floor.")
     args = ap.parse_args()
 
     outdir = Path(args.outdir); outdir.mkdir(parents=True, exist_ok=True)
@@ -118,7 +136,8 @@ def main() -> None:
 
     feb_kw = dict(rtol=args.rtol, etol=args.etol,
                   min_residual=args.min_residual, max_ups=args.max_ups,
-                  opt_iter=args.opt_iter, auto_step=True, laugon=False)
+                  opt_iter=args.opt_iter, auto_step=True,
+                  laugon=not args.no_laugon)
 
     # the exact fibre contribution, as dead nodal forces on the imaged mesh
     # the wall's own node fields, not the surface ones build_wall returns:
@@ -133,10 +152,19 @@ def main() -> None:
     # run it once to the tightest tolerance and equilibrate from every
     # iterate.  Those equilibrations share nothing -- each starts from its own
     # stored X_k -- so they go out as a Slurm array.  See prestress.ladder.
+    families = [dict(c1=mat.c1, c2=mat.c2, lam_dep=mat.lam_dep,
+                     phi=mat.phi_per_family) for _ in fibers]
+
     def run_the_aim():
-        solve = make_force_solver(model, mat, mat.pressure,
-                                  outdir / "febio" / "aim", forces=forces,
-                                  n_steps=args.n_steps, **feb_kw)
+        if args.aim == "mbe":
+            solve = make_mbe_solver(model, mat, mat.pressure,
+                                    outdir / "febio" / "aim", fibers,
+                                    families=families,
+                                    n_steps=args.n_steps, **feb_kw)
+        else:
+            solve = make_force_solver(model, mat, mat.pressure,
+                                      outdir / "febio" / "aim", forces=forces,
+                                      n_steps=args.n_steps, **feb_kw)
         tol = min(args.thresholds)
         print("=" * 72)
         print(f"AIM to {tol:.1e} mm")
@@ -168,8 +196,6 @@ def main() -> None:
         if args.equilibration == "mbe":
             # two diagonal families sharing phi_ef, as PRESETS["aorta"] sets
             # them up; write_mbe_feb checks they close with phi_e
-            families = [dict(c1=mat.c1, c2=mat.c2, lam_dep=mat.lam_dep,
-                             phi=mat.phi_per_family) for _ in fibers]
             kw = dict(families=families, n_steps=args.n_steps, **feb_kw)
             # the equilibrated state: mechanobiological equilibrium at fixed
             # mass, which is what the forces route solves and what the ladder

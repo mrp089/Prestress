@@ -255,6 +255,17 @@ def main() -> None:
                     help="plot CASE from this summary.json under --root "
                          "instead of the default, e.g. "
                          "aorta=aorta_k1_p97_deep/summary.json")
+    ap.add_argument("--ladder2", nargs="*", metavar="CASE=PATH",
+                    help="a SECOND variant to overlay, same syntax as "
+                         "--ladder.  Use it to put the two AIM variants in "
+                         "one frame: the manuscript's elastin black box, "
+                         "whose equilibrated residual floors out, against "
+                         "the one that iterates on the mixture, whose "
+                         "equilibrated residual is the AIM residual.")
+    ap.add_argument("--labels", nargs=2, metavar=("ONE", "TWO"),
+                    default=("AIM on elastin (black box)",
+                             "AIM on the mixture"),
+                    help="legend names for the two variants")
     ap.add_argument("--title", nargs="*", metavar="CASE=TEXT",
                     help="override a panel title; a run with external "
                          "tissue support is not the traction-free one the "
@@ -297,6 +308,16 @@ def main() -> None:
     if not data:
         raise SystemExit("no results found under " + str(args.root))
 
+    # the second variant, drawn in the same frame wherever it exists
+    data2: dict = {}
+    for c, path in _kv(args.ladder2, "ladder2").items():
+        if c not in data:
+            continue
+        try:
+            data2[c] = load(c, args.root, path)
+        except FileNotFoundError as e:
+            print(f"  {c} (variant 2): skipped, missing {e.filename}")
+
     # Every axes is square (set_box_aspect below), so the slots are square
     # too -- otherwise the bottom row floats in a wider box and the two rows
     # drift apart.  A square bottom row also puts the identity line at 45
@@ -308,8 +329,9 @@ def main() -> None:
 
     # One frame for all three panels, so the floors can be read against each
     # other instead of against three different axes.
-    pts = [v for d in data.values() for s_ in d["stops"] for v in s_[1:3]]
-    pts += [v for d in data.values() for v in (d.get("grown") or [])
+    _all = list(data.values()) + list(data2.values())
+    pts = [v for d in _all for s_ in d["stops"] for v in s_[1:3]]
+    pts += [v for d in _all for v in (d.get("grown") or [])
             if v is not None]
     # with no stops yet the bottom row has no data to set a frame from
     g = np.array(pts, float)
@@ -343,7 +365,13 @@ def main() -> None:
         # prestress at all -- plot it as iteration 0, which is what it is
         it = np.arange(0, len(res))
         ax.semilogy(it, res, "-o", color=c, ms=4 * fs, lw=1.6 * fs,
-                    zorder=3)
+                    zorder=3, label=txt(args.labels[0]) if data2 else None)
+        if case in data2:
+            r2 = data2[case]["residual"]
+            ax.semilogy(np.arange(0, len(r2)), r2, "--^", color=c,
+                        mfc="none", ms=4.5 * fs, lw=1.4 * fs, alpha=0.85,
+                        zorder=4, label=txt(args.labels[1]))
+            ax.legend(loc="lower left", fontsize=8.5 * fs, framealpha=0.9)
         # no marker per stop: every iterate is equilibrated now, so each
         # one is a stop and the squares would sit on every point
         ax.set_xlabel(txt("AIM iteration   (0 = unprestressed)"))
@@ -414,7 +442,7 @@ def main() -> None:
                     ax.tick_params(labelleft=False)
                 _decade_grid(ax)
                 continue
-            lab = "equilibrated"
+            lab = txt(args.labels[0]) if data2 else "equilibrated"
             if d.get("region"):
                 lab += f" ({d['region']})"
             ax.loglog(r_aim, r_eq, "-o", color=c, ms=5 * fs, lw=1.6 * fs,
@@ -425,8 +453,14 @@ def main() -> None:
             # homeostatic value.  The two coincide wherever the prestress is
             # good, because the mass laws agree at J = J_o, so a visible gap
             # is prestress error that growth has amplified.
+            if case in data2 and data2[case]["stops"]:
+                st2 = data2[case]["stops"]
+                ax.loglog([t[1] for t in st2], [t[2] for t in st2],
+                          "--^", color=c, mfc="none", ms=5.5 * fs,
+                          lw=1.4 * fs, alpha=0.85,
+                          label=txt(args.labels[1]))
             gr = [v for v in (d.get("grown") or []) if v is not None]
-            if len(gr) == len(r_aim):
+            if len(gr) == len(r_aim) and not data2:
                 ax.loglog(r_aim, np.asarray(gr, float), "--s",
                           color=c, mfc="none", ms=5 * fs, lw=1.3 * fs,
                           alpha=0.75,

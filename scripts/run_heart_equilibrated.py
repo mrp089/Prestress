@@ -46,7 +46,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from prestress.aim import run_aim
+from prestress.aim import make_mbe_solver, run_aim
 from prestress.febio import read_node_log, run_febio, write_elastin_feb
 from prestress.growth import equilibrated_forces_residual, mbe_residual
 from prestress.ladder import (PHASES, collect_rows, load_iterates,
@@ -113,6 +113,15 @@ def main() -> None:
     ap.add_argument("--opt-iter", type=int, default=30)
     ap.add_argument("--beta-max", type=float, default=8.0)
     ap.add_argument("--anderson", type=int, default=5)
+    ap.add_argument("--aim", choices=("elastin", "mbe"), default="elastin",
+                    help="which forward model the AIM iterates on. "
+                         "'elastin' is the manuscript's black box; 'mbe' "
+                         "iterates on the mixture itself, which removes the "
+                         "model gap that sets the equilibrated floor.")
+    ap.add_argument("--no-laugon", action="store_true",
+                    help="bulk penalty instead of an augmented Lagrangian; "
+                         "mismatching this against the AIM was worth a "
+                         "factor of 32 in the cylinder's floor.")
     args = ap.parse_args()
 
     outdir = Path(args.outdir)
@@ -159,7 +168,8 @@ def main() -> None:
 
     feb_kw = dict(rtol=args.rtol, etol=args.etol,
                   min_residual=args.min_residual, max_ups=args.max_ups,
-                  opt_iter=args.opt_iter, auto_step=True, laugon=False)
+                  opt_iter=args.opt_iter, auto_step=True,
+                  laugon=not args.no_laugon)
 
     # the fibre contribution as dead nodal forces on the imaged mesh
     S = fiber_stress_tensors(model.elements, model.elem_type,
@@ -189,13 +199,19 @@ def main() -> None:
     def run_the_aim():
         work.mkdir(parents=True, exist_ok=True)
 
-        def solve(X: np.ndarray, k: int) -> np.ndarray:
-            feb = write_elastin_feb(work / f"aim_{k:03d}.feb", model, mat,
-                                    mat.pressure, coords=X,
-                                    nodal_forces=forces,
+        if args.aim == "mbe":
+            solve = make_mbe_solver(model, mat_mbe, mat.pressure, work,
+                                    fibers, families=families,
                                     n_steps=args.n_steps, **feb_kw)
-            run_febio(feb)
-            return read_node_log(work / f"aim_{k:03d}_pos.txt", model.n_node)
+        else:
+            def solve(X: np.ndarray, k: int) -> np.ndarray:
+                feb = write_elastin_feb(work / f"aim_{k:03d}.feb", model, mat,
+                                        mat.pressure, coords=X,
+                                        nodal_forces=forces,
+                                        n_steps=args.n_steps, **feb_kw)
+                run_febio(feb)
+                return read_node_log(work / f"aim_{k:03d}_pos.txt",
+                                     model.n_node)
 
         tol = min(args.thresholds)
         print("=" * 72)

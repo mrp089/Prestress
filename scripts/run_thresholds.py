@@ -29,7 +29,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 import matplotlib.pyplot as plt
 
 from prestress import PRESETS, CylinderGeometry, solve_cylinder_0d
-from prestress.aim import make_solver, run_aim
+from prestress.aim import make_mbe_solver, make_solver, run_aim
 from prestress.febio import _as_model
 from prestress.growth import equilibrated_residual, mbe_residual
 from prestress.mesh import build_cylinder_mesh
@@ -82,8 +82,19 @@ def main() -> None:
                          "from the iterates that are actually on it")
     ap.add_argument("--no-growth", action="store_true")
     ap.add_argument("--no-mass-balance", action="store_true")
+    ap.add_argument("--aim", choices=("elastin", "mbe"), default="elastin",
+                    help="which forward model the AIM iterates on. "
+                         "'elastin' is the manuscript's black box; 'mbe' "
+                         "iterates on the mixture itself, which removes the "
+                         "model gap that sets the equilibrated floor.")
+    ap.add_argument("--no-laugon", action="store_true",
+                    help="bulk penalty instead of an augmented Lagrangian. "
+                         "The ladders used to do this on the equilibration "
+                         "while the AIM used the augmented Lagrangian; "
+                         "matching them dropped the cylinder floor 32x.")
     args = ap.parse_args()
 
+    laugon = not args.no_laugon
     use_paper_style()
     outdir = Path(args.outdir)
     outdir.mkdir(parents=True, exist_ok=True)
@@ -108,10 +119,6 @@ def main() -> None:
         print("=" * 78)
         print(f"AIM, {MODE_LABEL[mode]}")
         print("=" * 78)
-        solve = make_solver(mesh, mat, pressure, workroot / f"aim_{mode}",
-                            mode=mode)
-        aim = run_aim(mesh, solve, max_iter=args.max_iter)
-
         # the same single circumferential family the cylindrical fibre
         # generator produces, but as a nodal field -- which is all the aorta
         # and the heart can offer, so it is what the shared material takes
@@ -119,6 +126,15 @@ def main() -> None:
         rr = np.hypot(nx, ny); rr[rr == 0.0] = 1.0
         fibers = [np.column_stack([-ny / rr, nx / rr, np.zeros_like(rr)])]
         model = _as_model(mesh)
+
+        if args.aim == "mbe":
+            solve = make_mbe_solver(model, mat, pressure,
+                                    workroot / f"aim_{mode}", fibers,
+                                    n_steps=5, laugon=laugon)
+        else:
+            solve = make_solver(mesh, mat, pressure, workroot / f"aim_{mode}",
+                                mode=mode)
+        aim = run_aim(mesh, solve, max_iter=args.max_iter)
 
         if args.every_iterate:
             picks = [(None, k, X, r) for k, (X, r)
@@ -143,14 +159,14 @@ def main() -> None:
                 _, x_eq, info = mbe_residual(
                     model, mat, X, mesh.nodes, fibers, work,
                     growth=not args.no_growth, mass_balance=False,
-                    n_steps=5, laugon=False)
+                    n_steps=5, laugon=laugon)
                 d = float(np.linalg.norm(x_eq - mesh.nodes, axis=1).max())
                 if not args.no_mass_balance:
                     _, x_gr, _ = mbe_residual(
                         model, mat, X, mesh.nodes, fibers,
                         work.with_name(work.name + "_grown"),
                         growth=True, mass_balance=True,
-                        n_steps=5, laugon=False)
+                        n_steps=5, laugon=laugon)
                     grown = float(np.linalg.norm(x_gr - mesh.nodes,
                                                  axis=1).max())
                 # The same field the aorta and the heart write at every
