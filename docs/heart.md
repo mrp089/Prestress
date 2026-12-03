@@ -555,3 +555,46 @@ above survives the change of material -- on the heart the floor is a global
 structural response taken up by the soft, spring-supported great vessels,
 not the local fibre effect it is on the aorta. What changed is only how big
 that response is.
+
+### The volumetric mismatch: it is matching that matters, not which
+
+`scripts/predict_floor.py` predicted the cylinder floor as `|K^-1 df|`, the
+response to the fibre-force difference alone. The response was exactly linear
+in `df` -- `max|u|/alpha` constant to 0.00 % over a 16x range -- but the
+magnitude came out 33x too small: 2.73e-6 mm predicted against 8.99e-5 mm
+measured. A prediction that gets the mechanism right and the size wrong by
+that much is reporting a second mechanism, and it was this: the AIM's forward
+solve and the equilibration were enforcing incompressibility differently.
+`write_elastin_feb` defaults to `laugon=True`, `write_mbe_feb` to
+`laugon=False`, and **`scripts/run_thresholds.py` passed `laugon` to the
+equilibration but not to `make_solver`** -- so the cylinder AIM used an
+augmented Lagrangian while the state it was measured against used only the
+bulk penalty. The two solves differ by O(sigma/K) in `J`, and that difference
+has nothing to do with prestress.
+
+Five cylinder ladders, 18 iterates each, `nodal` route:
+
+| AIM solve | equilibration | floor [mm] |
+|---|---|---|
+| augmented Lagrangian | **bulk penalty** | 8.990e-5 |
+| augmented Lagrangian | augmented Lagrangian | 2.822e-6 |
+| bulk penalty | bulk penalty | 2.751e-6 |
+| AIM-E, augmented Lagrangian | augmented Lagrangian | none (4.59e-11) |
+| AIM-E, bulk penalty | bulk penalty | none (7.20e-12) |
+
+Two things follow. First, **the choice does not matter; the match does.** The
+two matched elastin rows agree to 2.6 %, and both agree with `predict_floor.py`
+to 3 %, so once the volumetric treatment is common to both solves the floor is
+the fibre-convection gap and nothing else. Second, the AIM-E result does not
+depend on the augmented Lagrangian either: iterating the AIM on the mixture
+removes the floor under the bulk penalty just as well, tracking the AIM
+residual at ratio 1.00 to 7.2e-12 mm. That matters practically -- the
+augmented Lagrangian costs 30+ augmentations per time step on the `prestress_mbe`
+material, which is not affordable on the aorta or the heart.
+
+**This was a cylinder-only defect.** `run_aorta_equilibrated.py` and
+`run_heart_equilibrated.py` build one `feb_kw` dict and hand it to both the AIM
+solver and `mbe_residual`, so those two always had `laugon=False` on both sides.
+Their floors -- 1.296e-2 mm (aorta 97), 1.641e-2 mm (aorta 130), 3.202e-2 mm
+(heart) -- were measured matched and stand unchanged. Only the cylinder's
+8.99e-5 mm was inflated, by 33x.

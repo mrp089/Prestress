@@ -133,7 +133,7 @@ def main() -> None:
                                     n_steps=5, laugon=laugon)
         else:
             solve = make_solver(mesh, mat, pressure, workroot / f"aim_{mode}",
-                                mode=mode)
+                                mode=mode, laugon=laugon)
         aim = run_aim(mesh, solve, max_iter=args.max_iter)
 
         if args.every_iterate:
