@@ -179,26 +179,27 @@ def draw(args) -> None:
     if not data:
         raise SystemExit("no prestretch npz files found under " + str(root))
 
-    # One frame per column, so the three cases can be read against each
-    # other.  The extent comes from percentiles, not min/max: the aorta's
-    # first principal stretch reaches 2.02 and its third 0.66 at a handful
-    # of the distorted wedges near the branch junctions (det G_e runs
-    # 0.85-1.94 there), and letting those set the axis squeezes every real
-    # distribution into one bin.
+    # One frame for all nine panels, so every stretch of every case is read
+    # on the same scale, and one count axis per row, so the three components
+    # of a case are read against each other.  The extent comes from
+    # percentiles, not min/max: the aorta's first principal stretch reaches
+    # 2.02 and its third 0.66 at a handful of the distorted wedges near the
+    # branch junctions (det G_e runs 0.85-1.94 there), and letting those set
+    # the axis squeezes every real distribution into one bin.
     q = args.clip
-    lo = {j: min(np.percentile(d[:, j], q) for d in data.values())
-          for j in range(3)}
-    hi = {j: max(np.percentile(d[:, j], 100 - q) for d in data.values())
-          for j in range(3)}
+    lo = min(np.percentile(d[:, j], q) for d in data.values()
+             for j in range(3))
+    hi = max(np.percentile(d[:, j], 100 - q) for d in data.values()
+             for j in range(3))
+    edges = np.arange(np.floor(lo / BINW) * BINW,
+                      np.ceil(hi / BINW) * BINW + BINW, BINW)
 
     nrow = len(data)
     fig, axes = plt.subplots(nrow, 3, figsize=(4.6 * 3, 3.2 * nrow),
-                             squeeze=False)
+                             squeeze=False, sharex="all", sharey="row")
     for i, (case, lam) in enumerate(data.items()):
         for j in range(3):
             ax = axes[i][j]
-            edges = np.arange(np.floor(lo[j] / BINW) * BINW,
-                              np.ceil(hi[j] / BINW) * BINW + BINW, BINW)
             ax.hist(lam[:, j], bins=edges, color="black")
             med = float(np.median(lam[:, j]))
             # the median is the number the manuscript quotes per panel
@@ -223,8 +224,8 @@ def draw(args) -> None:
                 ax.set_xlabel(txt("principal stretch  ") + r"$[-]$")
             if j == 0:
                 ax.set_ylabel(txt("integration points"))
-            ax.set_xlim(edges[0], edges[-1])
         # the geometry, once per row, on the left-hand panel
+        axes[i][0].set_xlim(edges[0], edges[-1])
         axes[i][0].annotate(
             _emph(txt(TITLES[case])), xy=(-0.30, 0.5),
             xycoords="axes fraction", rotation=90, ha="center", va="center",
