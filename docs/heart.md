@@ -663,3 +663,63 @@ operator. The price is that the forward solve is no longer a black box: it
 needs the fibre architecture and the two per-integration-point maps that
 depend on the current iterate. It is not a price in run time -- see the
 benchmark above, where the two models cost the same.
+
+### The mass-balance floor is the same mistake, one level down
+
+Under AIM-E the fixed-mass curve rides the identity line, but the
+mass-balance curve (`grown`, open squares in `fig_aim_e`) still flattens --
+7.2e-9 mm on the cylinder, 2e-7 mm on the heart. That looks like a leftover
+model gap. It is not.
+
+The plugin's two mass factors are
+
+    fixed mass    chi = J_o / J
+    mass balance  chi = (1 - phi_e J_o/J) / phi_c0 ,   phi_e + phi_c0 = 1
+
+and `MaterialInit` refuses to grow a mixture that is not space-filling, so
+the constraint always holds. At `J = J_o` the second is
+`(1 - phi_e)/phi_c0 = 1`: both are exactly 1. And `J_o = det F_o` is cached
+from the reference-to-image map, so at AIM-E's fixed point -- where the solve
+lands on the image -- `F = F_o` and `J = J_o` **pointwise**. The two mixtures
+then carry identical Cauchy stress. The image is an exact equilibrium of
+both, and there is no gap to remove.
+
+What floors it is the solver. `write_mbe_feb` runs at `etol` 1e-8, `rtol`
+1e-6, `min_residual` 1e-10 with BFGS, where `write_elastin_feb` runs at 1e-16
+with full Newton. Re-solving AIM-E's fixed point with a tight full-Newton
+solver moves it by 9e-8 mm, and moves the fixed-mass and mass-balance answers
+to within 0.1 % of each other (8.9626e-8 against 8.9514e-8) -- one operator,
+one fixed point, measured properly.
+
+Tightening the solver *throughout* -- the AIM's forward solve and both
+equilibrations -- removes it completely. Cylinder, `etol = rtol =
+min_residual = 1e-16`, `max_ups = 0`:
+
+| AIM iterate | AIM residual | equilibrated | grown (mass balance) |
+|---|---|---|---|
+| 6 | 2.2511e-06 | 3.1414e-06 | 2.9040e-06 |
+| 10 | 2.1800e-09 | 2.1838e-09 | 2.2758e-09 |
+| 14 | 7.1427e-12 | 7.1948e-12 | 7.2313e-12 |
+
+Both curves now track the AIM residual, and the mass-balance one agrees with
+the fixed-mass one to 0.5 % at the bottom. The 9e-8 was not an accuracy
+limit; it was buyable in full.
+
+**The general statement.** Every floor in this document is one thing: a
+difference between the operator the AIM inverts and the operator it is
+measured against. Three instances, three scales --
+
+| mismatch | cylinder floor |
+|---|---|
+| constitutive (elastin black box vs mixture) | 2.75e-6 mm |
+| incompressibility (augmented Lagrangian vs bulk penalty) | 8.99e-5 mm |
+| solver tolerance (BFGS 1e-8 vs Newton 1e-16) | 7.2e-9 mm |
+
+-- and each closes to nothing when the two operators are made the same.
+AIM-E removes the first by construction; passing `laugon` to both solves
+removes the second; matching tolerances removes the third. None of them is a
+property of the AIM.
+
+The production ladders use the loose tolerances, so the `grown` curve in
+`fig_aim_e` carries the third mismatch. The fixed-mass curve, which is what
+the figures and the floor table are about, does not.
