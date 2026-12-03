@@ -41,7 +41,6 @@ def test_plugin_matches_builtin(work: Path):
 
     err = np.abs(x1 - x2).max()
     assert err < 1e-10, f"plugin differs from Mooney-Rivlin by {err:.3e} mm"
-    return err
 
 
 def test_aim_matches_0d(work: Path):
@@ -61,7 +60,6 @@ def test_aim_matches_0d(work: Path):
     ref = np.array([a.lam_t, a.lam_z, a.lam_r])
     err = np.abs(med / ref - 1).max()
     assert err < 0.01, f"AIM and 0D differ by {100 * err:.2f} %"
-    return err
 
 
 def test_prestressed_mixture_is_in_equilibrium(work: Path):
@@ -88,13 +86,12 @@ def test_prestressed_mixture_is_in_equilibrium(work: Path):
         f"mixture is {err:.3e} mm from the in vivo geometry, "
         f"AIM residual was {r.final_residual:.3e} mm"
     )
-    return err
 
 
 if __name__ == "__main__":
     base = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(tempfile.mkdtemp())
     for fn in (test_plugin_matches_builtin, test_aim_matches_0d,
                test_prestressed_mixture_is_in_equilibrium):
-        v = fn(base / fn.__name__)
-        print(f"ok  {fn.__name__}   ({v:.3e})")
+        fn(base / fn.__name__)
+        print(f"ok  {fn.__name__}")
     print("\n3 integration tests passed")
