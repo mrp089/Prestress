@@ -723,3 +723,44 @@ property of the AIM.
 The production ladders use the loose tolerances, so the `grown` curve in
 `fig_aim_e` carries the third mismatch. The fixed-mass curve, which is what
 the figures and the floor table are about, does not.
+
+### The cylinder's tolerances, matched
+
+`run_thresholds.py` called `make_solver` with no tolerances at all, so the
+elastin AIM ran at `write_elastin_feb`'s 1e-16 full Newton while the
+equilibration ran at `write_mbe_feb`'s 1e-8 BFGS -- the third operator
+mismatch in the same line that carried the first two. The driver now builds
+one `feb_kw` and hands it to the AIM, the equilibration and the grown solve
+alike, defaulting to the values `run_aorta_equilibrated.py` and
+`run_heart_equilibrated.py` already use, so all three geometries are measured
+the same way.
+
+Cylinder black-box floor, 18 iterates, `nodal`:
+
+| AIM solve | equilibration | floor [mm] | grown [mm] |
+|---|---|---|---|
+| 1e-16 Newton | 1e-8 BFGS (as run) | 2.7510e-6 | 2.7564e-6 |
+| 1e-8 BFGS | 1e-8 BFGS | 2.8140e-6 | 2.8191e-6 |
+| 1e-16 Newton | 1e-16 Newton | 2.8232e-6 | 2.8231e-6 |
+| augmented Lagrangian, matched | " | 2.822e-6 | -- |
+
+The mismatch was worth **2.6 %**. What matters more is where the matched rows
+land: 2.814e-6, 2.823e-6 and 2.822e-6, agreeing to 0.3 % across both
+incompressibility treatments and both tolerance settings, and all within 3 %
+of `predict_floor.py`'s 2.73e-6. **The cylinder black-box floor is
+2.82e-6 mm**, and it does not depend on any numerical setting once the two
+solves agree. In the tight row the fixed-mass and mass-balance floors agree
+to four digits, which is the same statement one level down.
+
+So matching matters and tightening does not. That is the argument for leaving
+the aorta and the heart alone: they build one `feb_kw` for both solves and
+have always been matched, their floors sit 2 to 5 decades above any solver
+effect, and a tight rerun cannot reuse the AIM phase -- tightening only the
+measurement *creates* the mismatch, which is what the 9e-8 result was.
+
+One caveat belongs in the paper rather than in a rerun. Because those two
+drivers run their AIM at the loose tolerances as well, their deep residuals
+(1.09e-9 on the aorta, 9.0e-11 on the heart) are self-consistency with the
+forward model as implemented, not absolute accuracy. That is the right
+quantity -- the prestress is for use with that same model -- but it should be
+said rather than left to read as 1e-10 mm of absolute error.

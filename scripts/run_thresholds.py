@@ -87,6 +87,19 @@ def main() -> None:
                          "'elastin' is the manuscript's black box; 'mbe' "
                          "iterates on the mixture itself, which removes the "
                          "model gap that sets the equilibrated floor.")
+    # The aorta and the heart build one feb_kw and hand it to both the AIM
+    # solver and the equilibration, so their two solves always agreed.  This
+    # driver called make_solver with no tolerances at all, so the AIM ran at
+    # write_elastin_feb's 1e-16 full Newton against an equilibration at
+    # write_mbe_feb's 1e-8 BFGS -- a third operator mismatch, worth 7.2e-9 mm
+    # on this mesh.  The defaults below are the other two drivers', so all
+    # three geometries are measured the same way; pass them tighter to buy
+    # the solver floor down (1e-16 / 0 reaches 7e-12 here).
+    ap.add_argument("--rtol", type=float, default=1e-6)
+    ap.add_argument("--etol", type=float, default=1e-8)
+    ap.add_argument("--min-residual", type=float, default=1e-10)
+    ap.add_argument("--max-ups", type=int, default=10)
+    ap.add_argument("--opt-iter", type=int, default=30)
     ap.add_argument("--no-laugon", action="store_true",
                     help="bulk penalty instead of an augmented Lagrangian. "
                          "The ladders used to do this on the equilibration "
@@ -95,6 +108,9 @@ def main() -> None:
     args = ap.parse_args()
 
     laugon = not args.no_laugon
+    feb_kw = dict(rtol=args.rtol, etol=args.etol,
+                  min_residual=args.min_residual, max_ups=args.max_ups,
+                  opt_iter=args.opt_iter, laugon=laugon)
     use_paper_style()
     outdir = Path(args.outdir)
     outdir.mkdir(parents=True, exist_ok=True)
@@ -130,10 +146,10 @@ def main() -> None:
         if args.aim == "mbe":
             solve = make_mbe_solver(model, mat, pressure,
                                     workroot / f"aim_{mode}", fibers,
-                                    n_steps=5, laugon=laugon)
+                                    n_steps=5, **feb_kw)
         else:
             solve = make_solver(mesh, mat, pressure, workroot / f"aim_{mode}",
-                                mode=mode, laugon=laugon)
+                                mode=mode, **feb_kw)
         aim = run_aim(mesh, solve, max_iter=args.max_iter)
 
         if args.every_iterate:
@@ -159,14 +175,14 @@ def main() -> None:
                 _, x_eq, info = mbe_residual(
                     model, mat, X, mesh.nodes, fibers, work,
                     growth=not args.no_growth, mass_balance=False,
-                    n_steps=5, laugon=laugon)
+                    n_steps=5, **feb_kw)
                 d = float(np.linalg.norm(x_eq - mesh.nodes, axis=1).max())
                 if not args.no_mass_balance:
                     _, x_gr, _ = mbe_residual(
                         model, mat, X, mesh.nodes, fibers,
                         work.with_name(work.name + "_grown"),
                         growth=True, mass_balance=True,
-                        n_steps=5, laugon=laugon)
+                        n_steps=5, **feb_kw)
                     grown = float(np.linalg.norm(x_gr - mesh.nodes,
                                                  axis=1).max())
                 # The same field the aorta and the heart write at every
