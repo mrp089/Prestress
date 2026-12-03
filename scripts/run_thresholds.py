@@ -204,7 +204,9 @@ def _figure(summary, outdir: Path) -> None:
         v = np.array([s["residual"] for s in d["stops"]])
         ax1.semilogy(k, v, "o", ms=3.5, color=MODE_COLOR[mode])
     for s in summary[next(iter(summary))]["stops"]:
-        ax1.axhline(s["threshold"], color="#cccccc", lw=0.5, zorder=0)
+        # --every-iterate has no thresholds to draw: every iterate is a stop
+        if s["threshold"] is not None:
+            ax1.axhline(s["threshold"], color="#cccccc", lw=0.5, zorder=0)
     ax1.set_xlabel("iteration $k$")
     ax1.set_ylabel(r"AIM residual  max$\,|\mathbf{U}_k|$  [mm]")
     ax1.set_title("A  convergence and stopping thresholds", fontsize=8, loc="left")
@@ -216,6 +218,11 @@ def _figure(summary, outdir: Path) -> None:
         e = np.array([s["equilibrated"] for s in d["stops"]])
         ax2.loglog(r, e, "o-", ms=3.5, color=MODE_COLOR[mode],
                    label=MODE_LABEL[mode])
+        g = [s.get("grown") for s in d["stops"]]
+        if all(v is not None for v in g):
+            ax2.loglog(r, np.asarray(g, float), "s--", ms=3.5, mfc="none",
+                       color=MODE_COLOR[mode], alpha=0.75,
+                       label=MODE_LABEL[mode] + ", after G&R")
     lim = np.array(ax2.get_xlim())
     ax2.loglog(lim, lim, ":", color="#999999", lw=0.8, label="1:1")
     ax2.set_xlim(*lim)
