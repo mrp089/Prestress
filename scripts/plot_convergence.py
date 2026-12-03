@@ -255,6 +255,8 @@ def main() -> None:
                     help="plot CASE from this summary.json under --root "
                          "instead of the default, e.g. "
                          "aorta=aorta_k1_p97_deep/summary.json")
+    ap.add_argument("--cases", nargs="+", choices=CASES, default=list(CASES),
+                    help="which geometries to draw (default: all three)")
     ap.add_argument("--ladder2", nargs="*", metavar="CASE=PATH",
                     help="a SECOND variant to overlay, same syntax as "
                          "--ladder.  Use it to put the two AIM variants in "
@@ -300,7 +302,7 @@ def main() -> None:
     TITLES.update(_kv(args.title, "title"))
 
     data = {}
-    for c in CASES:
+    for c in [c for c in CASES if c in args.cases]:
         try:
             data[c] = load(c, args.root, ladders.get(c))
         except FileNotFoundError as e:
