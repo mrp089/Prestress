@@ -29,6 +29,7 @@ BEGIN_FECORE_CLASS(FEPrestressMBE, FEUncoupledMaterial)
     ADD_PARAMETER(m_fibx[5], "fiber6_x"); ADD_PARAMETER(m_fiby[5], "fiber6_y"); ADD_PARAMETER(m_fibz[5], "fiber6_z");
     ADD_PARAMETER(m_gr   , FE_RANGE_CLOSED(0, 1)             , "growth"    );
     ADD_PARAMETER(m_mb   , FE_RANGE_CLOSED(0, 1)             , "mass_balance");
+    ADD_PARAMETER(m_scale,                                     "scale"     );
 END_FECORE_CLASS();
 
 //=============================================================================
@@ -231,7 +232,7 @@ mat3ds FEPrestressMBE::DevStressCore(FEMaterialPoint& mp)
         // S = 2 psi' (G/lam_o)^2 M(x)M gives lam_e^2 S_2PK / J, which is
         // what FiberStress returns over J, and the J cancels against the
         // reference-volume weight J_o.)
-        s += (nn * (fscale * m_phif[f] * sig)).dev();
+        s += (nn * (m_scale * fscale * m_phif[f] * sig)).dev();
         if (f == 0)
         {
             pt.m_lame = lam_e;
@@ -338,7 +339,7 @@ double FEPrestressMBE::DevStrainEnergyDensity(FEMaterialPoint& mp)
             const double x = lam_e * lam_e - 1.0;
             // per unit reference volume, like the elastin term above:
             // the family's mass sits in J_o of this volume
-            W += m_phif[f] * Jo * m_c1[f] / (4.0 * m_c2[f])
+            W += m_scale * m_phif[f] * Jo * m_c1[f] / (4.0 * m_c2[f])
                * (exp(m_c2[f] * x * x) - 1.0);
         }
     }

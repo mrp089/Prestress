@@ -642,6 +642,9 @@ def write_mbe_feb(
                   for i in range(n_fam) for a in "xyz")
         + f"      <growth>{1 if growth else 0}</growth>\n"
         + f"      <mass_balance>{1 if mass_balance else 0}</mass_balance>\n"
+        # the fibres come up with the pressure, as the nodal-force
+        # route's loads do: both ride load curve 1
+        + '      <scale lc="1">1.0</scale>\n'
         + "    </material>\n"
     )
 

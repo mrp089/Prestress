@@ -181,10 +181,15 @@ def _report(summary) -> None:
     for mode, d in summary.items():
         print(f"\n{MODE_LABEL[mode]}  ({d['iterations']} iterations in total)")
         print(f"  {'threshold':>10s} {'iteration':>10s} {'residual [mm]':>15s}"
-              f" {'equilibrated [mm]':>19s}")
+              f" {'equilibrated [mm]':>19s} {'grown [mm]':>14s}")
         for s in d["stops"]:
-            print(f"  {s['threshold']:10.0e} {s['iteration']:10d}"
-                  f" {s['residual']:15.3e} {s['equilibrated']:19.3e}")
+            # --every-iterate has no threshold: the stop is the iterate
+            thr = ("     every" if s["threshold"] is None
+                   else f"{s['threshold']:10.0e}")
+            gr = s.get("grown")
+            print(f"  {thr} {s['iteration']:10d}"
+                  f" {s['residual']:15.3e} {s['equilibrated']:19.3e}"
+                  + (f" {gr:14.3e}" if gr is not None else f" {'-':>14s}"))
 
 
 def _figure(summary, outdir: Path) -> None:

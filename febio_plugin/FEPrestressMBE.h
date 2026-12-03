@@ -178,5 +178,19 @@ public:
     double m_sigh[MBE_MAX_FAMILIES] = {0, 0, 0, 0, 0, 0};  //!< homeostatic stresses
     double m_phic0 = 0.0;     //!< sum of the family mass fractions
 
+    //! Load-curve handle on the fibre contribution, so that it can be
+    //! brought up together with the pressure.
+    //!
+    //! Unlike elastin, a family carries stress at F = I: constitutively
+    //! because its elastic stretch is G |M| / lam_o, and under growth
+    //! because it is simply prescribed sigma_h.  A ramp that raises the
+    //! pressure from zero while the fibres pull at full strength squeezes
+    //! the wall before anything holds it open, and on the 130 mmHg aorta
+    //! that inverted 516 elements in the first step.  The nodal-force route
+    //! never had this problem because its loads ride the same curve as the
+    //! pressure; this is that, for the material.  It is 1 at t = 1, so the
+    //! converged state is untouched.
+    double m_scale = 1.0;
+
     DECLARE_FECORE_CLASS();
 };
