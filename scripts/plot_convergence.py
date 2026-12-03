@@ -104,6 +104,16 @@ def _emph(s: str) -> str:
                    for i, p in enumerate(parts))
 
 
+def _base(case: str) -> str:
+    """The geometry a case key names, before any ``@tag``.
+
+    A panel is identified by its full key so the same geometry can appear
+    twice -- the aorta at two pressures, say -- while the colour, the title
+    and the loader all key off the geometry itself.
+    """
+    return case.split("@", 1)[0]
+
+
 def _kv(pairs, what: str) -> dict[str, str]:
     """``CASE=VALUE`` pairs off the command line, checked against CASES."""
     out: dict[str, str] = {}
@@ -111,7 +121,7 @@ def _kv(pairs, what: str) -> dict[str, str]:
         if "=" not in item:
             raise SystemExit(f"--{what} wants CASE=VALUE, got {item!r}")
         case, value = item.split("=", 1)
-        if case not in CASES:
+        if _base(case) not in CASES:
             raise SystemExit(f"--{what}: unknown case {case!r}; "
                              f"pick from {', '.join(CASES)}")
         out[case] = value
@@ -255,8 +265,12 @@ def main() -> None:
                     help="plot CASE from this summary.json under --root "
                          "instead of the default, e.g. "
                          "aorta=aorta_k1_p97_deep/summary.json")
-    ap.add_argument("--cases", nargs="+", choices=CASES, default=list(CASES),
-                    help="which geometries to draw (default: all three)")
+    ap.add_argument("--cases", nargs="+", default=list(CASES),
+                    help="which geometries to draw (default: all three).  "
+                         "A case may carry a @tag and appear more than once, "
+                         "e.g. 'aorta@97 aorta@130' puts the same geometry "
+                         "at two pressures in one frame; the tag selects the "
+                         "--ladder, --title and --subtitle keys.")
     ap.add_argument("--ladder2", nargs="*", metavar="CASE=PATH",
                     help="a SECOND variant to overlay, same syntax as "
                          "--ladder.  Use it to put the two AIM variants in "
@@ -268,6 +282,9 @@ def main() -> None:
                     default=("AIM on elastin (black box)",
                              "AIM on the mixture"),
                     help="legend names for the two variants")
+    ap.add_argument("--subtitle", nargs="*", metavar="CASE=TEXT",
+                    help="override the run line under a panel title, which "
+                         "names the pressure and the support")
     ap.add_argument("--title", nargs="*", metavar="CASE=TEXT",
                     help="override a panel title; a run with external "
                          "tissue support is not the traction-free one the "
@@ -300,11 +317,16 @@ def main() -> None:
 
     ladders = _kv(args.ladder, "ladder")
     TITLES.update(_kv(args.title, "title"))
+    SUBTITLES.update(_kv(args.subtitle, "subtitle"))
+    for k in args.cases:
+        if _base(k) not in CASES:
+            raise SystemExit(f"--cases: unknown case {k!r}; "
+                             f"pick from {', '.join(CASES)}")
 
     data = {}
-    for c in [c for c in CASES if c in args.cases]:
+    for c in args.cases:
         try:
-            data[c] = load(c, args.root, ladders.get(c))
+            data[c] = load(_base(c), args.root, ladders.get(c))
         except FileNotFoundError as e:
             print(f"  {c}: skipped, missing {e.filename}")
     if not data:
@@ -316,7 +338,7 @@ def main() -> None:
         if c not in data:
             continue
         try:
-            data2[c] = load(c, args.root, path)
+            data2[c] = load(_base(c), args.root, path)
         except FileNotFoundError as e:
             print(f"  {c} (variant 2): skipped, missing {e.filename}")
 
@@ -359,7 +381,8 @@ def main() -> None:
 
     floors: dict[str, float] = {}
     for col, (case, d) in enumerate(data.items()):
-        res, stops, c = d["residual"], d["stops"], COLOR[case]
+        base = _base(case)
+        res, stops, c = d["residual"], d["stops"], COLOR[base]
 
         # --- top: residual against iteration ------------------------------
         ax = axes[0][col]
@@ -392,12 +415,12 @@ def main() -> None:
             ax.tick_params(labelleft=False)
         # the run line is dropped for the elastic heart, which is a
         # different simulation from the mixture SUBTITLES describes
-        sub_ = SUBTITLES.get(case)
-        if case == "heart" and d["elastic"]:
+        sub_ = SUBTITLES.get(case, SUBTITLES.get(base))
+        if base == "heart" and d["elastic"]:
             sub_ = "elastic, no mixture"
         # the same pad whether or not a run line follows, so the geometry
         # names sit on one baseline across the row
-        ax.set_title(_emph(txt(TITLES[case])), pad=22)
+        ax.set_title(_emph(txt(TITLES.get(case, TITLES[base]))), pad=22)
         if sub_:
             # a second set_title would overwrite the first: same slot
             ax.annotate(_emph(txt(sub_)), xy=(0.5, 1.015),
@@ -480,7 +503,7 @@ def main() -> None:
                 ax.axhline(floor, color=c, lw=0.9 * fs, ls="--", alpha=0.6)
                 floors[case] = floor
             loc = "lower right"
-            if case == "heart":
+            if base == "heart":
                 g = np.array(GEBAUER23_LADDER, float)
                 ax.loglog(g[:, 0], g[:, 2], "--^", color=GEBAUER_COLOR,
                           ms=5.5 * fs, lw=1.5 * fs,
