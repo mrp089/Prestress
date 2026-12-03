@@ -632,3 +632,34 @@ on the heart -- are node variance, not a property of either model.
 A real difference the table does show: the aorta needs about 13.6 Newton
 iterations per time step against the heart's 3.1, despite being 7.6x smaller.
 The heart is dominated by the direct factorization, the aorta by Newton.
+
+### AIM-E on all three geometries: the floor is gone
+
+Iterating the AIM on the mixture itself -- `make_mbe_solver`, the same
+`prestress_mbe` material with `growth=1` that the equilibration uses, with
+`J_ref` and `lam_o` rebuilt from `F_o` each iteration -- makes the AIM's fixed
+point an equilibrium *as a mixture*. There is then no operator gap left for
+the equilibrated residual to floor out on, and there isn't one:
+
+| case | black box floor [mm] | AIM-E, last iterate | ratio equil/AIM, AIM-E |
+|---|---|---|---|
+| cylinder | 2.751e-6 | 7.199e-12 | 1.00 |
+| aorta 97 mmHg | 1.296e-2 | 2.240e-9 | 1.07 |
+| aorta 130 mmHg | 1.641e-2 | 1.917e-7 | 1.01 |
+| heart | 3.202e-2 | 1.225e-10 | 1.22 |
+
+The ratio column is the claim. Across every iterate of every geometry the
+equilibrated displacement stays within 1.0-1.44x of the AIM residual, where
+the black box ends at a ratio of 1.2e7 on the aorta and 3.6e8 on the heart --
+it converges beautifully in its own norm while the state it returns still
+moves by 1.3e-2 mm under equilibrated G&R. AIM-E stops only where the AIM
+itself reaches solver precision, which on the heart is 1.0e-10 mm from
+iterate 12 on.
+
+So the plateau is not a property of the algorithm, and not an error bar on the
+AIM. It is the distance between the operator the AIM inverts and the operator
+that defines equilibrium, and it closes to nothing when they are the same
+operator. The price is that the forward solve is no longer a black box: it
+needs the fibre architecture and the two per-integration-point maps that
+depend on the current iterate. It is not a price in run time -- see the
+benchmark above, where the two models cost the same.
