@@ -417,7 +417,8 @@ def main() -> None:
             if len(gr) == len(r_aim):
                 ax.loglog(r_aim, np.asarray(gr, float), "--s",
                           color=c, mfc="none", ms=5 * fs, lw=1.3 * fs,
-                          alpha=0.75, label="after G&R (mass balance)")
+                          alpha=0.75,
+                          label=txt("after G&R (mass balance)"))
             # The floor is what you get for converging the AIM all the way,
             # so read it at the tightest stop rather than as the minimum --
             # on the heart the loosest stop happens to sit lowest, and
