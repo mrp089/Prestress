@@ -63,6 +63,7 @@ GEBAUER23_LADDER = [(1e-1, 136, 4e-1), (1e-2, 393, 3e-2), (1e-3, 745, 3e-3)]
 # This work is drawn in black throughout -- the panel title says which
 # geometry, so a colour per case would be decoration.  Colour is spent on the
 # two things that are *not* our data: the identity line and Gebauer et al.
+_DEFAULT_LABELS = ("AIM on elastin (black box)", "AIM on the mixture")
 COLOR = {c: "black" for c in CASES}
 IDENTITY_COLOR = "#1f77b4"
 GEBAUER_COLOR = "#d62728"
@@ -174,6 +175,11 @@ def load(case: str, root: Path, override: str | None = None) -> dict:
     candidates, so a rerun can be plotted without being moved into place --
     the deep ladders live beside the ones they supersede, not on top of them.
     """
+    if override is not None and not (root / override).is_file():
+        # Falling through to the defaults here would silently draw a
+        # different run than the one asked for, which is worse than stopping
+        raise SystemExit(f"--ladder {case}: no such file "
+                         f"{root / override}")
     pre = (override,) if override else ()
     if case == "cylinder":
         d = json.loads(_find(root, *pre, "thresholds_mbe/summary.json",
@@ -278,9 +284,13 @@ def main() -> None:
                          "whose equilibrated residual floors out, against "
                          "the one that iterates on the mixture, whose "
                          "equilibrated residual is the AIM residual.")
+    ap.add_argument("--frame-from", nargs="*", metavar="CASE=PATH",
+                    help="include these ladders when choosing the axis "
+                         "limits but do not draw them.  Two figures that "
+                         "show one variant each are only comparable if they "
+                         "share a frame: pass each the other's ladders.")
     ap.add_argument("--labels", nargs=2, metavar=("ONE", "TWO"),
-                    default=("AIM on elastin (black box)",
-                             "AIM on the mixture"),
+                    default=_DEFAULT_LABELS,
                     help="legend names for the two variants")
     ap.add_argument("--subtitle", nargs="*", metavar="CASE=TEXT",
                     help="override the run line under a panel title, which "
@@ -342,6 +352,22 @@ def main() -> None:
         except FileNotFoundError as e:
             print(f"  {c} (variant 2): skipped, missing {e.filename}")
 
+    # With both variants in the frame the legend has to name them.  With
+    # only one it usually need not -- but a figure that shows one variant
+    # beside a companion showing the other does, so --labels turns the
+    # legend on by itself.
+    named = bool(args.ladder2) or args.labels is not _DEFAULT_LABELS
+
+    # Ladders that set the frame without appearing in it
+    frame_only: list = []
+    for c, path in _kv(args.frame_from, "frame-from").items():
+        if c not in data:
+            continue
+        try:
+            frame_only.append(load(_base(c), args.root, path))
+        except FileNotFoundError as e:
+            print(f"  {c} (frame): skipped, missing {e.filename}")
+
     # Every axes is square (set_box_aspect below), so the slots are square
     # too -- otherwise the bottom row floats in a wider box and the two rows
     # drift apart.  A square bottom row also puts the identity line at 45
@@ -353,7 +379,7 @@ def main() -> None:
 
     # One frame for all three panels, so the floors can be read against each
     # other instead of against three different axes.
-    _all = list(data.values()) + list(data2.values())
+    _all = list(data.values()) + list(data2.values()) + frame_only
     pts = [v for d in _all for s_ in d["stops"] for v in s_[1:3]]
     pts += [v for d in _all for v in (d.get("grown") or [])
             if v is not None]
@@ -365,7 +391,7 @@ def main() -> None:
         bot_lim = (10 ** np.floor(np.log10(g.min())) * 0.5,
                    10 ** np.ceil(np.log10(g.max())))
     else:
-        res_all = np.concatenate([d["residual"] for d in data.values()])
+        res_all = np.concatenate([d["residual"] for d in _all])
         bot_lim = (10 ** np.floor(np.log10(res_all.min())),
                    10 ** np.ceil(np.log10(res_all.max())))
 
@@ -374,10 +400,10 @@ def main() -> None:
     # solver precision and drags the axis down several decades past where any
     # stopping threshold fires -- but a curve that leaves the frame is worse:
     # it hides exactly the stagnation these deep runs were made to show.
-    res_all = np.concatenate([d["residual"] for d in data.values()])
+    res_all = np.concatenate([d["residual"] for d in _all])
     top_ylim = (10 ** np.floor(np.log10(res_all.min())),
                 10 ** np.ceil(np.log10(res_all.max())))
-    top_xlim = (-0.6, max(len(d["residual"]) for d in data.values()) - 0.4)
+    top_xlim = (-0.6, max(len(d["residual"]) for d in _all) - 0.4)
 
     floors: dict[str, float] = {}
     for col, (case, d) in enumerate(data.items()):
@@ -390,12 +416,14 @@ def main() -> None:
         # prestress at all -- plot it as iteration 0, which is what it is
         it = np.arange(0, len(res))
         ax.semilogy(it, res, "-o", color=c, ms=4 * fs, lw=1.6 * fs,
-                    zorder=3, label=txt(args.labels[0]) if data2 else None)
+                    zorder=3, label=txt(args.labels[0]) if named else None)
         if case in data2:
             r2 = data2[case]["residual"]
             ax.semilogy(np.arange(0, len(r2)), r2, "--^", color=c,
                         mfc="none", ms=4.5 * fs, lw=1.4 * fs, alpha=0.85,
                         zorder=4, label=txt(args.labels[1]))
+            ax.legend(loc="lower left", fontsize=8.5 * fs, framealpha=0.9)
+        elif named:
             ax.legend(loc="lower left", fontsize=8.5 * fs, framealpha=0.9)
         # no marker per stop: every iterate is equilibrated now, so each
         # one is a stop and the squares would sit on every point
@@ -467,7 +495,7 @@ def main() -> None:
                     ax.tick_params(labelleft=False)
                 _decade_grid(ax)
                 continue
-            lab = txt(args.labels[0]) if data2 else "equilibrated"
+            lab = txt(args.labels[0]) if named else "equilibrated"
             if d.get("region"):
                 lab += f" ({d['region']})"
             ax.loglog(r_aim, r_eq, "-o", color=c, ms=5 * fs, lw=1.6 * fs,
