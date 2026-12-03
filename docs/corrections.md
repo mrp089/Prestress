@@ -242,3 +242,40 @@ worth stating as a modelling choice rather than a citation.
 | 6b | stagnation criterion wastes ~15 iterations at the floor | add an absolute test on `r_k` |
 | 7 | `λ = 1.1` cited to Bellini et al. | that reference gives `G_c = 1.25`; state 1.1 as a choice for the reduced mixture |
 | 8 | mesh subdivision, boundary conditions, follower pressure not stated | add one sentence each |
+
+## The aorta's reported prestretch implies the same `c_e` as the cylinder's
+
+§1 infers `c_e ≈ 262 kPa` from the cylinder's analytical dimensions and
+`≈ 156 kPa` from its reported prestretch `λ₁ = 1.172`, against the
+`1000 kPa` of Table 1. The 3D principal stretches of `G_e` say the same
+thing on both geometries, from a third route — `scripts/prestretch_hist.py`,
+at every integration point of the AIM-E fixed point:
+
+| | λ₁ | λ₂ | λ₃ | `c_e` used |
+|---|---|---|---|---|
+| cylinder, manuscript | 1.172 | 0.937 | 0.912 | 1000 stated |
+| cylinder, ours | 1.028 | 0.988 | 0.985 | 1000 |
+| cylinder, ours | 1.107 | 0.956 | 0.945 | 260 |
+| aorta, manuscript | 1.09 | ~1.00 | 0.92 | 1000 stated |
+| aorta, ours | 1.024 | 0.998 | 0.978 | 1000 |
+
+`λ − 1` comes out very nearly inversely proportional to `c_e`: the two
+cylinder rows differ by 3.83x in `λ₁ − 1` for a 3.85x difference in `c_e`.
+Extrapolating each reported stretch back:
+
+| from | implied `c_e` [kPa] |
+|---|---|
+| cylinder λ₁, λ₂, λ₃ | 162 |
+| aorta λ₁ | 268 |
+| aorta λ₃ | 275 |
+
+So the aorta lands on ≈ 270 kPa, within 5 % of §1's 262 kPa from the
+cylinder's analytical dimensions, and nowhere near 1000 kPa. Three routes
+and two geometries now agree that the manuscript's results were produced
+with an elastin stiffness of roughly 160-275 kPa, not the Table 1 value.
+
+The consequence for this reimplementation is that `PRESETS["aorta"]` carries
+the stated `c_e = 1000 kPa`, so **our aorta prestretch is about 3.7x smaller
+than the manuscript reports**. That is a parameter disagreement, not an
+algorithmic one: none of the floor results depend on it, since they compare
+two operators at the same material.

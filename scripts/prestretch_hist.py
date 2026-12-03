@@ -153,6 +153,7 @@ def extract(args) -> None:
 # -------------------------------------------------------------------- plot
 
 def draw(args) -> None:
+    from plot_convergence import _emph
     from prestress.plotstyle import save, txt, use
 
     use()
@@ -179,10 +180,16 @@ def draw(args) -> None:
         raise SystemExit("no prestretch npz files found under " + str(root))
 
     # One frame per column, so the three cases can be read against each
-    # other; the columns themselves differ by a lot and sharing one across
-    # them would squeeze the second and third into a sliver.
-    lo = {j: min(d[:, j].min() for d in data.values()) for j in range(3)}
-    hi = {j: max(d[:, j].max() for d in data.values()) for j in range(3)}
+    # other.  The extent comes from percentiles, not min/max: the aorta's
+    # first principal stretch reaches 2.02 and its third 0.66 at a handful
+    # of the distorted wedges near the branch junctions (det G_e runs
+    # 0.85-1.94 there), and letting those set the axis squeezes every real
+    # distribution into one bin.
+    q = args.clip
+    lo = {j: min(np.percentile(d[:, j], q) for d in data.values())
+          for j in range(3)}
+    hi = {j: max(np.percentile(d[:, j], 100 - q) for d in data.values())
+          for j in range(3)}
 
     nrow = len(data)
     fig, axes = plt.subplots(nrow, 3, figsize=(4.6 * 3, 3.2 * nrow),
@@ -196,40 +203,45 @@ def draw(args) -> None:
             med = float(np.median(lam[:, j]))
             # the median is the number the manuscript quotes per panel
             ax.axvline(med, color="black", ls="--", lw=1.2 * fs, alpha=0.6)
-            ax.annotate(f"median {med:.3f}", xy=(0.97, 0.93),
-                        xycoords="axes fraction", ha="right", va="top",
+            out_lo = int((lam[:, j] < edges[0]).sum())
+            out_hi = int((lam[:, j] > edges[-1]).sum())
+            note = f"median {med:.3f}"
+            if out_lo + out_hi:
+                note += f"\n{out_lo + out_hi} outside"
+            # these distributions sit hard against one end of the shared
+            # frame, so the note goes to whichever corner the bars are not in
+            right = (med - edges[0]) / (edges[-1] - edges[0]) > 0.5
+            ax.annotate(txt(note), xy=(0.03 if right else 0.97, 0.95),
+                        xycoords="axes fraction",
+                        ha="left" if right else "right", va="top",
                         fontsize=8.5 * fs)
             if i == 0:
-                ax.set_title(txt(f"$G_{{e,\\,principal{j + 1}}}$"))
+                # math, so it must not go through txt(), which escapes the
+                # braces and underscores it is made of
+                ax.set_title(rf"$G_{{e,\,\mathrm{{principal}}{j + 1}}}$")
             if i == nrow - 1:
-                ax.set_xlabel(txt("principal stretch  $[-]$"))
+                ax.set_xlabel(txt("principal stretch  ") + r"$[-]$")
             if j == 0:
                 ax.set_ylabel(txt("integration points"))
             ax.set_xlim(edges[0], edges[-1])
         # the geometry, once per row, on the left-hand panel
         axes[i][0].annotate(
-            _emph(txt(TITLES[case])), xy=(-0.28, 0.5),
+            _emph(txt(TITLES[case])), xy=(-0.30, 0.5),
             xycoords="axes fraction", rotation=90, ha="center", va="center",
             fontsize=plt.rcParams["axes.titlesize"])
 
-    fig.suptitle(txt("Principal stretches of the elastin prestretch "
-                     "$\\mathbf{G}_{e}$, prestressed elements only"))
-    fig.tight_layout(rect=(0.01, 0, 1, 0.97))
+    fig.suptitle(txt("Principal stretches of the elastin prestretch ")
+                 + r"$\mathbf{G}_{e}$"
+                 + txt(", prestressed elements only"))
+    fig.tight_layout(rect=(0.02, 0, 1, 0.96))
     out = Path(args.out_fig)
     save(fig, out, png=args.png)
     print(f"wrote {out}" + ("  (+ .png)" if args.png else ""))
     for case, lam in data.items():
-        q = [np.percentile(lam[:, j], [0, 50, 100]) for j in range(3)]
+        qs = [np.percentile(lam[:, j], [0, 50, 100]) for j in range(3)]
         print(f"  {case:9s} n={len(lam):>9d}  " + "  ".join(
             f"p{j + 1} {a[1]:.3f} ({a[0]:.3f}-{a[2]:.3f})"
-            for j, a in enumerate(q)))
-
-
-def _emph(s: str) -> str:
-    """``@...@`` marks the words the panel titles set in italic."""
-    parts = s.split("@")
-    return "".join(p if i % 2 == 0 else f"$\\it{{{p.strip()}}}$ "
-                   for i, p in enumerate(parts))
+            for j, a in enumerate(qs)))
 
 
 def main() -> None:
@@ -257,6 +269,9 @@ def main() -> None:
     ap.add_argument("--out-fig", default="output/fig_prestretch.pdf")
     ap.add_argument("--png", action="store_true")
     ap.add_argument("--font-scale", type=float, default=1.4)
+    ap.add_argument("--clip", type=float, default=0.5,
+                    help="percentile trimmed from each end when choosing the "
+                         "axis extent; the count left outside is annotated")
     args = ap.parse_args()
 
     if args.extract:
