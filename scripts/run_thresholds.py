@@ -34,6 +34,7 @@ from prestress.febio import _as_model
 from prestress.growth import equilibrated_residual, mbe_residual
 from prestress.mesh import build_cylinder_mesh
 from prestress.plotting import use_paper_style
+from prestress.vtk import write_vtk
 
 MODE_LABEL = {
     "effective": "effective pressure (Eq. 9)",
@@ -152,6 +153,18 @@ def main() -> None:
                         n_steps=5, laugon=False)
                     grown = float(np.linalg.norm(x_gr - mesh.nodes,
                                                  axis=1).max())
+                # The same field the aorta and the heart write at every
+                # stop, so scripts/plot_equilibrated_3d.py can draw all
+                # three cases from one self-contained file rather than
+                # rebuilding this mesh and re-reading FEBio's positions.
+                u = x_eq - mesh.nodes
+                write_vtk(outdir / f"equilibrated_it{k:02d}.vtk",
+                          mesh.nodes, mesh.hexes,
+                          point_data={"spurious_displacement": u,
+                                      "magnitude_mm":
+                                          np.linalg.norm(u, axis=1)},
+                          title=f"equilibrated cylinder, AIM iterate {k} "
+                                f"({r:.2e} mm)")
             else:
                 d, _ = equilibrated_residual(mesh, mat, X, work)
             lab = "every" if thr is None else f"{thr:8.0e}"

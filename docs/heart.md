@@ -478,11 +478,11 @@ image, it rests where the equilibrated mixture rests.
 ### What sets the floor, measured
 
 > Measured on the **nodal-force route**, against its floors of 2.52e-2 mm
-> (aorta) and 5.33e-1 mm (heart). Those are not the floors `fig_convergence`
-> now plots, and this mechanism analysis has not been redone for the
-> `prestress_mbe` material. The numbers below are internally consistent and
-> the mechanism is probably unchanged, but treat the magnitudes as belonging
-> to the older measurement.
+> (aorta) and 5.33e-1 mm (heart). Those are not the floors
+> `fig_convergence` now plots. The *region split* below has since been
+> re-measured on `prestress_mbe` and holds -- see the table at the end of
+> this section -- but the fibre-rotation correlations have not been redone,
+> so treat those magnitudes as belonging to the older measurement.
 
 `scripts/diagnose_floor.py`. The mechanism is the same in both cases and is
 not a mystery: the AIM integrates its fibre forces **once**, on the imaged
@@ -538,3 +538,20 @@ anywhere displaces a compliant structure everywhere, so the weak spatial
 correlation on the heart does not by itself rule the convection mechanism out
 there -- it shows the response is global. Isolating the heart's budget the way
 `docs/corrections.md` §5 isolates the cylinder's has not been done.
+
+**The region split re-measured on the shared material.** `prestress_mbe`,
+AIM iterate 40, from `output/heart_deep/equilibrated_it40.vtk`:
+
+| region | elements | median \|u\| [mm] | max \|u\| [mm] |
+|---|---|---|---|
+| active myocardium (1) | 59,801 | 3.28e-3 | 2.59e-2 |
+| passive myocardium (2-4) | 57,441 | 5.2e-5 to 1.3e-3 | 3.20e-2 |
+| **great vessels (no fibres at all)** | 49,990 | **2.04e-3** | **3.19e-2** |
+
+Every magnitude is down by a factor of about 17, and the *shape* is
+unchanged: the great vessels carry no prescribed fibre stress whatever and
+still reach 3.19e-2 mm against the myocardium's 3.20e-2 mm. So the reading
+above survives the change of material -- on the heart the floor is a global
+structural response taken up by the soft, spring-supported great vessels,
+not the local fibre effect it is on the aorta. What changed is only how big
+that response is.

@@ -85,8 +85,67 @@ def aim_residual_field(out: Path, run: str, iterate: int | None = None):
             read_pos(f, model.n_node), {})
 
 
+# VTK cell type -> the element-type name this script already understands
+CELL_VTK = {12: "hex8", 24: "tet10", 13: "wedge6"}
+
+# Each ladder now writes the equilibrated state as a self-contained VTK:
+# the imaged geometry as POINTS and the spurious displacement as a point
+# vector field.  Reading that is both simpler and safer than rebuilding the
+# mesh here and re-reading FEBio's positions -- the aorta's mesh depends on
+# a min_quality that has changed once already, and a mesh rebuilt with the
+# wrong one lines up node-for-node with the wrong displacement.
+EQ_VTK = {"cylinder": "thresholds_mbe",
+          "aorta": "aorta_k1_p97_mbe",
+          "heart": "heart_deep"}
+
+
+def read_equilibrated_vtk(path: Path):
+    """``(nodes, elements, elem_type, x_eq)`` from one equilibrated_it*.vtk."""
+    lines = Path(path).read_text().splitlines()
+    i = next(k for k, l in enumerate(lines) if l.startswith("POINTS"))
+    n = int(lines[i].split()[1])
+    nodes = np.array([l.split() for l in lines[i + 1:i + 1 + n]], float)
+
+    j = next(k for k, l in enumerate(lines) if l.startswith("CELLS"))
+    ne = int(lines[j].split()[1])
+    cells = [l.split() for l in lines[j + 1:j + 1 + ne]]
+    npe = int(cells[0][0])
+    assert all(int(c[0]) == npe for c in cells), "mixed element types"
+    elements = np.array([c[1:] for c in cells], int)
+
+    t = next(k for k, l in enumerate(lines) if l.startswith("CELL_TYPES"))
+    etyp = CELL_VTK[int(lines[t + 1].split()[0])]
+
+    v = next(k for k, l in enumerate(lines)
+             if l.startswith("VECTORS spurious_displacement"))
+    u = np.array([l.split() for l in lines[v + 1:v + 1 + n]], float)
+    return nodes, elements, etyp, nodes + u
+
+
+def tightest_vtk(root: Path, case: str) -> Path | None:
+    """Highest-numbered equilibrated_it*.vtk of this case's ladder."""
+    d = root / EQ_VTK.get(case, "")
+    files = sorted(d.glob("equilibrated_it*.vtk")) if d.is_dir() else []
+    return files[-1] if files else None
+
+
 def case_data(case: str, out: Path):
     """(nodes, elements, elem_type, x_eq, extra) at the tightest stop."""
+    vtk = tightest_vtk(out, case)
+    if vtk is not None:
+        nodes, elements, etyp, x_eq = read_equilibrated_vtk(vtk)
+        extra = {}
+        if case == "heart":
+            # the clip is the four-chamber plane, which needs the chamber
+            # surfaces; the VTK carries geometry, not named surfaces
+            from prestress.heart import load_heart
+            h = load_heart(ROOT / "eva.vtu")
+            assert len(h.nodes) == len(nodes), (len(h.nodes), len(nodes))
+            extra["chambers"] = [h.nodes[np.unique(h.surfaces[c])].mean(axis=0)
+                                 for c in ("LV", "RV", "LA", "RA")]
+        print(f"  {case}: {vtk.relative_to(out)}")
+        return nodes, elements, etyp, x_eq, extra
+    # --- the older runs, rebuilt mesh plus FEBio positions ----------------
     if case == "heart":
         from prestress.heart import load_heart
         h = load_heart(ROOT / "eva.vtu")
