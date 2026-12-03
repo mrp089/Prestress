@@ -48,7 +48,7 @@ CASES = ("cylinder", "aorta", "heart")
 TITLES = {"cylinder": "Idealized cylinder",
           "aorta": "@In vivo@ aorta",
           "heart": "@In vivo@ four-chamber heart"}
-BINW = 0.005
+# the manuscript binned at 0.005; --binw overrides
 
 
 # ----------------------------------------------------------------- extract
@@ -181,18 +181,18 @@ def draw(args) -> None:
 
     # One frame for all nine panels, so every stretch of every case is read
     # on the same scale, and one count axis per row, so the three components
-    # of a case are read against each other.  The extent comes from
-    # percentiles, not min/max: the aorta's first principal stretch reaches
-    # 2.02 and its third 0.66 at a handful of the distorted wedges near the
-    # branch junctions (det G_e runs 0.85-1.94 there), and letting those set
-    # the axis squeezes every real distribution into one bin.
-    q = args.clip
-    lo = min(np.percentile(d[:, j], q) for d in data.values()
-             for j in range(3))
-    hi = max(np.percentile(d[:, j], 100 - q) for d in data.values()
-             for j in range(3))
-    edges = np.arange(np.floor(lo / BINW) * BINW,
-                      np.ceil(hi / BINW) * BINW + BINW, BINW)
+    # of a case are read against each other.  The extent is the full data
+    # range -- nothing is trimmed.  The aorta's first principal stretch
+    # reaches 2.02 and its third 0.656 at a handful of the badly distorted
+    # wedges near the branch junctions (det G_e runs 0.85-1.94 there), so
+    # the frame is far wider than the bulk of any distribution; the count
+    # axis is logarithmic, which is what keeps a one-point bin and a
+    # half-million-point bin on the same panel.
+    bw = args.binw
+    lo = min(d.min() for d in data.values())
+    hi = max(d.max() for d in data.values())
+    edges = np.arange(np.floor(lo / bw) * bw,
+                      np.ceil(hi / bw) * bw + bw, bw)
 
     nrow = len(data)
     fig, axes = plt.subplots(nrow, 3, figsize=(4.6 * 3, 3.2 * nrow),
@@ -204,11 +204,8 @@ def draw(args) -> None:
             med = float(np.median(lam[:, j]))
             # the median is the number the manuscript quotes per panel
             ax.axvline(med, color="black", ls="--", lw=1.2 * fs, alpha=0.6)
-            out_lo = int((lam[:, j] < edges[0]).sum())
-            out_hi = int((lam[:, j] > edges[-1]).sum())
-            note = f"median {med:.3f}"
-            if out_lo + out_hi:
-                note += f"\n{out_lo + out_hi} outside"
+            note = (f"median {med:.3f}\n"
+                    f"{lam[:, j].min():.3f}-{lam[:, j].max():.3f}")
             # these distributions sit hard against one end of the shared
             # frame, so the note goes to whichever corner the bars are not in
             right = (med - edges[0]) / (edges[-1] - edges[0]) > 0.5
@@ -224,6 +221,8 @@ def draw(args) -> None:
                 ax.set_xlabel(txt("principal stretch  ") + r"$[-]$")
             if j == 0:
                 ax.set_ylabel(txt("integration points"))
+            ax.set_yscale("log")
+            ax.set_ylim(bottom=0.6)
         # the geometry, once per row, on the left-hand panel
         axes[i][0].set_xlim(edges[0], edges[-1])
         axes[i][0].annotate(
@@ -270,9 +269,8 @@ def main() -> None:
     ap.add_argument("--out-fig", default="output/fig_prestretch.pdf")
     ap.add_argument("--png", action="store_true")
     ap.add_argument("--font-scale", type=float, default=1.4)
-    ap.add_argument("--clip", type=float, default=0.5,
-                    help="percentile trimmed from each end when choosing the "
-                         "axis extent; the count left outside is annotated")
+    ap.add_argument("--binw", type=float, default=0.001,
+                    help="histogram bin width (the manuscript used 0.005)")
     args = ap.parse_args()
 
     if args.extract:
