@@ -307,3 +307,67 @@ def make_force_solver(
         return read_node_log(workdir / f"{stem}_pos.txt", model.n_node)
 
     return solve
+
+
+def make_mbe_solver(
+    mesh,
+    p: MaterialParams,
+    pressure: float,
+    workdir: str | Path,
+    fibers,
+    families=None,
+    mass_balance: bool = False,
+    n_steps: int = 5,
+    **feb_kw,
+):
+    """Return ``S(X, k) -> x`` whose forward model *is* the mixture.
+
+    The AIM of the manuscript solves elastin alone and hands the fibre
+    families to the solver as a load assembled once, on the imaged geometry,
+    with the directions as given (Eqs. 3 and 9).  That is what makes it a
+    black box.  It is also why the equilibrated displacement has a floor:
+    the state the AIM converges to is in equilibrium for *that* model, and
+    rebuilding it as an actual constrained mixture leaves an out-of-balance
+    force
+
+        df = -int [ sigma_ef(n) - sigma_ef(m) ] . grad(N) dv ,
+                                      n = F_o m / |F_o m| ,
+
+    which pushes the wall to ``max|K^-1 df|`` and stays there however far
+    the AIM residual falls (scripts/predict_floor.py measures exactly this,
+    and gets the floor to 3 %).
+
+    This solver removes that gap by construction.  The forward model is the
+    `prestress_mbe` material in its mechanobiologically equilibrated state:
+    every family carries sigma_h along its *convected* direction, with the
+    mass factor J_o/J, which is the same operator the equilibration uses.
+    The AIM's fixed point is then a reference configuration that is in
+    equilibrium *as a mixture*, so the equilibrated residual can only be the
+    AIM residual itself and there is nothing left to floor out.
+
+    The price is the black box.  The solver now needs the fibre
+    architecture, and the two per-integration-point maps ``J_ref`` and
+    ``lam_o`` have to be rebuilt from ``F_o = dx/dX`` at every iteration,
+    because they are properties of the current iterate and not of the
+    problem.  ``laugon`` defaults to True here to match the elastin solve:
+    enforcing incompressibility one way in the AIM and the other way in the
+    equilibration is itself a model mismatch, and on the cylinder it was
+    worth a factor of 32 in the floor.
+    """
+    from .febio import _as_model
+    from .growth import mbe_residual
+
+    model = _as_model(mesh)
+    x_target = model.nodes.copy()
+    workdir = Path(workdir)
+    workdir.mkdir(parents=True, exist_ok=True)
+    feb_kw.setdefault("laugon", True)
+
+    def solve(X: np.ndarray, k: int) -> np.ndarray:
+        _, x, _ = mbe_residual(
+            model, p, X, x_target, fibers, workdir / f"aim_{k:03d}",
+            families=families, growth=True, mass_balance=mass_balance,
+            n_steps=n_steps, **feb_kw)
+        return x
+
+    return solve
