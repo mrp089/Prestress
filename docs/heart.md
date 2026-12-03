@@ -598,3 +598,37 @@ solver and `mbe_residual`, so those two always had `laugon=False` on both sides.
 Their floors -- 1.296e-2 mm (aorta 97), 1.641e-2 mm (aorta 130), 3.202e-2 mm
 (heart) -- were measured matched and stand unchanged. Only the cylinder's
 8.99e-5 mm was inflated, by 33x.
+
+### Cost: the two forward models are the same price
+
+The AIM-E variant replaces the elastin black box with a full `prestress_mbe`
+solve, which sounds expensive. Measured on one node (`a1132u09n01`, 8 cores,
+`OMP_NUM_THREADS=8`), one AIM iterate each, bulk penalty throughout:
+
+| | aorta elastin | aorta mixture | heart elastin | heart mixture |
+|---|---|---|---|---|
+| equations | 110,745 | 110,745 | 842,883 | 842,883 |
+| time steps | 11 | 11 | 10 | 10 |
+| equilibrium (Newton) iterations | 147 | 151 | 31 | 30 |
+| stiffness reformations | 22 | 23 | 10 | 10 |
+| calls to linear solver | 147 | 151 | 31 | 30 |
+| time in linear solver | 0:17 | 0:17 | 3:50 | 3:36 |
+| **elapsed** | **0:29** | **0:36** | **4:19** | **4:18** |
+
+On the heart the two are indistinguishable; on the aorta the mixture costs
+24 % more, from assembly rather than from the solve -- the linear solver time
+is identical and the Newton count differs by four. The plugin does more work
+per integration point, but that is a small share wherever the factorization
+dominates, which on the heart is 89 % of the run.
+
+**Do not compare timings across jobs.** The same heart elastin solve took
+13:22 in the `heart_deep` production run and 4:19 here, a 3.1x spread on
+identical input, and the production cadence was erratic (9:43 to 17:01 per
+iterate) where a clean node is metronomic. Every cross-run ratio quoted from
+Slurm elapsed times is measuring which node the job landed on. The per-iterate
+figures that matter -- 9.4 min for the elastin AIM against 5.7 min for AIM-E
+on the heart -- are node variance, not a property of either model.
+
+A real difference the table does show: the aorta needs about 13.6 Newton
+iterations per time step against the heart's 3.1, despite being 7.6x smaller.
+The heart is dominated by the direct factorization, the aorta by Newton.
