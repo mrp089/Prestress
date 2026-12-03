@@ -57,6 +57,12 @@ def main() -> None:
     ap.add_argument("--out", default="output/fig_pd.pdf")
     ap.add_argument("--png", action="store_true")
     ap.add_argument("--font-scale", type=float, default=1.4)
+    ap.add_argument("--no-mri", action="store_true",
+                    help="drop the MRI comparison.  The idealised cylinder "
+                         "is a MOUSE descending thoracic aorta (params.py), "
+                         "so human cine-MRI strain is not its measurement.")
+    ap.add_argument("--title", default="Pressure-diameter response of the "
+                                       "prestressed aorta")
     args = ap.parse_args()
 
     from prestress.plotstyle import save, txt, use
@@ -90,7 +96,7 @@ def main() -> None:
     for (label, j), ls in zip(runs, styles):
         ax.plot(j["p"], j["circ"], ls, color="black", lw=1.6 * fs,
                 marker="o", ms=3.5 * fs,
-                label=txt(f"c_e = {label} kPa"))
+                label=r"$c_e = " + label + r"$" + txt(" kPa"))
         img = j["image_mmhg"]
         ax.axvline(img, color="black", lw=0.8 * fs, alpha=0.25)
 
@@ -108,29 +114,30 @@ def main() -> None:
         s = pulse_strain(j)
         if s is None:
             continue
-        names.append(txt(f"model\nc_e = {label}"))
+        names.append(txt("model\n") + rf"$c_e = {label}$")
         vals.append(s)
-    pos = np.arange(len(names) + len(MRI))
-    bx.bar(pos[:len(names)], vals, color="black", width=0.6)
+    pos = np.arange(len(names) + (0 if args.no_mri else len(MRI)))
+    bx.bar(pos[:len(names)], vals, color="black", width=0.55)
     for x, v in zip(pos[:len(names)], vals):
         bx.annotate(txt(f"{v:.1f} %"), xy=(x, v), xytext=(0, 4),
                     textcoords="offset points", ha="center",
                     fontsize=9 * fs)
-    for k, (who, (m, sd)) in enumerate(MRI.items()):
+    for k, (who, (m, sd)) in enumerate(() if args.no_mri else MRI.items()):
         x = pos[len(names) + k]
-        bx.bar(x, m, yerr=sd, color="tab:blue", width=0.6,
+        bx.bar(x, m, yerr=sd, color="tab:blue", width=0.55,
                error_kw=dict(ecolor="tab:blue", capsize=4 * fs,
                              lw=1.2 * fs))
         names.append(txt(f"MRI\n{who}"))
         bx.annotate(txt(f"{m:.1f} %"), xy=(x, m + sd), xytext=(0, 4),
                     textcoords="offset points", ha="center",
                     fontsize=9 * fs, color="tab:blue")
+    bx.set_xlim(-0.75, len(pos) - 0.25)
     bx.set_xticks(pos)
     bx.set_xticklabels(names)
     bx.set_ylabel(txt("circumferential strain, 80-120 mmHg  ")
                   + r"$[\%]$")
 
-    fig.suptitle(txt("Pressure-diameter response of the prestressed aorta"))
+    fig.suptitle(txt(args.title))
     fig.tight_layout(rect=(0, 0, 1, 0.94))
     out = Path(args.out)
     save(fig, out, png=args.png)
