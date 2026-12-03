@@ -13,16 +13,24 @@ point on the line means the AIM residual is an honest estimate of the error,
 a point above it means the AIM residual understates the error.
 
 All three panels share both axes, so the floors can be read against each
-other: they sit about four decades apart, and that spread is physical (see
-docs/heart.md).  Making them comparable needed the cylinder's threshold
-ladder rerun -- it used to span 9.7 decades against the other two's 2.5,
-which is a choice of threshold list, not a property of the method.
+other, and all three are now measured the same way: every stop is handed to
+the one `prestress_mbe` FEBio material (prestress.growth.mbe_residual), so
+the three floors differ because the geometries do, not because the
+measurement does.  Making them comparable also needed the cylinder's
+threshold ladder rerun -- it used to span 9.7 decades against the other
+two's 2.5, which is a choice of threshold list, not a property of the
+method.  What is left is the two patient-specific geometries sitting
+together near 1e-2 mm while the idealised cylinder sits two decades below
+them (see docs/heart.md).
 
-One difference remains and is not cosmetic: the cylinder equilibrates with
-the embedded CMM material (`equilibrated_residual`, an exact single solve)
-while the aorta and heart use the nodal-force fixed point
-(`equilibrated_forces_residual`).  The cylinder's floor is therefore a
-cleaner measurement than the other two, not a like-for-like one.
+Each stop is solved twice: once at fixed fibre mass, which is the
+equilibrated state the ladder has always reported, and once with mass free
+to follow the volume change, which is where a G&R simulation started from
+that iterate comes to rest.  The second is drawn as open squares.  The two
+mass laws differ only through J_o/J and coincide at J = J_o, so on a nearly
+incompressible wall the grown state lands on the equilibrated one whatever
+the prestress error -- which is the point: an AIM iterate does not grow away
+from the image.
 
     python scripts/plot_convergence.py
 """
