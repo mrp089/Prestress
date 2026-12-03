@@ -166,7 +166,8 @@ def load(case: str, root: Path, override: str | None = None) -> dict:
     """
     pre = (override,) if override else ()
     if case == "cylinder":
-        d = json.loads(_find(root, *pre, "thresholds/summary.json",
+        d = json.loads(_find(root, *pre, "thresholds_mbe/summary.json",
+                             "thresholds/summary.json",
                              "ladders/cylinder_thresholds.json").read_text())
         # the nodal variant, to match the aorta run
         v = d.get("nodal", next(iter(d.values())))
@@ -176,7 +177,9 @@ def load(case: str, root: Path, override: str | None = None) -> dict:
                     grown=[s.get("grown") for s in v["stops"]],
                     elastic=False)
     if case == "aorta":
-        rows, traj = _ladder(root, "aorta", *pre, "aorta_equil/summary.json",
+        rows, traj = _ladder(root, "aorta", *pre,
+                             "aorta_k1_p97_mbe/summary.json",
+                             "aorta_equil/summary.json",
                              "ladders/aorta_equilibrated.json")
         if traj is not None:
             return dict(residual=np.asarray(traj, float), stops=[],
@@ -205,6 +208,7 @@ def load(case: str, root: Path, override: str | None = None) -> dict:
         # run it is plotted like the other two.
         try:
             rows, traj = _ladder(root, "heart", *pre,
+                                 "heart_deep/summary.json",
                                  "heart_equil/summary.json",
                                  "ladders/heart_equilibrated.json")
             if traj is not None:
