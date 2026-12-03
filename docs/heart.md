@@ -347,10 +347,49 @@ sits at 5.3e-1 mm throughout. The growing ratio is the same artefact flagged in
 must not be read as amplification.
 
 The heart is the strongest version of the result because it is **already on
-its floor at the loosest stop**. The cylinder and the aorta each have a regime
-where tightening the AIM pays, and then a knee; the heart has no such regime.
-Stopping at 3e-1 mm and stopping at 1e-3 mm give the same answer to within
-20 %, for 3 iterations instead of 8.
+its floor at the loosest stop sampled here**. Stopping at 3e-1 mm and
+stopping at 1e-3 mm give the same answer to within 20 %, for 3 iterations
+instead of 8.
+
+### The same ladder on the shared material
+
+`output/heart_deep/summary.json`. Rerun against `prestress_mbe` -- the one
+material all three geometries now use -- with every AIM iterate equilibrated
+rather than only the ones a threshold lands on, and the AIM carried to 40
+iterations so the plateau is demonstrated rather than assumed. Displacements
+are the myocardial measure, since the great vessels carry no prescribed
+fibre stress and a whole-mesh max would be reporting a region the
+prestressing never addressed.
+
+| AIM iteration | AIM residual [mm] | equilibrated [mm] | after G&R [mm] | ratio |
+|---|---|---|---|---|
+| 1 | 1.356e+00 | 1.356e+00 | 1.355e+00 | 1.0 |
+| 2 | 7.146e-01 | 6.984e-01 | 6.973e-01 | 1.0 |
+| 3 | 1.363e-02 | 4.157e-02 | 4.159e-02 | 3.0 |
+| 4 | 2.036e-03 | 3.146e-02 | 3.146e-02 | 15.5 |
+| 5 | 2.379e-04 | 3.213e-02 | 3.213e-02 | 135 |
+| 8 | 1.814e-07 | 3.202e-02 | 3.202e-02 | 1.77e5 |
+| 40 | 9.000e-11 | 3.202e-02 | 3.202e-02 | 3.56e8 |
+
+Two things change against the table above, and one does not.
+
+**The floor is 17x lower: 3.202e-2 mm, not 5.33e-1 mm.** That is a property
+of the material, not of the AIM -- the AIM iterates are the same ones. It
+also moves the heart from a decade and a half above the aorta to a factor of
+2.5 above it.
+
+**The heart does have a regime where tightening pays**, which the six-rung
+ladder above could not see because its loosest stop was already iterate 3.
+Sampling every iterate shows the knee: iterates 1 and 2 sit on the identity
+line, iterate 3 is 3x above it, and from iterate 4 on the curve is flat.
+Three iterations buy everything there is to buy, which is still the claim --
+but "no regime at all" was an artefact of where the old ladder started.
+
+**The plateau is unchanged in kind.** From iterate 4 to iterate 40 the AIM
+residual falls by seven more decades and the spurious displacement does not
+move at all. The growing ratio is the same artefact flagged in
+`docs/aorta.md` -- a constant numerator over a shrinking denominator -- and
+must not be read as amplification.
 
 ### So the floor is the fixed-mass approximation, not the AIM
 
@@ -376,9 +415,18 @@ That reading also predicts the ordering of the three floors, and it holds:
 
 | case | floor [mm] | how much freedom the prescribed state has |
 |---|---|---|
-| cylinder | 1.99e-6 | analytic, sigma_h constructed consistent with the geometry |
-| aorta | 2.52e-2 | patient-specific geometry, one uniform sigma_h per family |
-| heart | 5.33e-1 | four chambers, springs, five families, parameters calibrated on a *systolic LV* and used at *end diastole* |
+| cylinder | 8.99e-5 | analytic, sigma_h constructed consistent with the geometry |
+| aorta | 1.30e-2 | patient-specific geometry, one uniform sigma_h per family |
+| heart | 3.20e-2 | four chambers, springs, five families, parameters calibrated on a *systolic LV* and used at *end diastole* |
+
+(Floors measured with the `prestress_mbe` material, which is what
+`fig_convergence` now draws. The forces-route numbers this section was
+originally written against -- 1.99e-6, 2.52e-2, 5.33e-1 -- are kept below
+where the mechanism is analysed, because that analysis has not been redone.
+The ordering survives the change of material; the *spread* does not. The
+aorta and the heart are now a factor of 2.5 apart rather than a decade and a
+half, so "it grows as the model is asked to do more" is supported by the
+ordering alone and no longer by the magnitudes.)
 
 So the floor is not an error bar on the AIM. It measures how far the
 prescribed homeostatic state is from the imaged one -- a statement about the
@@ -393,19 +441,48 @@ absolute mm and still reaching its own plateau at 1.99e-6 mm. The cylinder
 drops 1-2 decades per AIM iteration, so most rungs of a 3-1 ladder land on a
 configuration already taken and are skipped: 13 thresholds give 8 stops.
 
-One caveat on reading the three against each other. The cylinder equilibrates
-with the embedded CMM material (`equilibrated_residual`, one exact solve)
-while the aorta and heart use the nodal-force fixed point
-(`equilibrated_forces_residual`). Its floor is therefore a cleaner
-measurement than theirs, not a like-for-like one, and unifying that is still
-open.
+The caveat that used to sit here -- that the cylinder was equilibrated with
+the embedded CMM material while the aorta and heart used the nodal-force
+fixed point, so the three were not like-for-like -- no longer applies. All
+three go through the one `prestress_mbe` material (`prestress.growth.
+mbe_residual`), so the floors differ because the geometries do.
 
-**What would test this.** Let mass adapt in the equilibration step and the
-floor should collapse towards the `embedded` behaviour. That has not been run
-here, so the paragraph above is the explanation most consistent with the
-measurements, not a demonstrated result.
+**What would test this, run.** The prediction was that letting mass adapt in
+the equilibration step would collapse the floor towards the `embedded`
+behaviour. It does not. Each stop is now solved twice, once at fixed fibre
+mass and once with mass free to follow the volume change, and the two land
+on top of each other:
+
+| case | grown / equilibrated, over the whole ladder | at the floor |
+|---|---|---|
+| cylinder | 0.9999 - 1.1432 | 1.0000 |
+| aorta, 97 mmHg | 0.9867 - 1.0070 | 1.0000 |
+| aorta, 130 mmHg | 0.9692 - 1.0169 | 1.0000 |
+| heart | 0.9984 - 1.0007 | 1.0001 |
+
+The reason is structural rather than numerical. Elastin does not turn over,
+so the two mass laws differ only through `J_o/J` and are identical at
+`J = J_o`; a nearly incompressible wall holds `J` close to `J_o` whatever the
+prestress error, so freeing the mass has almost nothing to act on. The
+largest excursion in the table, the cylinder's 1.14, sits at the *loose* end
+of its ladder where the prestress is poor, not at the floor.
+
+So fixed mass is not what sets the floor, and the explanation above is now
+one measurement short of where it was: the operator difference between
+`embedded` and the prescribed-sigma_h routes is real on the cylinder
+(`docs/growth.md`), but mass adaptation is not the part of it that matters.
+This is also the result that makes the prestressing claim worth stating --
+a G&R simulation started from an AIM iterate does not grow away from the
+image, it rests where the equilibrated mixture rests.
 
 ### What sets the floor, measured
+
+> Measured on the **nodal-force route**, against its floors of 2.52e-2 mm
+> (aorta) and 5.33e-1 mm (heart). Those are not the floors `fig_convergence`
+> now plots, and this mechanism analysis has not been redone for the
+> `prestress_mbe` material. The numbers below are internally consistent and
+> the mechanism is probably unchanged, but treat the magnitudes as belonging
+> to the older measurement.
 
 `scripts/diagnose_floor.py`. The mechanism is the same in both cases and is
 not a mystery: the AIM integrates its fibre forces **once**, on the imaged
