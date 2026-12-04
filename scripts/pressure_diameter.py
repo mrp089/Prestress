@@ -56,6 +56,22 @@ PRESSURES = (0.0, 10.0, 20.0, 40.0, 60.0, 80.0, 97.0, 110.0, 120.0, 140.0,
 AXES = ("circumferential", "axial", "radial")
 
 
+def _ramp(c_from: float, c_to: float, factor: float, tol: float):
+    """Stiffness continuation steps, each with the tolerance to solve it to.
+
+    Only the last step has to be accurate: the ones before it exist to give
+    the next AIM a starting configuration close enough that its first step
+    does not invert anything.
+    """
+    steps, c = [], float(c_from)
+    while c * factor > c_to:
+        c *= factor
+        steps.append(c)
+    steps.append(float(c_to))
+    return [(c, 1e-2 if i < len(steps) - 1 else tol)
+            for i, c in enumerate(steps)]
+
+
 def unit(a: np.ndarray) -> np.ndarray:
     return a / np.linalg.norm(a, axis=-1, keepdims=True)
 
@@ -143,25 +159,37 @@ def _aorta_case(args):
     # the wall inflates past the image by 40 mmHg and the exponential fibre
     # law diverges by 60.  So any c_e that is not the ladder's gets its own
     # AIM-E run here.
+    configs, res = load_iterates(Path(args.ladder))
+    print(f"  aorta ladder (c_e {PRESETS['aorta'].c_e:g} kPa): "
+          f"{len(configs)} iterates, final residual {res[-1]:.3e} mm")
+    X = configs[-1]
+
     if args.recompute_aim or args.c_e is not None:
         from prestress.aim import make_mbe_solver, run_aim
         feb_kw = dict(rtol=args.rtol, etol=args.etol,
                       min_residual=args.min_residual, max_ups=args.max_ups,
                       opt_iter=args.opt_iter, auto_step=True,
                       laugon=args.laugon, augtol=args.augtol)
-        solve = make_mbe_solver(model, mat, mat.pressure,
-                                Path(args.workdir) / "aim", fibers,
-                                families=families, n_steps=args.n_steps,
-                                **feb_kw)
-        aim = run_aim(model, solve, max_iter=args.max_iter, tol=args.aim_tol)
-        print(f"  aorta AIM-E at c_e {mat.c_e:g} kPa: {aim.iterations} "
-              f"iterations, residual {aim.residual[-1]:.3e} mm")
-        X = aim.configs[-1]
-    else:
-        configs, res = load_iterates(Path(args.ladder))
-        print(f"  aorta: {len(configs)} iterates, "
-              f"final residual {res[-1]:.3e} mm")
-        X = configs[-1]
+        # Softening the wall in one jump does not work.  Starting the AIM at
+        # the imaged geometry with c_e = 270 gives max|U| = 2.68 mm on the
+        # first iterate, and by the third the half-step has pushed two
+        # integration points -- the branch-junction wedges the mesh already
+        # flags -- through det(F_o) <= 0.  So walk the stiffness down,
+        # starting each AIM from the reference the previous one converged
+        # to, which keeps every step small.
+        for c, tol in _ramp(PRESETS["aorta"].c_e, mat.c_e, args.ramp_factor,
+                            args.aim_tol):
+            m = dataclasses.replace(mat, c_e=c)
+            fams = [dict(f, c1=m.c1) for f in families]
+            solve = make_mbe_solver(model, m, m.pressure,
+                                    Path(args.workdir) / f"aim_ce{c:.0f}",
+                                    fibers, families=fams,
+                                    n_steps=args.n_steps, **feb_kw)
+            aim = run_aim(model, solve, max_iter=args.max_iter, tol=tol,
+                          beta0=args.beta0, X0=X)
+            X = aim.configs[-1]
+            print(f"  AIM-E at c_e {c:7.1f} kPa: {aim.iterations:3d} "
+                  f"iterations, residual {aim.residual[-1]:.3e} mm")
 
     # With f1 = c*ax + s*circ and f2 = c*ax - s*circ, the sum and difference
     # of the two diagonal families recover the wall's own axes.  This is the
@@ -224,9 +252,15 @@ def main() -> None:
     ap.add_argument("--thickness-frac", type=float, default=0.10)
     ap.add_argument("--k-outer", type=float, default=1.0)
     ap.add_argument("--max-iter", type=int, default=18)
-    ap.add_argument("--aim-tol", type=float, default=1e-3,
+    ap.add_argument("--aim-tol", type=float, default=1e-6,
                     help="AIM stopping tolerance when the reference is "
                          "recomputed; below the floor it is a stall detector")
+    ap.add_argument("--ramp-factor", type=float, default=0.75,
+                    help="largest stiffness ratio between two steps of the "
+                         "continuation that walks c_e down to --c-e")
+    ap.add_argument("--beta0", type=float, default=0.5,
+                    help="the AIM's first step; smaller is safer on a soft "
+                         "wall, where a half step can invert an element")
     ap.add_argument("--recompute-aim", action="store_true",
                     help="solve the AIM-E here instead of loading --ladder. "
                          "Implied by --c-e, because the reference belongs to "
