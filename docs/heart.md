@@ -716,13 +716,38 @@ measured against. Three instances, three scales --
 | solver tolerance (BFGS 1e-8 vs Newton 1e-16) | 7.2e-9 mm |
 
 -- and each closes to nothing when the two operators are made the same.
-AIM-E removes the first by construction; passing `laugon` to both solves
-removes the second; matching tolerances removes the third. None of them is a
-property of the AIM.
+AIM-E removes the first by construction; matching the incompressibility
+treatment across both solves removes the second; matching tolerances removes
+the third. None of them is a property of the AIM.
 
-The production ladders use the loose tolerances, so the `grown` curve in
-`fig_aim_e` carries the third mismatch. The fixed-mass curve, which is what
-the figures and the floor table are about, does not.
+(The second row is historical. The augmented Lagrangian has since been
+removed outright -- FEBio 4.13 rejects `<laugon>` inside the `SolidDomain`
+that carries `prestress_mbe`, and only says so several hundred MB into
+reading the heart's 641 MB file -- so incompressibility is the bulk penalty
+in both solves everywhere, and the mismatch cannot arise. See
+`docs/corrections.md`.)
+
+**This is no longer where the figures stand.** The production AIM-E ladders
+were rerun at the matched tolerance -- `etol 1e-16`, `rtol 1e-15`,
+`min_residual 1e-16`, full Newton (`scripts/launch_tight.sh`; `rtol` is the
+one of the four that has to clear double precision's relative residual floor
+of about 6e-16 of R0, so it moves one decade). The `grown` curve in
+`fig_aim_e` now carries no solver mismatch on any of the three geometries:
+
+| | AIM residual | fixed mass | mass balance | balance / AIM |
+|---|---|---|---|---|
+| cylinder, loose | 7.1427e-12 | 7.1993e-12 | 7.2354e-09 | 1013 |
+| cylinder, matched | 7.1427e-12 | 7.2124e-12 | 7.2124e-12 | 1.01 |
+| aorta, loose | 1.5419e-09 | 2.0765e-09 | 6.4977e-09 | 4.21 |
+| aorta, matched | 2.5938e-09 | 2.9530e-09 | 2.9905e-09 | 1.15 |
+| heart, loose | 1.0000e-10 | 1.2248e-10 | 2.2247e-07 | 2225 |
+| heart, matched | 1.0000e-10 | 1.1843e-10 | 2.0248e-10 | 2.02 |
+
+Mass balance is the law a G&R simulation run after the prestressing obeys --
+elastin does not turn over, so it keeps `phi_e J_o/J` and the turning-over
+families take the rest -- which is why it is the curve the figures carry and
+why it had to be measured at a tolerance that can resolve it. The two laws
+share a fixed point exactly, so the whole of the old gap was measurement.
 
 ### The cylinder's tolerances, matched
 
