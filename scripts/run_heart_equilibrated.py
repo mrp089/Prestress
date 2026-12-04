@@ -118,10 +118,6 @@ def main() -> None:
                          "'elastin' is the manuscript's black box; 'mbe' "
                          "iterates on the mixture itself, which removes the "
                          "model gap that sets the equilibrated floor.")
-    ap.add_argument("--no-laugon", action="store_true",
-                    help="bulk penalty instead of an augmented Lagrangian; "
-                         "mismatching this against the AIM was worth a "
-                         "factor of 32 in the cylinder's floor.")
     args = ap.parse_args()
 
     outdir = Path(args.outdir)
@@ -168,8 +164,7 @@ def main() -> None:
 
     feb_kw = dict(rtol=args.rtol, etol=args.etol,
                   min_residual=args.min_residual, max_ups=args.max_ups,
-                  opt_iter=args.opt_iter, auto_step=True,
-                  laugon=not args.no_laugon)
+                  opt_iter=args.opt_iter, auto_step=True)
 
     # the fibre contribution as dead nodal forces on the imaged mesh
     S = fiber_stress_tensors(model.elements, model.elem_type,

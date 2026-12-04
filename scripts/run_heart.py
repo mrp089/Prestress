@@ -60,8 +60,6 @@ def main() -> None:
     ap.add_argument("--min-residual", type=float, default=1e-10)
     ap.add_argument("--max-ups", type=int, default=10)
     ap.add_argument("--opt-iter", type=int, default=30)
-    ap.add_argument("--laugon", action="store_true")
-    ap.add_argument("--augtol", type=float, default=1e-4)
     ap.add_argument("--beta-max", type=float, default=8.0)
     ap.add_argument("--anderson", type=int, default=5)
     ap.add_argument("--tol", type=float, default=1e-3)
@@ -92,8 +90,7 @@ def main() -> None:
             workdir / f"{stem}.feb", model, mat, p_lv, coords=X,
             n_steps=args.n_steps, auto_step=True, rtol=args.rtol,
             etol=args.etol, min_residual=args.min_residual,
-            max_ups=args.max_ups, opt_iter=args.opt_iter,
-            laugon=args.laugon, augtol=args.augtol)
+            max_ups=args.max_ups, opt_iter=args.opt_iter)
         run_febio(feb)
         return read_node_log(workdir / f"{stem}_pos.txt", model.n_node)
 

@@ -68,7 +68,7 @@ def test_elastin_only_reproduces_mooney_rivlin():
     with tempfile.TemporaryDirectory() as d:
         d = Path(d)
         feb = write_elastin_feb(d / "mr.feb", model, mat, mat.pressure,
-                                n_steps=5, laugon=False)
+                                n_steps=5)
         run_febio(feb)
         x_mr = read_node_log(d / "mr_pos.txt", model.n_node)
 
@@ -143,7 +143,7 @@ def test_matches_the_embedded_cmm_on_a_converged_iterate():
     with tempfile.TemporaryDirectory() as d:
         d = Path(d)
         solve = make_solver(mesh, mat, mat.pressure, d / "aim", mode="nodal",
-                            n_steps=5, laugon=False)
+                            n_steps=5)
         aim = run_aim(mesh, solve, max_iter=12)
         X = aim.configs[-1]
 
@@ -161,13 +161,13 @@ def test_matches_the_embedded_cmm_on_a_converged_iterate():
         J_ref, lam_o = mbe_reference_maps(model, X, model.nodes, fibers)
         feb = write_cmm_feb(old / "cmm.feb", mesh, mat, mat.pressure, X,
                             lam_ref=lam_o[0], J_ref=J_ref, phi_c=mat.phi_ef,
-                            k_d=0.0, n_steps=5, laugon=False)
+                            k_d=0.0, n_steps=5)
         run_febio(feb, plugin=True)
         x_old = read_node_log(old / "cmm_pos.txt", model.n_node)
 
         r_new, x_new, info = mbe_residual(
             model, mat, X, model.nodes, fibers, d / "new",
-            growth=False, n_steps=5, laugon=False)
+            growth=False, n_steps=5)
 
     gap = np.abs(x_new - x_old).max()
     assert gap < 1e-6, (
@@ -194,17 +194,17 @@ def test_growth_is_driven_by_prestress_error():
         """|x_grown - x_equilibrated| for one iterate."""
         _, x_eq, _ = mbe_residual(model, mat, X, model.nodes, fibers,
                                   d / "eq", growth=True, mass_balance=False,
-                                  n_steps=5, laugon=False)
+                                  n_steps=5)
         _, x_gr, _ = mbe_residual(model, mat, X, model.nodes, fibers,
                                   d / "gr", growth=True, mass_balance=True,
-                                  n_steps=5, laugon=False)
+                                  n_steps=5)
         return (float(np.abs(x_gr - x_eq).max()),
                 float(np.abs(x_eq - model.nodes).max()))
 
     with tempfile.TemporaryDirectory() as d:
         d = Path(d)
         solve = make_solver(mesh, mat, mat.pressure, d / "aim", mode="nodal",
-                            n_steps=5, laugon=False)
+                            n_steps=5)
         aim = run_aim(mesh, solve, max_iter=12)
 
         # iterate 1 is the unprestressed geometry, the worst the ladder holds
@@ -245,16 +245,16 @@ def test_agrees_with_the_nodal_force_route():
     with tempfile.TemporaryDirectory() as d:
         d = Path(d)
         solve = make_solver(mesh, mat, mat.pressure, d / "aim", mode="nodal",
-                            n_steps=5, laugon=False)
+                            n_steps=5)
         aim = run_aim(mesh, solve, max_iter=20, tol=1e-11)
         X = aim.configs[-1]
 
         r_f, x_f, _ = equilibrated_forces_residual(
             model, mat, X, model.nodes, fibers, d / "forces",
-            n_steps=5, laugon=False, verbose=False)
+            n_steps=5, verbose=False)
         r_m, x_m, _ = mbe_residual(
             model, mat, X, model.nodes, fibers, d / "mbe",
-            growth=True, mass_balance=False, n_steps=5, laugon=False)
+            growth=True, mass_balance=False, n_steps=5)
 
     gap = float(np.abs(x_m - x_f).max())
     assert gap < 1e-7, (

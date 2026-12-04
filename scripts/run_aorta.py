@@ -88,20 +88,6 @@ def main() -> None:
                          "expensive here)")
     ap.add_argument("--opt-iter", type=int, default=30,
                     help="iteration count the auto time stepper aims at")
-    # The augmented Lagrangian is the right default on the cylinder, where it
-    # removes the volumetric penalty error (9.7e-5 mm at K = 1000 c_e) for
-    # almost nothing.  Here it is measured and rejected (docs/aorta.md): at
-    # augtol = 1e-4 one AIM iteration took 19,158 Newton solves over 16,719
-    # augmentations and 71 minutes, against 154 solves for the penalty
-    # version's first iteration and 10,363 for its entire 18-iteration run.
-    # What it buys is a 4x tighter median |J-1| (7.9e-5 -> 2.0e-5), already
-    # orders of magnitude below the discretisation error -- and nothing at all
-    # on the five sliver elements that motivated trying it, which report the
-    # same J to three digits under both schemes.
-    ap.add_argument("--laugon", action="store_true",
-                    help="enforce incompressibility by augmented Lagrangian "
-                         "(accurate on the cylinder, unaffordable here)")
-    ap.add_argument("--augtol", type=float, default=1e-4)
     # Aitken wanted beta = 3.7 and the cap of 2.0 costs real convergence rate
     # (the residual contracts by only ~0.93 per iteration here).  Backtracking
     # makes a large cap safe: an overshoot that FEBio cannot load is halved
@@ -165,8 +151,7 @@ def main() -> None:
                                   forces=forces[v], rtol=args.rtol,
                                   etol=args.etol, min_residual=args.min_residual,
                                   n_steps=args.n_steps, auto_step=True,
-                                  max_ups=args.max_ups, opt_iter=args.opt_iter,
-                                  laugon=args.laugon, augtol=args.augtol)
+                                  max_ups=args.max_ups, opt_iter=args.opt_iter)
         try:
             aim = run_aim(model, solve, max_iter=args.max_iter,
                           beta_max=args.beta_max, tol=args.tol,

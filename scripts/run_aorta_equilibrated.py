@@ -111,13 +111,6 @@ def main() -> None:
                          "a black box: the solver needs the fibre "
                          "architecture and rebuilds J_ref and lam_o every "
                          "iteration.")
-    ap.add_argument("--no-laugon", action="store_true",
-                    help="enforce incompressibility with the bulk penalty "
-                         "alone rather than an augmented Lagrangian.  The "
-                         "ladders used to do this on the equilibration while "
-                         "the AIM used the augmented Lagrangian, which is "
-                         "itself a model mismatch and was worth a factor of "
-                         "32 in the cylinder's floor.")
     args = ap.parse_args()
 
     outdir = Path(args.outdir); outdir.mkdir(parents=True, exist_ok=True)
@@ -136,8 +129,7 @@ def main() -> None:
 
     feb_kw = dict(rtol=args.rtol, etol=args.etol,
                   min_residual=args.min_residual, max_ups=args.max_ups,
-                  opt_iter=args.opt_iter, auto_step=True,
-                  laugon=not args.no_laugon)
+                  opt_iter=args.opt_iter, auto_step=True)
 
     # the exact fibre contribution, as dead nodal forces on the imaged mesh
     # the wall's own node fields, not the surface ones build_wall returns:

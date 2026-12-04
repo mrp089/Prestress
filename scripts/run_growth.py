@@ -117,7 +117,7 @@ def main() -> None:
         # prestress error.  scripts/run_thresholds.py has no such constraint
         # and does use it.
         solve = make_solver(mesh, mat, pressure, workroot / f"aim_{mode}",
-                            mode=mode, laugon=False)
+                            mode=mode)
         aim = run_aim(mesh, solve, max_iter=args.max_iter)
 
         runs = []

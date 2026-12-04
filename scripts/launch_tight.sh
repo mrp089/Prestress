@@ -35,16 +35,24 @@ export PYTHONUNBUFFERED=1; cd $REPO"
 PY=/home/mp2685/venvs/prestress/bin/python
 
 NIT=${NIT:-48}
-# Tight, but reachable.  1e-16 on all three worked on the cylinder and
-# failed on the aorta after 45 min with "Max nr of reformations reached":
-# etol was being met four decades over (energy 1.9e-18 against 5.8e-14
-# required) and rtol was not, because rtol is relative to an initial residual
-# of 3.1e+04, so it asked for 3.1e-12 absolute where round-off floors the
-# residual at 1.9e-11.  min_residual 1e-16 removed the escape hatch that
-# would have accepted it.  rtol 1e-14 asks for 3.1e-10, a 15x margin over
-# that floor, and is still eight decades tighter than the production 1e-6 --
-# far more than the one decade the mass-balance curve needs.
-TOL="--etol 1e-16 --rtol 1e-14 --min-residual 1e-12 --max-ups 0"
+# Tight, but reachable.  rtol is the only one of the four that has to move
+# off 1e-16, and it moves one decade.  It is relative to the step's initial
+# residual, so the limit it runs into is relative too and the same for every
+# geometry: double precision floors the residual at about 6e-16 of R0 (the
+# aorta, R0 = 3.1e+04, oscillates at 1.9e-11).  rtol 1e-16 asks for less than
+# that and cannot be met, so every step burns its 200 reformations, retries
+# smaller and dies -- which is how the first aorta attempt spent 45 minutes.
+# rtol 1e-15 clears the floor by 1.6x on the aorta and by more on the heart
+# (R0 = 6.6e+02) and the cylinder, both of which start from a smaller
+# residual.  etol is not the binding criterion anywhere: the aorta was
+# meeting it four decades over, energy 1.9e-18 against 5.8e-14 required.
+#
+# Reaching for more is not free accuracy, it is no answer at all, and giving
+# up accuracy costs more than it looks: at rtol 1e-14 the cylinder's
+# mass-balance curve floors at 5.5e-10 mm where at 1e-16 it reaches
+# 7.2e-12 -- two decades of displacement for two decades of residual,
+# because the mass-balance mixture has a nearly neutral volumetric mode.
+TOL="--etol 1e-16 --rtol 1e-15 --min-residual 1e-16 --max-ups 0"
 DEEP="--thresholds 1e-12 --max-iter $NIT"
 
 aorta() {                       # $1 = pressure in mmHg
@@ -53,16 +61,16 @@ aorta() {                       # $1 = pressure in mmHg
   A=$(sbatch --parsable -p day -c 8 --mem=64G -t 24:00:00 -J ao${P}Ta \
       -o $S/ao${P}_tight_aim_%j.log \
       --wrap "$PRE; $PY scripts/run_aorta_equilibrated.py --phase aim --aim mbe \
-              --no-laugon --k-outer 1 --pressure-mmhg $P $DEEP $TOL --outdir $O")
+              --k-outer 1 --pressure-mmhg $P $DEEP $TOL --outdir $O")
   B=$(sbatch --parsable --dependency=afterok:$A --array=1-$NIT -p day -c 8 \
       --mem=64G -t 24:00:00 -J ao${P}Te -o $S/ao${P}_tight_eq_%A_%a.log \
       --wrap "$PRE; $PY scripts/run_aorta_equilibrated.py --phase equil \
-              --no-laugon --iterate \$SLURM_ARRAY_TASK_ID --k-outer 1 \
+              --iterate \$SLURM_ARRAY_TASK_ID --k-outer 1 \
               --pressure-mmhg $P $DEEP $TOL --outdir $O")
   C=$(sbatch --parsable --dependency=afterany:$B -p day -c 2 --mem=16G -t 0:30:00 \
       -J ao${P}Tc -o $S/ao${P}_tight_collect_%j.log \
       --wrap "$PRE; $PY scripts/run_aorta_equilibrated.py --phase collect \
-              --no-laugon --k-outer 1 --pressure-mmhg $P $DEEP $TOL --outdir $O")
+              --k-outer 1 --pressure-mmhg $P $DEEP $TOL --outdir $O")
   echo "aorta ${P} tight: aim $A -> equil $B -> collect $C  ($O)"
 }
 
@@ -72,18 +80,18 @@ heart() {
   A=$(sbatch --parsable -p day -c 8 --mem=120G -t 24:00:00 -J htTa \
       -o $S/heart_tight_aim_%j.log \
       --wrap "$PRE; $PY scripts/run_heart_equilibrated.py --phase aim --aim mbe \
-              --no-laugon --homeostasis diastasis --thresholds 1e-12 \
+              --homeostasis diastasis --thresholds 1e-12 \
               --max-iter $N $TOL --outdir $O")
   B=$(sbatch --parsable --dependency=afterok:$A --array=1-$N -p day -c 8 \
       --mem=120G -t 24:00:00 -J htTe -o $S/heart_tight_eq_%A_%a.log \
       --wrap "$PRE; $PY scripts/run_heart_equilibrated.py --phase equil \
-              --no-laugon --iterate \$SLURM_ARRAY_TASK_ID \
+              --iterate \$SLURM_ARRAY_TASK_ID \
               --homeostasis diastasis --thresholds 1e-12 --max-iter $N \
               $TOL --outdir $O")
   C=$(sbatch --parsable --dependency=afterany:$B -p day -c 2 --mem=32G -t 0:30:00 \
       -J htTc -o $S/heart_tight_collect_%j.log \
       --wrap "$PRE; $PY scripts/run_heart_equilibrated.py --phase collect \
-              --no-laugon --homeostasis diastasis --thresholds 1e-12 \
+              --homeostasis diastasis --thresholds 1e-12 \
               --max-iter $N $TOL --outdir $O")
   echo "heart tight: aim $A -> equil $B -> collect $C  ($O)"
 }

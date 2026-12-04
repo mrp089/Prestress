@@ -122,8 +122,7 @@ def _cylinder_case(args):
     fibers = [circ]
 
     solve = make_mbe_solver(model, mat, mat.pressure,
-                            Path(args.workdir) / "aim", fibers, n_steps=5,
-                            laugon=args.laugon, augtol=args.augtol)
+                            Path(args.workdir) / "aim", fibers, n_steps=5)
     aim = run_aim(mesh, solve, max_iter=args.max_iter, verbose=False)
     print(f"  cylinder AIM-E: {aim.iterations} iterations, "
           f"residual {aim.residual[-1]:.3e} mm")
@@ -168,8 +167,7 @@ def _aorta_case(args):
         from prestress.aim import make_mbe_solver, run_aim
         feb_kw = dict(rtol=args.rtol, etol=args.etol,
                       min_residual=args.min_residual, max_ups=args.max_ups,
-                      opt_iter=args.opt_iter, auto_step=True,
-                      laugon=args.laugon, augtol=args.augtol)
+                      opt_iter=args.opt_iter, auto_step=True)
         # Softening the wall in one jump does not work.  Starting the AIM at
         # the imaged geometry with c_e = 270 gives max|U| = 2.68 mm on the
         # first iterate, and by the third the half-step has pushed two
@@ -274,19 +272,6 @@ def main() -> None:
     ap.add_argument("--min-residual", type=float, default=1e-10)
     ap.add_argument("--max-ups", type=int, default=10)
     ap.add_argument("--opt-iter", type=int, default=30)
-    # The stored AIM-E references were solved with the bulk penalty
-    # (launch_v2b.sh passes --no-laugon on every phase).  Sweeping them with
-    # an augmented Lagrangian is the same operator mismatch this whole study
-    # is about, and it does not even converge: at augtol 1e-8 the aorta's
-    # augmentation loop creeps by 1e-9 per pass and never arrives, after
-    # writing 600 MB of per-augmentation output.
-    ap.add_argument("--laugon", action="store_true",
-                    help="enforce incompressibility with an augmented "
-                         "Lagrangian rather than the bulk penalty the AIM-E "
-                         "references were solved with")
-    ap.add_argument("--augtol", type=float, default=1e-4,
-                    help="augmentation tolerance when --laugon is given; the "
-                         "writer's own default of 1e-8 is unreachable here")
     args = ap.parse_args()
 
     warnings.filterwarnings("ignore")
@@ -318,8 +303,7 @@ def main() -> None:
 
     feb_kw = dict(rtol=args.rtol, etol=args.etol,
                   min_residual=args.min_residual, max_ups=args.max_ups,
-                  opt_iter=args.opt_iter, auto_step=True,
-                  laugon=args.laugon, augtol=args.augtol)
+                  opt_iter=args.opt_iter, auto_step=True)
 
     # G_e itself, projected: the first thing the histogram could not say
     F_o = deformation_gradients(X, x_img, model.elements, model.elem_type)

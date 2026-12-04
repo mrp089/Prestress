@@ -76,12 +76,12 @@ def make_solver(
 ) -> Callable[[np.ndarray, int], np.ndarray]:
     """Return ``S(X, k) -> x``, the black-box finite element solve.
 
-    The defaults are the most accurate settings available: the incompressibility
-    constraint is enforced through an augmented Lagrangian rather than the bulk
-    penalty alone, and, in ``"nodal"`` mode, only the deviatoric part of the
-    prescribed fibre stress is assembled -- matching the split FEBio's uncoupled
-    materials make internally.  Together these remove the ``O(mu/K)`` error; see
-    ``docs/corrections.md`` Sec. 5.
+    The defaults are the most accurate settings available: in ``"nodal"``
+    mode only the deviatoric part of the prescribed fibre stress is
+    assembled, matching the split FEBio's uncoupled materials make
+    internally, which removes the ``O(mu/K)`` error; see
+    ``docs/corrections.md`` Sec. 5.  Incompressibility is the bulk penalty
+    throughout -- see ``make_mbe_solver``.
     """
     workdir = Path(workdir)
     workdir.mkdir(parents=True, exist_ok=True)
@@ -349,10 +349,11 @@ def make_mbe_solver(
     architecture, and the two per-integration-point maps ``J_ref`` and
     ``lam_o`` have to be rebuilt from ``F_o = dx/dX`` at every iteration,
     because they are properties of the current iterate and not of the
-    problem.  ``laugon`` defaults to True here to match the elastin solve:
-    enforcing incompressibility one way in the AIM and the other way in the
-    equilibration is itself a model mismatch, and on the cylinder it was
-    worth a factor of 32 in the floor.
+    Incompressibility is the bulk penalty here as everywhere.  Enforcing it
+    one way in the AIM and the other way in the equilibration is itself a
+    model mismatch -- on the cylinder it was worth a factor of 32 in the
+    floor -- and the augmented Lagrangian was never available on both sides,
+    since FEBio does not accept it on a ``prestress_mbe`` domain.
     """
     from .febio import _as_model
     from .growth import mbe_residual
@@ -361,7 +362,6 @@ def make_mbe_solver(
     x_target = model.nodes.copy()
     workdir = Path(workdir)
     workdir.mkdir(parents=True, exist_ok=True)
-    feb_kw.setdefault("laugon", True)
 
     def solve(X: np.ndarray, k: int) -> np.ndarray:
         _, x, _ = mbe_residual(

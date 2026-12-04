@@ -86,9 +86,6 @@ def run_growth(
         lam_ref=lam_ref, J_ref=J_ref, phi_c=p.phi_ef,
         k_d=k_d, K_sigma=K_sigma, t_gr=t_gr, t_end=t_end,
         n_steps=n_steps, gr_step=gr_step, plot=plot,
-        # the augmentation enforces J -> 1, which is incompatible with the
-        # growth constraint J -> J_g, so it is only available without turnover
-        laugon=(k_d <= 0.0),
     )
     completed = True
     try:

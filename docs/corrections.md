@@ -327,3 +327,29 @@ stretch at each point wherever it happens to point, which biases it upward
 by about a fifth of its deviation from unity. On the cylinder, where the
 principal directions are the wall axes, sorting costs nothing (1.0279 both
 ways).
+
+## The augmented Lagrangian is gone; incompressibility is the bulk penalty
+
+Everything now solves with the bulk penalty, and `laugon`, `augtol` and
+`maxaug` are no longer parameters of any writer or flags on any driver.
+
+The measurements that led here stand and are recorded above: on the
+cylinder the augmentation removed a 9.7e-5 mm volumetric error for almost
+nothing, and on the aorta it cost 19,158 Newton solves over 16,719
+augmentations in a single AIM iteration -- 71 minutes against 154 solves
+for the penalty version's first iteration -- to buy a 4x tighter median
+|J-1| already orders of magnitude below the discretisation error, and
+nothing at all on the sliver elements that motivated trying it.
+
+What settled it is that the augmentation was never available on both sides
+of the comparison.  FEBio does not accept `<laugon>` on a `prestress_mbe`
+solid domain: it reports `unrecognized tag` several hundred MB into reading
+the file, so the run dies after the writer has done all its work.  The
+mixture could only ever be solved with the penalty, so an augmented AIM
+could only ever be measured against a penalty equilibration -- the operator
+mismatch this whole document is about, installed by construction.  The
+32x and 8.99e-5 mm figures quoted above are what that mismatch was worth.
+
+One capability goes with it: the penalty-against-augmentation comparison
+cannot be rerun from this tree, and `scripts/compare_jacobian.py`, which
+existed to draw it, is removed.

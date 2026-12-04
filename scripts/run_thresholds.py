@@ -100,17 +100,11 @@ def main() -> None:
     ap.add_argument("--min-residual", type=float, default=1e-10)
     ap.add_argument("--max-ups", type=int, default=10)
     ap.add_argument("--opt-iter", type=int, default=30)
-    ap.add_argument("--no-laugon", action="store_true",
-                    help="bulk penalty instead of an augmented Lagrangian. "
-                         "The ladders used to do this on the equilibration "
-                         "while the AIM used the augmented Lagrangian; "
-                         "matching them dropped the cylinder floor 32x.")
     args = ap.parse_args()
 
-    laugon = not args.no_laugon
     feb_kw = dict(rtol=args.rtol, etol=args.etol,
                   min_residual=args.min_residual, max_ups=args.max_ups,
-                  opt_iter=args.opt_iter, laugon=laugon)
+                  opt_iter=args.opt_iter)
     use_paper_style()
     outdir = Path(args.outdir)
     outdir.mkdir(parents=True, exist_ok=True)

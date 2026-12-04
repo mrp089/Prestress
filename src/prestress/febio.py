@@ -225,23 +225,6 @@ def _fmt_bcs(bcs) -> str:
     )
 
 
-def _fmt_domain_opts(laugon: bool, augtol: float, maxaug: int) -> str:
-    """Augmented-Lagrangian settings for the three-field solid domain.
-
-    With ``laugon`` the incompressibility constraint is enforced through a
-    Lagrange multiplier iterated to ``augtol``, instead of only through the
-    bulk penalty, so the solution no longer carries an O(mu/K) error.
-    """
-    if not laugon:
-        return ""
-    return (
-        "      <laugon>1</laugon>\n"
-        f"      <atol>{augtol:.12g}</atol>\n"
-        "      <minaug>1</minaug>\n"
-        f"      <maxaug>{maxaug}</maxaug>\n"
-    )
-
-
 def _fmt_node_map(name: str, values: np.ndarray) -> str:
     """Per-node vec3d map, ``values`` of shape (n_node, 3)."""
     rows = "\n".join(
@@ -359,7 +342,6 @@ def _assemble(
     control: str,
     load_points: str,
     meshdata: str = "",
-    domain_opts: str = "",
     extra_nodesets: str = "",
     extra_loads: str = "",
     plot: bool = False,
@@ -395,9 +377,7 @@ def _assemble(
 {extra_nodesets}\
   </Mesh>
   <MeshDomains>
-    <SolidDomain name="wall" mat="wall_material">
-{domain_opts}\
-    </SolidDomain>
+    <SolidDomain name="wall" mat="wall_material"/>
   </MeshDomains>
 {meshdata_block}\
   <Boundary>
@@ -449,7 +429,6 @@ def write_elastin_feb(
     nodal_forces: np.ndarray | None = None,
     n_steps: int = 5, etol: float = 1e-16, rtol: float = 1e-16,
     min_residual: float = 1e-16, max_refs: int = 200, plot: bool = False,
-    laugon: bool = True, augtol: float = 1e-8, maxaug: int = 30,
     auto_step: bool = False, max_ups: int = 0, opt_iter: int = 10,
 ) -> Path:
     """Elastin-only model used inside the AIM (FEBio's built-in Mooney-Rivlin).
@@ -516,7 +495,7 @@ def write_elastin_feb(
     return _assemble(
         path, model, model.nodes if coords is None else coords, material, pressure,
         control, "        <point>0,0</point>\n        <point>1,1</point>",
-        meshdata=meshdata, domain_opts=_fmt_domain_opts(laugon, augtol, maxaug),
+        meshdata=meshdata,
         extra_nodesets=nodesets, extra_loads=loads,
         plot=plot, plot_vars='      <var type="displacement"/>\n'
                              '      <var type="stress"/>\n',
@@ -533,7 +512,6 @@ def write_mbe_feb(
     etol: float = 1e-8, rtol: float = 1e-6, min_residual: float = 1e-10,
     max_refs: int = 200, max_ups: int = 10, opt_iter: int = 30,
     adaptive: bool = True, plot: bool = False,
-    laugon: bool = False, augtol: float = 1e-8, maxaug: int = 30,
     auto_step: bool | None = None,
 ) -> Path:
     """Constrained mixture for all three geometries (``prestress_mbe``).
@@ -579,19 +557,6 @@ def write_mbe_feb(
         raise ValueError(
             f"phi_e {p.phi_e:g} + sum(phi_f) {phi_c:g} = {p.phi_e + phi_c:g}, "
             "not 1; the constituents would not be space-filling")
-
-    if laugon:
-        # FEBio 4.13 rejects <laugon> inside the <SolidDomain> that carries
-        # prestress_mbe -- "unrecognized tag" -- and it does so only when it
-        # reaches that line, several hundred MB into reading the file, so the
-        # run dies after the writer has done all its work.  Stop here
-        # instead.  The mixture reaches incompressibility through the bulk
-        # penalty; to compare the two treatments, do it on the elastin black
-        # box, which write_elastin_feb does support.
-        raise ValueError(
-            "write_mbe_feb cannot use the augmented Lagrangian: FEBio does "
-            "not accept <laugon> on a prestress_mbe solid domain.  Pass "
-            "laugon=False (the drivers' --no-laugon)")
 
     # A family may give its homeostatic stress directly instead of a Fung
     # c1.  The heart's constituents come from Gebauer et al. (2023, Table 1)
@@ -672,7 +637,7 @@ def write_mbe_feb(
         path, model, coords, material, pressure, control,
         "        <point>0,0</point>\n        <point>1,1</point>",
         meshdata="\n".join(blocks),
-        domain_opts=_fmt_domain_opts(laugon, augtol, maxaug), plot=plot,
+        plot=plot,
         plot_vars='      <var type="displacement"/>\n'
                   '      <var type="stress"/>\n'
                   '      <var type="relative volume"/>\n'
@@ -693,7 +658,6 @@ def write_cmm_feb(
     gr_step: float | None = None,
     etol: float = 1e-16, rtol: float = 1e-16, min_residual: float = 1e-16,
     max_refs: int = 200, plot: bool = False, adaptive: bool = True,
-    laugon: bool = True, augtol: float = 1e-8, maxaug: int = 30,
     max_ups: int = 0, opt_iter: int = 8,
     fiber: np.ndarray | None = None,
 ) -> Path:
@@ -712,11 +676,6 @@ def write_cmm_feb(
     """
     path = Path(path)
     model = _as_model(mesh)
-    if laugon and k_d > 0.0:
-        raise ValueError(
-            "laugon drives J -> 1, which fights the growth constraint J -> J_g; "
-            "pass laugon=False for a run with k_d > 0"
-        )
     dt = t_gr / n_steps if gr_step is None else gr_step
     n_total = int(round(max(t_gr, t_end) / dt))
 
@@ -787,7 +746,7 @@ def write_cmm_feb(
     return _assemble(
         path, model, coords, material, pressure, control, "\n".join(pts),
         meshdata="\n".join(blocks), extra_nodesets=nodesets,
-        domain_opts=_fmt_domain_opts(laugon, augtol, maxaug), plot=plot,
+        plot=plot,
         plot_vars='      <var type="displacement"/>\n'
                   '      <var type="stress"/>\n'
                   '      <var type="relative volume"/>\n'

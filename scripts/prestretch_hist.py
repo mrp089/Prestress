@@ -86,7 +86,7 @@ def _cylinder(ladder: Path, preset: str = "implied") -> tuple:
     rr[rr == 0.0] = 1.0
     fibers = [np.column_stack([-ny / rr, nx / rr, np.zeros_like(rr)])]
     solve = make_mbe_solver(model, mat, mat.pressure, ladder / "aim_prestretch",
-                            fibers, n_steps=5, laugon=False)
+                            fibers, n_steps=5)
     aim = run_aim(mesh, solve, max_iter=18, verbose=False)
     print(f"  cylinder AIM-E: {aim.iterations} iterations, "
           f"residual {aim.residual[-1]:.3e} mm")
