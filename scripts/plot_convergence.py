@@ -133,6 +133,26 @@ def _kv(pairs, what: str) -> dict[str, str]:
     return out
 
 
+def _identity(ax, lo, hi, fs, legend_label=None) -> None:
+    """The identity line, named ``1:1`` beside its middle.
+
+    The bottom row's axes are square with equal limits, so the line runs at
+    45 degrees on the page and the label can be set along it.  It is offset
+    perpendicular, up and to the left, because in the AIM-E figure the data
+    lie *on* the identity and a label centred on it would be buried under
+    the markers.
+    """
+    import numpy as _np
+    xs = _np.array([lo, hi])
+    ax.loglog(xs, xs, "-", color=IDENTITY_COLOR, lw=1.4 * fs,
+              label=legend_label)
+    m = 10 ** ((_np.log10(lo) + _np.log10(hi)) / 2)
+    ax.annotate("1:1", xy=(m, m), xytext=(-8 * fs, 8 * fs),
+                textcoords="offset points", rotation=45,
+                rotation_mode="anchor", ha="center", va="bottom",
+                fontsize=9 * fs, color=IDENTITY_COLOR, zorder=5)
+
+
 def _decade_grid(ax) -> None:
     """Grid on the major ticks only -- one line per decade on a log axis.
 
@@ -364,7 +384,8 @@ def main() -> None:
                          "The two share a fixed point exactly (both factors "
                          "are 1 at J = J_o), so they differ only where the "
                          "solver stops short; see docs/heart.md.")
-    ap.add_argument("--max-iteration", type=int, default=None, metavar="N",
+    ap.add_argument("--max-iteration", nargs="+", default=None,
+                    metavar="N|CASE=N",
                     help="draw AIM iterations 0 to N, 0 being the "
                          "unprestressed state.  The ladders deliberately run "
                          "past the point where the residual settles, so the "
@@ -372,8 +393,15 @@ def main() -> None:
                          "figures do not need all of it.  There is a point "
                          "at N, so the axis is labelled at both ends.  Cuts "
                          "the trajectory and the stops together, and applies "
-                         "to --ladder2 and --frame-from alike, so every "
-                         "panel is cut at the same place.")
+                         "to --ladder2 and --frame-from alike, so a case and "
+                         "the ladder framing it are cut at the same place.  "
+                         "A bare N cuts every case there; CASE=N cuts one, "
+                         "and the cases then get their own x axis -- they "
+                         "settle at different iterates (the cylinder by 12, "
+                         "the heart by 11, the aorta not until 31) and a "
+                         "shared axis has to carry the longest.  The y axis "
+                         "stays shared either way, since that is the one the "
+                         "three are compared on.")
     ap.add_argument("--bare", action="store_true",
                     help="the presentation the paper figures use: no overall "
                          "title, no run-line subtitles, no legend where only "
@@ -431,9 +459,28 @@ def main() -> None:
         except FileNotFoundError as e:
             print(f"  {c} (variant 2): skipped, missing {e.filename}")
 
-    if args.max_iteration is not None:
-        for d in list(data.values()) + list(data2.values()):
-            _truncate(d, args.max_iteration)
+    # One bare N, or CASE=N pairs.  cut_at(case) -> int or None.
+    cuts: dict[str, int] = {}
+    cut_all: int | None = None
+    per_case = False
+    for item in args.max_iteration or ():
+        if "=" in item:
+            per_case = True
+            c, v = item.split("=", 1)
+            if _base(c) not in CASES:
+                raise SystemExit(f"--max-iteration: unknown case {c!r}; "
+                                 f"pick from {', '.join(CASES)}")
+            cuts[c] = int(v)
+        else:
+            cut_all = int(item)
+
+    def cut_at(case: str) -> int | None:
+        return cuts.get(case, cut_all)
+
+    for name, d in list(data.items()) + list(data2.items()):
+        n = cut_at(name)
+        if n is not None:
+            _truncate(d, n)
 
     # The bottom row carries one equilibrated curve.  Both mass laws are
     # measured at every stop, so choosing between them is a swap here rather
@@ -460,14 +507,19 @@ def main() -> None:
 
     # Ladders that set the frame without appearing in it
     frame_only: list = []
+    frame_by_case: dict[str, list] = {}
     for c, path in _kv(args.frame_from, "frame-from").items():
         if c not in data:
             continue
         try:
             fd = load(_base(c), args.root, path)
-            if args.max_iteration is not None:
-                _truncate(fd, args.max_iteration)
+            n = cut_at(c)
+            if n is not None:
+                _truncate(fd, n)
+            # keyed, so a per-case x axis can use the ladder that frames
+            # that case rather than the longest of all three
             frame_only.append(fd)
+            frame_by_case.setdefault(c, []).append(fd)
         except FileNotFoundError as e:
             print(f"  {c} (frame): skipped, missing {e.filename}")
 
@@ -508,6 +560,20 @@ def main() -> None:
                 10 ** np.ceil(np.log10(res_all.max())))
     top_xlim = (-0.6, max(len(d["residual"]) for d in _all) - 0.4)
 
+    def xlim_for(case: str):
+        """The top row's x limits for one panel.
+
+        Shared by default, so iteration counts are read against each other.
+        With per-case cuts the cases are deliberately not comparable along
+        x -- that is the point of cutting them differently -- so each panel
+        gets the span of its own ladder and the one framing it.
+        """
+        if not per_case:
+            return top_xlim
+        ds = [data[case]] + ([data2[case]] if case in data2 else [])
+        ds += frame_by_case.get(case, [])
+        return (-0.6, max(len(d["residual"]) for d in ds) - 0.4)
+
     floors: dict[str, float] = {}
     for col, (case, d) in enumerate(data.items()):
         base = _base(case)
@@ -532,7 +598,7 @@ def main() -> None:
         # one is a stop and the squares would sit on every point
         ax.set_xlabel(txt("AIM iteration" if args.bare
                           else "AIM iteration   (0 = unprestressed)"))
-        ax.set_xlim(*top_xlim)
+        ax.set_xlim(*xlim_for(case))
         ax.set_ylim(*top_ylim)
         # iteration counts are integers; let matplotlib pick 5s or 10s but
         # never 2.5
@@ -568,9 +634,7 @@ def main() -> None:
         ax = axes[1][col]
         if d["elastic"]:
             lo, hi = bot_lim
-            xs = np.array([lo, hi])
-            ax.loglog(xs, xs, "-", color=IDENTITY_COLOR, lw=1.4 * fs,
-                      label="identity")
+            _identity(ax, lo, hi, fs, legend_label="identity")
             ax.text(0.5, 0.42,
                     "purely elastic:\nno constrained mixture,\nso no separate "
                     "equilibration.\nThe AIM residual *is*\nthe spurious "
@@ -581,9 +645,8 @@ def main() -> None:
             r_aim = np.array([s[1] for s in stops])
             r_eq = np.array([s[2] for s in stops])
             lo, hi = bot_lim
-            xs = np.array([lo, hi])
-            ax.loglog(xs, xs, "-", color=IDENTITY_COLOR, lw=1.4 * fs,
-                      label=None if args.bare else "identity")
+            _identity(ax, lo, hi, fs,
+                      legend_label=None if args.bare else "identity")
             if not len(stops):
                 # AIM done, equilibrations still running: the frame and the
                 # identity line are honest, an empty panel is the point
@@ -647,7 +710,7 @@ def main() -> None:
                           handletextpad=0.5, borderaxespad=0.5)
             if base == "heart":
                 g = np.array(GEBAUER23_LADDER, float)
-                ax.loglog(g[:, 0], g[:, 2], "--^", color=GEBAUER_COLOR,
+                ax.loglog(g[:, 0], g[:, 2], "-^", color=GEBAUER_COLOR,
                           ms=5.5 * fs, lw=1.5 * fs,
                           label=_emph(txt("Gebauer et al. 2023 "
                                           "(idealized LV)")))

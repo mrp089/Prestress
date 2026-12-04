@@ -14,8 +14,12 @@ DATA   ?= data
 FIGDIR ?= figures
 # The ladders run past the point where the residual settles -- 48 iterates
 # on the cylinder and the aorta -- so the flat tail is measured rather than
-# assumed.  The figures are cut back to the part that carries information.
-MAXIT  ?= --max-iteration 35
+# assumed.  The figures are cut back to the part that carries information,
+# and the three settle at very different iterates: the cylinder by 12 and
+# the heart by 11, but the aorta not until 31.  One cut for all three would
+# have to carry the aorta's, leaving the other two with twenty iterates of
+# flat line.  So they are cut separately and get their own x axis.
+MAXIT  ?= --max-iteration cylinder=20 heart=20 aorta=35
 # Publication type: these run the full text width, so the labels can carry
 # more than the one-column default plotstyle sets.
 FONTSC ?= --font-scale 2.0
