@@ -82,7 +82,7 @@ LBL_u = r"$\max\Vert\mathbf{u}\Vert$"
 # the bottom row's axis, said in one line: the reader already has "after
 # equilibrated G&R" from the caption, and the two-line label crowded the
 # leftmost panel
-LBL_u_SHORT = (r"Displacement after G\&R  $\Vert\mathbf{u}\Vert$  "
+LBL_u_SHORT = (r"Displacement after G\&R  $\max\Vert\mathbf{u}\Vert$  "
                r"$[\mathrm{mm}]$")
 
 

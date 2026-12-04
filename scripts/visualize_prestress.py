@@ -141,17 +141,59 @@ def clip_plane(case: str, grid, extra: dict):
     return None
 
 
-def _tick_fmt(clim) -> str:
-    """Enough digits to tell the colour bar ticks apart.
+def four_chamber_frame(plane, extra):
+    """Orient the heart's cut the way a cardiac MRI four-chamber view is read.
 
-    A homogeneous field spans a few times 1e-5, and "%.3f" then prints the
-    same number five times down the bar.
+    ``clip_plane`` fixes *which* plane to cut; this fixes how it is shown,
+    and both come from the chamber centroids (LV, RV, LA, RA, in that
+    order), so neither depends on the mesh's own axes.
+
+      view-up   from the ventricles toward the atria, projected into the
+                plane: the long axis stands upright and the apex points
+                down the page.
+      which     face the reader sees.  The camera sits on the positive side
+                of the normal and the clip keeps the negative side, so the
+                cut face is what you look at; flipping the normal therefore
+                swaps left and right *and* keeps the section facing you.
+                VTK's camera is right handed with z from the focus toward
+                the eye, so screen-right is ``up x normal``, and the sign is
+                chosen to put the LV on it.
+
+    Returns ``(plane, up)``; ``up`` is None when this is not the heart, and
+    the caller then keeps its generic camera.
     """
-    span = float(clim[1] - clim[0])
-    if span <= 0:
-        return "%.4f"
-    digits = int(np.ceil(-np.log10(span))) + 2
-    return f"%.{min(max(digits, 3), 8)}f"
+    if plane is None or "chambers" not in extra:
+        return plane, None
+    origin, normal = np.asarray(plane[0], float), np.asarray(plane[1], float)
+    P = np.asarray(extra["chambers"], float)
+    lv, ven, atr = P[0], P[:2].mean(0), P[2:].mean(0)
+    axis = atr - ven
+    axis = axis - np.dot(axis, normal) * normal
+    if np.linalg.norm(axis) < 1e-9:
+        return (origin, normal), None
+    up = axis / np.linalg.norm(axis)
+    if np.dot(lv - origin, np.cross(up, normal)) < 0:
+        normal = -normal
+    return (origin, normal), up
+
+
+def _crop_png(path, margin: int = 6) -> None:
+    """Trim the white border pyvista leaves, in place.
+
+    pyvista fits the model into a fixed window, so most of a direction
+    figure is background.  Cropping to the ink is what "minimal whitespace"
+    means here: it also raises the effective resolution of the part anyone
+    looks at, since the model then fills the file.
+    """
+    import matplotlib.pyplot as _plt
+    im = _plt.imread(path)
+    ink = (im[..., :3] < 0.985).any(axis=2)
+    if not ink.any():
+        return
+    rows, cols = np.flatnonzero(ink.any(1)), np.flatnonzero(ink.any(0))
+    r0, r1 = max(rows[0] - margin, 0), min(rows[-1] + margin + 1, im.shape[0])
+    c0, c1 = max(cols[0] - margin, 0), min(cols[-1] + margin + 1, im.shape[1])
+    _plt.imsave(path, im[r0:r1, c0:c1])
 
 
 def _camera(pl, view: str, azimuth: float = 0.0, elevation: float = 0.0):
@@ -188,7 +230,18 @@ def main() -> None:
     ap.add_argument("--out", default=None)
     ap.add_argument("--glyphs", type=int, default=260,
                     help="target number of direction lines per panel")
-    ap.add_argument("--glyph-scale", type=float, default=1.0)
+    # 1.4: the glyphs read as direction, not as a scatter of dots, and
+    # at a few hundred of them there is room for the extra length
+    ap.add_argument("--glyph-scale", type=float, default=1.4)
+    ap.add_argument("--glyph-color", default="black",
+                    help="one colour for every glyph: lambda_i is in "
+                         "the length, so colour would say it twice")
+    ap.add_argument("--render-scale", type=float, default=2.0,
+                    help="multiplies the off-screen window, so the "
+                         "direction figures come out at print "
+                         "resolution rather than screen resolution")
+    ap.add_argument("--margin", type=int, default=6,
+                    help="white pixels kept around the cropped model")
     ap.add_argument("--line-width", type=float, default=7.0)
     ap.add_argument("--amplify", type=float, default=None,
                     help="length amplification about lambda = 1; the default "
@@ -228,6 +281,7 @@ def main() -> None:
     out = Path(args.out or f"output/{args.case}/fig_prestress_{args.case}")
     out.parent.mkdir(parents=True, exist_ok=True)
 
+    extra: dict = {}
     if args.from_vtu:
         grid = pv.read(args.from_vtu)
         lam = np.column_stack([grid.cell_data[f"lambda{i + 1}"]
@@ -244,6 +298,12 @@ def main() -> None:
         if "clip_normal" in grid.field_data:
             plane = (np.asarray(grid.field_data["clip_origin"], float),
                      np.asarray(grid.field_data["clip_normal"], float))
+        if "chambers" in grid.field_data:
+            # the four-chamber camera is fixed from these, so they have to
+            # travel with the archive or a replay loses the orientation
+            extra["chambers"] = np.asarray(
+                grid.field_data["chambers"], float).reshape(4, 3)
+        plane, view_up = four_chamber_frame(plane, extra)
         print(f"  replaying {args.from_vtu} ({grid.n_cells} cells)")
         if flat.any():
             print(f"  {flat.sum()} excluded elements carried in the archive")
@@ -299,9 +359,14 @@ def main() -> None:
         grid.field_data["case"] = np.array([args.case])
         grid.field_data["title"] = np.array([title])
         plane = clip_plane(args.case, grid, extra)
+        # before the normal is archived, so a replay inherits the same view
+        plane, view_up = four_chamber_frame(plane, extra)
         if plane is not None:
             grid.field_data["clip_origin"] = np.asarray(plane[0], float)
             grid.field_data["clip_normal"] = np.asarray(plane[1], float)
+        if "chambers" in extra:
+            grid.field_data["chambers"] = np.asarray(
+                extra["chambers"], float).ravel()
 
     surf = grid.extract_surface()
     centres = grid.cell_centers().points
@@ -335,16 +400,24 @@ def main() -> None:
             b = np.asarray(grid.bounds).reshape(3, 2)
             diag = float(np.linalg.norm(b[:, 1] - b[:, 0]))
             focus = 0.5 * (b[:, 0] + b[:, 1])
-            up = np.array([0.0, 0.0, 1.0])
-            if abs(np.dot(up, normal)) > 0.9:       # normal nearly vertical
-                up = np.array([0.0, 1.0, 0.0])
-            up = up - np.dot(up, normal) * normal
+            # the heart's view-up comes from four_chamber_frame, which
+            # also fixed the normal's sign; everything else falls back to
+            # world up, swung into the plane
+            up = view_up
+            if up is None:
+                up = np.array([0.0, 0.0, 1.0])
+                if abs(np.dot(up, normal)) > 0.9:   # normal nearly vertical
+                    up = np.array([0.0, 1.0, 0.0])
+                up = up - np.dot(up, normal) * normal
+                up = up / np.linalg.norm(up)
             pl.camera_position = [tuple(focus + normal * diag * 1.6),
                                   tuple(focus), tuple(up / np.linalg.norm(up))]
             pl.reset_camera()        # fit the whole cut model in the frame
             pl.camera.zoom(1.0)
         else:
             _camera(pl, view, azim, elev)
+
+    win = (int(900 * args.render_scale), int(1100 * args.render_scale))
 
     # --- panel 1: displacement ---------------------------------------------
     pl = pv.Plotter(off_screen=True, window_size=(900, 1100))
@@ -374,71 +447,37 @@ def main() -> None:
     dir_pngs = []
     for i in range(3):
         v = lam[:, i]
-        # A diverging map centred on 1 is the right picture only when the
-        # field straddles 1.  It usually does not -- lambda_1 is above it
-        # almost everywhere, lambda_3 below -- and then half the colormap is
-        # wasted and every glyph reads as the same saturated colour.
-        p1, p99 = np.percentile(v[live], [1, 99])
-        if p1 < 1.0 < p99:
-            half = max(abs(p1 - 1.0), abs(p99 - 1.0), 1e-6)
-            vclim, vcmap = (1 - half, 1 + half), "coolwarm"
-        else:
-            pad = max(0.05 * (p99 - p1), 1e-6)
-            vclim = (p1 - pad, p99 + pad)
-            vcmap = "Reds" if p1 >= 1.0 else "Blues_r"
-        pl = pv.Plotter(off_screen=True, window_size=(900, 1100))
+        # One figure per direction, and nothing in it but the model and the
+        # glyphs.  The colour bar and the corner text are gone because the
+        # glyphs are one colour now: lambda_i is carried by glyph LENGTH,
+        # amplified about 1, and the caption is where the index and the
+        # amplification belong.  Colouring by lambda as well was saying the
+        # same thing twice, and saying it badly -- the field sits within a
+        # few percent of unity, so the map ran out of contrast.
+        pl = pv.Plotter(off_screen=True, window_size=win)
         pl.add_mesh(shown, color="#d9d9d9", opacity=args.opacity,
                     smooth_shading=True, show_scalar_bar=False)
 
         pts = pv.PolyData(centres[pick])
         pts["dir"] = dirs[pick, :, i]
         pts["len"] = base_len * np.clip(1.0 + amp * (v[pick] - 1.0), 0.15, 4.0)
-        pts[f"lambda{i + 1}"] = v[pick]
         g = pts.glyph(orient="dir", scale="len", factor=1.0, geom=line)
-        pl.add_mesh(g, scalars=f"lambda{i + 1}", cmap=vcmap,
-                    clim=vclim, line_width=args.line_width,
-                    render_lines_as_tubes=True,
-                    scalar_bar_args=dict(
-                        title=f"lambda_{i + 1}", vertical=True,
-                        position_x=0.80, position_y=0.25, height=0.5,
-                        width=0.05, title_font_size=18, label_font_size=15,
-                        n_labels=5, fmt=_tick_fmt(vclim)))
-        pl.add_text(f"lambda_{i+1}   median {np.median(v[live]):.4f}\n"
-                    f"length x{amp:.0f} about 1",
-                    position="upper_left", font_size=11, color="black")
+        # line_width is in PIXELS, so it has to follow the render scale or
+        # the tubes thin out as the resolution goes up
+        pl.add_mesh(g, color=args.glyph_color,
+                    line_width=args.line_width * args.render_scale,
+                    render_lines_as_tubes=True, show_scalar_bar=False)
         pl.background_color = "white"
         set_cam(pl)
         p = out.with_name(out.name + f"_lambda{i + 1}.png")
         pl.screenshot(str(p))
         pl.close()
+        _crop_png(p, margin=args.margin)
         dir_pngs.append(p)
-
-    # the three panels side by side, as the manuscript shows them
-    def _crop_white(path, margin=8):
-        """Trim the white border pyvista leaves around the model."""
-        im = plt.imread(path)
-        rgb = im[..., :3]
-        ink = (rgb < 0.985).any(axis=2)
-        if not ink.any():
-            return im
-        rows, cols = np.flatnonzero(ink.any(1)), np.flatnonzero(ink.any(0))
-        r0 = max(rows[0] - margin, 0)
-        r1 = min(rows[-1] + margin + 1, im.shape[0])
-        c0 = max(cols[0] - margin, 0)
-        c1 = min(cols[-1] + margin + 1, im.shape[1])
-        return im[r0:r1, c0:c1]
-
-    fig, axes = plt.subplots(1, 3, figsize=(13.5, 5.6))
-    for axn, p, lab in zip(axes, dir_pngs, STRETCH_LABELS):
-        axn.imshow(_crop_white(p))
-        axn.set_title(lab, fontsize=13)
-        axn.axis("off")
-    fig.suptitle(f"principal stretch directions  -  {title}", fontsize=12)
-    fig.tight_layout()
-    png_d = out.with_name(out.name + "_directions.png")
-    fig.savefig(png_d, dpi=170)
-    fig.savefig(png_d.with_suffix(".pdf"))
-    plt.close(fig)
+    print(f"  directions: {len(dir_pngs)} figures, "
+          f"{win[0]}x{win[1]} px, glyph length x{amp:.0f} about 1, "
+          f"medians " + "  ".join(f"lambda{i+1} {np.median(lam[live, i]):.4f}"
+                                  for i in range(3)))
 
     # --- panel 5: histograms -------------------------------------------------
     n_panel = 4 if args.with_j else 3
@@ -493,7 +532,6 @@ def main() -> None:
     print(f"wrote {png_u}")
     for p in dir_pngs:
         print(f"      {p}")
-    print(f"      {png_d}  (+ .pdf, the three side by side)")
     print(f"      {png_h}  (+ .pdf)")
     print(f"      {out.with_suffix('.vtu')}  (for ParaView)")
     print(f"  |u|      median {np.median(umag):.4f}  max {umag.max():.4f} mm")
