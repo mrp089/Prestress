@@ -30,11 +30,35 @@ S=/nfs/roberts/scratch/pi_mp2685/mp2685/Prestress
 MKL=/apps/software/system/software/imkl/2024.2.0
 PRE="source /etc/profile.d/modules.sh; module load Python/3.12.3-GCCcore-13.3.0; \
 export LD_LIBRARY_PATH=$MKL/compiler/2024.2/lib:$MKL/mkl/2024.2/lib/intel64:\$LD_LIBRARY_PATH; \
-export FEBIO_EXE=/home/mp2685/repos/FEBio/cbuild/bin/febio4; export OMP_NUM_THREADS=8; \
+export FEBIO_EXE=/home/mp2685/repos/FEBio/cbuild/bin/febio4; \
+export OMP_NUM_THREADS=\$SLURM_CPUS_PER_TASK; \
 export PYTHONUNBUFFERED=1; cd $REPO"
 PY=/home/mp2685/venvs/prestress/bin/python
 
 NIT=${NIT:-48}
+
+# The AIM phase is the gate -- it is serial in its iterates and the array
+# waits on it -- so cores spent there buy wall clock directly.  Two aorta AIM
+# iterates, scripts/bench_threads.sh:
+#
+#     threads    wall   speedup   efficiency
+#          8     266s     1.00x        100%
+#         16     183s     1.45x         73%
+#         32     136s     1.96x         49%
+#         64     107s     2.48x         31%
+#
+# Read it with some salt: Slurm put each count on a different node and the
+# 32/64 runs landed on a-nodes against c-nodes for 8/16, so part of that
+# curve is hardware, not threading.  The shape is the same either way --
+# sublinear, and flattening.  32 is where it still roughly halves the AIM for
+# cores the partition will actually hand over promptly.
+#
+# The array is the opposite case: 48 independent tasks, throughput not
+# latency.  At 8 cores each it needs 384 cores to run in one wave; at 16 it
+# needs 768, and on a partition this contended a second wave costs more than
+# the 1.45x per task buys back.  It stays at 8.
+AIM_CPUS=${AIM_CPUS:-32}
+EQ_CPUS=${EQ_CPUS:-8}
 # Tight, but reachable.  rtol is the only one of the four that has to move
 # off 1e-16, and it moves one decade.  It is relative to the step's initial
 # residual, so the limit it runs into is relative too and the same for every
@@ -58,11 +82,11 @@ DEEP="--thresholds 1e-12 --max-iter $NIT"
 aorta() {                       # $1 = pressure in mmHg
   local P=$1 O=output/aorta_k1_p${1}_tight
   local A B C
-  A=$(sbatch --parsable -p day -c 8 --mem=64G -t 24:00:00 -J ao${P}Ta \
+  A=$(sbatch --parsable -p day -c $AIM_CPUS --mem=64G -t 24:00:00 -J ao${P}Ta \
       -o $S/ao${P}_tight_aim_%j.log \
       --wrap "$PRE; $PY scripts/run_aorta_equilibrated.py --phase aim --aim mbe \
               --k-outer 1 --pressure-mmhg $P $DEEP $TOL --outdir $O")
-  B=$(sbatch --parsable --dependency=afterok:$A --array=1-$NIT -p day -c 8 \
+  B=$(sbatch --parsable --dependency=afterok:$A --array=1-$NIT -p day -c $EQ_CPUS \
       --mem=64G -t 24:00:00 -J ao${P}Te -o $S/ao${P}_tight_eq_%A_%a.log \
       --wrap "$PRE; $PY scripts/run_aorta_equilibrated.py --phase equil \
               --iterate \$SLURM_ARRAY_TASK_ID --k-outer 1 \
@@ -77,12 +101,12 @@ aorta() {                       # $1 = pressure in mmHg
 heart() {
   local O=output/heart_tight N=${HEART_NIT:-24}
   local A B C
-  A=$(sbatch --parsable -p day -c 8 --mem=120G -t 24:00:00 -J htTa \
+  A=$(sbatch --parsable -p day -c $AIM_CPUS --mem=120G -t 24:00:00 -J htTa \
       -o $S/heart_tight_aim_%j.log \
       --wrap "$PRE; $PY scripts/run_heart_equilibrated.py --phase aim --aim mbe \
               --homeostasis diastasis --thresholds 1e-12 \
               --max-iter $N $TOL --outdir $O")
-  B=$(sbatch --parsable --dependency=afterok:$A --array=1-$N -p day -c 8 \
+  B=$(sbatch --parsable --dependency=afterok:$A --array=1-$N -p day -c $EQ_CPUS \
       --mem=120G -t 24:00:00 -J htTe -o $S/heart_tight_eq_%A_%a.log \
       --wrap "$PRE; $PY scripts/run_heart_equilibrated.py --phase equil \
               --iterate \$SLURM_ARRAY_TASK_ID \
