@@ -74,6 +74,10 @@ GEBAUER_COLOR = "#d62728"
 # the axis and Eq. (14) set the same glyphs either way.
 LBL_U = r"AIM residual  $\max\Vert\mathbf{U}\Vert$  $[\mathrm{mm}]$"
 LBL_u = r"$\max\Vert\mathbf{u}\Vert$"
+# the bottom row's axis, said in one line: the reader already has "after
+# equilibrated G&R" from the caption, and the two-line label crowded the
+# leftmost panel
+LBL_u_SHORT = (r"spurious $\max\Vert\mathbf{u}\Vert$  $[\mathrm{mm}]$")
 
 
 def _find(root: Path, *candidates: str) -> Path:
@@ -304,6 +308,15 @@ def main() -> None:
                          "this.  The style is tuned for a figure printed one "
                          "column wide; this one runs the full text width, so "
                          "it can carry larger type")
+    ap.add_argument("--bare", action="store_true",
+                    help="the presentation the paper figures use: no overall "
+                         "title, no run-line subtitles, no legend where only "
+                         "one series is drawn, a plain iteration label, and a "
+                         "bottom row carrying only the identity and the "
+                         "displacement after equilibrated G&R -- no floor "
+                         "line, no mass-balance squares.  The one legend left "
+                         "is the Gebauer et al. comparison, which is the only "
+                         "series a reader cannot infer from the axes.")
     ap.add_argument("--top-only", action="store_true",
                     help="just the AIM convergence row; useful while the "
                          "equilibrations that fill the bottom row are still "
@@ -423,11 +436,12 @@ def main() -> None:
                         mfc="none", ms=4.5 * fs, lw=1.4 * fs, alpha=0.85,
                         zorder=4, label=txt(args.labels[1]))
             ax.legend(loc="lower left", fontsize=8.5 * fs, framealpha=0.9)
-        elif named:
+        elif named and not args.bare:
             ax.legend(loc="lower left", fontsize=8.5 * fs, framealpha=0.9)
         # no marker per stop: every iterate is equilibrated now, so each
         # one is a stop and the squares would sit on every point
-        ax.set_xlabel(txt("AIM iteration   (0 = unprestressed)"))
+        ax.set_xlabel(txt("AIM iteration" if args.bare
+                          else "AIM iteration   (0 = unprestressed)"))
         ax.set_xlim(*top_xlim)
         ax.set_ylim(*top_ylim)
         # iteration counts are integers; let matplotlib pick 5s or 10s but
@@ -448,8 +462,9 @@ def main() -> None:
             sub_ = "elastic, no mixture"
         # the same pad whether or not a run line follows, so the geometry
         # names sit on one baseline across the row
-        ax.set_title(_emph(txt(TITLES.get(case, TITLES[base]))), pad=22)
-        if sub_:
+        ax.set_title(_emph(txt(TITLES.get(case, TITLES[base]))),
+                     pad=8 if args.bare else 22)
+        if sub_ and not args.bare:
             # a second set_title would overwrite the first: same slot
             ax.annotate(_emph(txt(sub_)), xy=(0.5, 1.015),
                         xycoords="axes fraction", ha="center", va="bottom",
@@ -478,7 +493,7 @@ def main() -> None:
             lo, hi = bot_lim
             xs = np.array([lo, hi])
             ax.loglog(xs, xs, "-", color=IDENTITY_COLOR, lw=1.4 * fs,
-                      label="identity")
+                      label=None if args.bare else "identity")
             if not len(stops):
                 # AIM done, equilibrations still running: the frame and the
                 # identity line are honest, an empty panel is the point
@@ -499,21 +514,21 @@ def main() -> None:
             if d.get("region"):
                 lab += f" ({d['region']})"
             ax.loglog(r_aim, r_eq, "-o", color=c, ms=5 * fs, lw=1.6 * fs,
-                      label=lab)
+                      label=None if args.bare else lab)
             # Where a G&R simulation started from that iterate comes to
             # rest: the same equilibrated mixture with the fibre mass free
             # to follow the volume change, rather than held at its
             # homeostatic value.  The two coincide wherever the prestress is
             # good, because the mass laws agree at J = J_o, so a visible gap
             # is prestress error that growth has amplified.
-            if case in data2 and data2[case]["stops"]:
+            if case in data2 and data2[case]["stops"] and not args.bare:
                 st2 = data2[case]["stops"]
                 ax.loglog([t[1] for t in st2], [t[2] for t in st2],
                           "--^", color=c, mfc="none", ms=5.5 * fs,
                           lw=1.4 * fs, alpha=0.85,
                           label=txt(args.labels[1]))
             gr = [v for v in (d.get("grown") or []) if v is not None]
-            if len(gr) == len(r_aim) and not data2:
+            if len(gr) == len(r_aim) and not data2 and not args.bare:
                 ax.loglog(r_aim, np.asarray(gr, float), "--s",
                           color=c, mfc="none", ms=5 * fs, lw=1.3 * fs,
                           alpha=0.75,
@@ -527,7 +542,8 @@ def main() -> None:
             # improved.  Testing r_eq.max()/floor instead would miss exactly
             # the strongest case -- a ladder that is *already* on its floor at
             # the loosest stop, which is flat and so looks like no floor.
-            if (r_aim.max() / r_aim.min()) / (r_eq.max() / r_eq.min()) > 3:
+            if ((r_aim.max() / r_aim.min()) / (r_eq.max() / r_eq.min()) > 3
+                    and not args.bare):
                 ax.axhline(floor, color=c, lw=0.9 * fs, ls="--", alpha=0.6)
                 floors[case] = floor
             loc = "lower right"
@@ -537,15 +553,18 @@ def main() -> None:
                           ms=5.5 * fs, lw=1.5 * fs,
                           label=_emph(txt("Gebauer et al. 2023 "
                                           "(idealized LV)")))
-            ax.legend(loc=loc)
+                ax.legend(loc=loc)
+            elif not args.bare:
+                ax.legend(loc=loc)
         ax.set_xlim(lo, hi); ax.set_ylim(lo, hi)
         # deliberately the same string as the top row's ylabel:
         # it is the same number, read along a different axis
         ax.set_xlabel(LBL_U)
         if col == 0:
-            ax.set_ylabel(txt("after equilibrated G&R:") + "\n"
-                          + txt("spurious displacement  ")
-                          + LBL_u + txt("  ") + r"$[\mathrm{mm}]$")
+            ax.set_ylabel(LBL_u_SHORT if args.bare else
+                          (txt("after equilibrated G&R:") + "\n"
+                           + txt("spurious displacement  ")
+                           + LBL_u + txt("  ") + r"$[\mathrm{mm}]$"))
         else:
             ax.tick_params(labelleft=False)
         _decade_grid(ax)
@@ -554,7 +573,9 @@ def main() -> None:
         for ax in row:
             ax.set_box_aspect(1)
 
-    if args.top_only:
+    if args.bare:
+        pass
+    elif args.top_only:
         fig.suptitle(txt("AIM convergence"))
     else:
         fig.suptitle(txt("AIM convergence (top) and what survives "
