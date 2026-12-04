@@ -308,6 +308,19 @@ def main() -> None:
                          "this.  The style is tuned for a figure printed one "
                          "column wide; this one runs the full text width, so "
                          "it can carry larger type")
+    ap.add_argument("--mass-law", choices=("balance", "fixed"),
+                    default="balance",
+                    help="which equilibrated mixture the bottom row "
+                         "measures.  'balance' is the mass-balance law: "
+                         "elastin does not turn over, so it keeps phi_e J_o/J "
+                         "of the current volume and the turning-over families "
+                         "take up the rest, which is what a G&R simulation "
+                         "run after the prestressing actually does.  'fixed' "
+                         "holds the family mass at its homeostatic value, so "
+                         "nothing grows -- a diagnostic, not a simulation.  "
+                         "The two share a fixed point exactly (both factors "
+                         "are 1 at J = J_o), so they differ only where the "
+                         "solver stops short; see docs/heart.md.")
     ap.add_argument("--bare", action="store_true",
                     help="the presentation the paper figures use: no overall "
                          "title, no run-line subtitles, no legend where only "
@@ -364,6 +377,23 @@ def main() -> None:
             data2[c] = load(_base(c), args.root, path)
         except FileNotFoundError as e:
             print(f"  {c} (variant 2): skipped, missing {e.filename}")
+
+    # The bottom row carries one equilibrated curve.  Both mass laws are
+    # measured at every stop, so choosing between them is a swap here rather
+    # than a different run: `stops[i][2]` is the fixed-mass answer as loaded
+    # and `grown[i]` the mass-balance one.  Swapping leaves `grown` empty, so
+    # the dashed mass-balance overlay below draws nothing and the solid curve
+    # is the mass-balance one -- there is only ever one G&R answer in the
+    # frame, whichever law is named.
+    if args.mass_law == "balance":
+        for name, d in list(data.items()) + list(data2.items()):
+            gr = d.get("grown") or []
+            if len(gr) != len(d["stops"]) or any(v is None for v in gr):
+                print(f"  {name}: no mass-balance column, "
+                      f"falling back to fixed mass")
+                continue
+            d["stops"] = [(it, r, g) for (it, r, _), g in zip(d["stops"], gr)]
+            d["grown"] = []
 
     # With both variants in the frame the legend has to name them.  With
     # only one it usually need not -- but a figure that shows one variant

@@ -52,6 +52,24 @@ figures:
 		--out $(FIGDIR)/aorta_variants.pdf --png
 	$(PYTHON) scripts/prestretch_hist.py --root $(DATA) \
 		--out-fig $(FIGDIR)/prestretch.pdf --png
+	$(PYTHON) scripts/plot_convergence.py --root $(DATA) --bare \
+		--cases cylinder aorta heart \
+		--ladder cylinder=ladders/cylinder_aim.json \
+			 aorta=ladders/aorta_p130_aim.json \
+			 heart=ladders/heart_aim.json \
+		--frame-from cylinder=ladders/cylinder_aim_e.json \
+			     aorta=ladders/aorta_p130_aim_e.json \
+			     heart=ladders/heart_aim_e.json \
+		--out $(FIGDIR)/fig_aim.pdf --png
+	$(PYTHON) scripts/plot_convergence.py --root $(DATA) --bare \
+		--cases cylinder aorta heart \
+		--ladder cylinder=ladders/cylinder_aim_e.json \
+			 aorta=ladders/aorta_p130_aim_e.json \
+			 heart=ladders/heart_aim_e.json \
+		--frame-from cylinder=ladders/cylinder_aim.json \
+			     aorta=ladders/aorta_p130_aim.json \
+			     heart=ladders/heart_aim.json \
+		--out $(FIGDIR)/fig_aim_e.pdf --png
 	@echo "\nfigures in $(FIGDIR)/"
 
 archive:

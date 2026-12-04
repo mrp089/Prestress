@@ -36,13 +36,24 @@ CONTENTS = {
     # plot_convergence takes these by --ladder/--ladder2, relative to the
     # archive root.
     "ladders/cylinder_aim.json": "output/cyl_v1_matched/summary.json",
-    "ladders/cylinder_aim_e.json": "output/cyl_v2_penalty/summary.json",
     "ladders/aorta_p97_aim.json": "output/aorta_k1_p97_mbe/summary.json",
-    "ladders/aorta_p97_aim_e.json": "output/aorta_k1_p97_v2long/summary.json",
     "ladders/aorta_p130_aim.json": "output/aorta_k1_p130_mbe/summary.json",
-    "ladders/aorta_p130_aim_e.json": "output/aorta_k1_p130_v2long/summary.json",
     "ladders/heart_aim.json": "output/heart_deep/summary.json",
-    "ladders/heart_aim_e.json": "output/heart_v2/summary.json",
+    # The AIM-E ladders run with the solver tolerance matched throughout
+    # (etol = rtol = min_residual = 1e-16, full Newton), which is what the
+    # mass-balance curve needs: it is the law a G&R simulation run after the
+    # prestressing obeys, and at the production tolerance it floors on the
+    # solver rather than on the AIM.  See scripts/launch_tight.sh.
+    "ladders/cylinder_aim_e.json": "output/cyl_v2_tight/summary.json",
+    "ladders/aorta_p97_aim_e.json": "output/aorta_k1_p97_tight/summary.json",
+    "ladders/aorta_p130_aim_e.json": "output/aorta_k1_p130_tight/summary.json",
+    "ladders/heart_aim_e.json": "output/heart_tight/summary.json",
+    # the same four at the production tolerance, superseded but kept: they
+    # are what the solver-floor discussion in docs/heart.md measures
+    "ladders/loose/cylinder_aim_e.json": "output/cyl_v2_penalty/summary.json",
+    "ladders/loose/aorta_p97_aim_e.json": "output/aorta_k1_p97_v2long/summary.json",
+    "ladders/loose/aorta_p130_aim_e.json": "output/aorta_k1_p130_v2long/summary.json",
+    "ladders/loose/heart_aim_e.json": "output/heart_v2/summary.json",
     # the principal stretches of G_e at every integration point, which is
     # what prestretch_hist.py replays; it looks for them under the root
     "prestretch_cylinder.npz": "output/prestretch_cylinder.npz",
