@@ -35,7 +35,16 @@ export PYTHONUNBUFFERED=1; cd $REPO"
 PY=/home/mp2685/venvs/prestress/bin/python
 
 NIT=${NIT:-48}
-TOL="--etol 1e-16 --rtol 1e-16 --min-residual 1e-16 --max-ups 0"
+# Tight, but reachable.  1e-16 on all three worked on the cylinder and
+# failed on the aorta after 45 min with "Max nr of reformations reached":
+# etol was being met four decades over (energy 1.9e-18 against 5.8e-14
+# required) and rtol was not, because rtol is relative to an initial residual
+# of 3.1e+04, so it asked for 3.1e-12 absolute where round-off floors the
+# residual at 1.9e-11.  min_residual 1e-16 removed the escape hatch that
+# would have accepted it.  rtol 1e-14 asks for 3.1e-10, a 15x margin over
+# that floor, and is still eight decades tighter than the production 1e-6 --
+# far more than the one decade the mass-balance curve needs.
+TOL="--etol 1e-16 --rtol 1e-14 --min-residual 1e-12 --max-ups 0"
 DEEP="--thresholds 1e-12 --max-iter $NIT"
 
 aorta() {                       # $1 = pressure in mmHg
