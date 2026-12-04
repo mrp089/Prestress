@@ -12,6 +12,10 @@
 PYTHON ?= python3
 DATA   ?= data
 FIGDIR ?= figures
+# The ladders run past the point where the residual settles -- 48 iterates
+# on the cylinder and the aorta -- so the flat tail is measured rather than
+# assumed.  The figures are cut back to the part that carries information.
+MAXIT  ?= --max-iteration 35
 URL    ?=
 
 CASES := cylinder aorta heart
@@ -32,7 +36,7 @@ figures:
 			--from-vtu $(DATA)/vtu/$$c.vtu \
 			--out $(FIGDIR)/prestress_$$c || exit 1; \
 	done
-	$(PYTHON) scripts/plot_convergence.py --root $(DATA) \
+	$(PYTHON) scripts/plot_convergence.py --root $(DATA) $(MAXIT) \
 		--cases cylinder aorta heart \
 		--ladder cylinder=ladders/cylinder_aim.json \
 			 aorta=ladders/aorta_p130_aim.json \
@@ -44,6 +48,7 @@ figures:
 	$(PYTHON) scripts/prestretch_hist.py --root $(DATA) \
 		--out-fig $(FIGDIR)/prestretch.pdf --png
 	$(PYTHON) scripts/plot_convergence.py --root $(DATA) --bare \
+		$(MAXIT) \
 		--cases cylinder aorta heart \
 		--ladder cylinder=ladders/cylinder_aim.json \
 			 aorta=ladders/aorta_p130_aim.json \
@@ -53,6 +58,7 @@ figures:
 			     heart=ladders/heart_aim_e.json \
 		--out $(FIGDIR)/fig_aim.pdf --png
 	$(PYTHON) scripts/plot_convergence.py --root $(DATA) --bare \
+		$(MAXIT) \
 		--cases cylinder aorta heart \
 		--ladder cylinder=ladders/cylinder_aim_e.json \
 			 aorta=ladders/aorta_p130_aim_e.json \

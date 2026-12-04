@@ -162,6 +162,24 @@ def _ladder(root: Path, case: str, *candidates):
         raise
 
 
+def _truncate(d: dict, n: int) -> dict:
+    """Keep only the first ``n`` AIM iterates of one loaded ladder.
+
+    The ladders run well past the point where the residual has settled --
+    48 iterates on the cylinder and the aorta -- so that the flat tail is
+    measured rather than assumed.  A figure does not need all of it.  This
+    cuts the trajectory and the stops together, in place, so the top row's
+    curve and the bottom row's markers always come from the same iterates.
+    """
+    d["residual"] = d["residual"][:n]
+    keep = [i for i, s in enumerate(d["stops"]) if s[0] <= n]
+    gr = d.get("grown") or []
+    if gr:
+        d["grown"] = [gr[i] for i in keep if i < len(gr)]
+    d["stops"] = [d["stops"][i] for i in keep]
+    return d
+
+
 def _trajectory(rows):
     """The longest AIM residual history any ladder row recorded, or None.
 
@@ -339,6 +357,14 @@ def main() -> None:
                          "The two share a fixed point exactly (both factors "
                          "are 1 at J = J_o), so they differ only where the "
                          "solver stops short; see docs/heart.md.")
+    ap.add_argument("--max-iteration", type=int, default=None, metavar="N",
+                    help="draw only the first N AIM iterates.  The ladders "
+                         "deliberately run past the point where the residual "
+                         "settles, so the flat tail is measured rather than "
+                         "assumed; the figures do not need all of it.  Cuts "
+                         "the trajectory and the stops together, and applies "
+                         "to --ladder2 and --frame-from alike, so every "
+                         "panel is cut at the same place.")
     ap.add_argument("--bare", action="store_true",
                     help="the presentation the paper figures use: no overall "
                          "title, no run-line subtitles, no legend where only "
@@ -396,6 +422,10 @@ def main() -> None:
         except FileNotFoundError as e:
             print(f"  {c} (variant 2): skipped, missing {e.filename}")
 
+    if args.max_iteration is not None:
+        for d in list(data.values()) + list(data2.values()):
+            _truncate(d, args.max_iteration)
+
     # The bottom row carries one equilibrated curve.  Both mass laws are
     # measured at every stop, so choosing between them is a swap here rather
     # than a different run: `stops[i][2]` is the fixed-mass answer as loaded
@@ -425,7 +455,10 @@ def main() -> None:
         if c not in data:
             continue
         try:
-            frame_only.append(load(_base(c), args.root, path))
+            fd = load(_base(c), args.root, path)
+            if args.max_iteration is not None:
+                _truncate(fd, args.max_iteration)
+            frame_only.append(fd)
         except FileNotFoundError as e:
             print(f"  {c} (frame): skipped, missing {e.filename}")
 
