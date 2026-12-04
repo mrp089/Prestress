@@ -33,7 +33,25 @@ figures:
 			--out $(FIGDIR)/prestress_$$c || exit 1; \
 	done
 	$(PYTHON) scripts/plot_convergence.py --root $(DATA) \
-		--out $(FIGDIR)/convergence.png
+		--cases cylinder aorta heart \
+		--ladder cylinder=ladders/cylinder_aim.json \
+			 aorta=ladders/aorta_p97_aim.json \
+			 heart=ladders/heart_aim.json \
+		--ladder2 cylinder=ladders/cylinder_aim_e.json \
+			  aorta=ladders/aorta_p97_aim_e.json \
+			  heart=ladders/heart_aim_e.json \
+		--out $(FIGDIR)/variants.pdf --png
+	$(PYTHON) scripts/plot_convergence.py --root $(DATA) \
+		--cases aorta@97 aorta@130 \
+		--ladder aorta@97=ladders/aorta_p97_aim.json \
+			 aorta@130=ladders/aorta_p130_aim.json \
+		--ladder2 aorta@97=ladders/aorta_p97_aim_e.json \
+			  aorta@130=ladders/aorta_p130_aim_e.json \
+		--subtitle "aorta@97=97 mmHg, external tissue support 1 kPa/mm" \
+			   "aorta@130=130 mmHg, external tissue support 1 kPa/mm" \
+		--out $(FIGDIR)/aorta_variants.pdf --png
+	$(PYTHON) scripts/prestretch_hist.py --root $(DATA) \
+		--out-fig $(FIGDIR)/prestretch.pdf --png
 	@echo "\nfigures in $(FIGDIR)/"
 
 archive:

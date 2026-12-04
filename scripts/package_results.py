@@ -30,6 +30,26 @@ CONTENTS = {
     "vtu/cylinder.vtu": "output/cylinder/fig_prestress_cylinder.vtu",
     "vtu/aorta.vtu": "output/aorta/fig_prestress_aorta.vtu",
     "vtu/heart.vtu": "output/heart/fig_prestress_heart.vtu",
+    # The ladders behind today's figures: each geometry solved twice, once
+    # with the AIM iterating on elastin alone (the manuscript's black box)
+    # and once on the mixture itself, plus the aorta at both pressures.
+    # plot_convergence takes these by --ladder/--ladder2, relative to the
+    # archive root.
+    "ladders/cylinder_aim.json": "output/cyl_v1_matched/summary.json",
+    "ladders/cylinder_aim_e.json": "output/cyl_v2_penalty/summary.json",
+    "ladders/aorta_p97_aim.json": "output/aorta_k1_p97_mbe/summary.json",
+    "ladders/aorta_p97_aim_e.json": "output/aorta_k1_p97_v2long/summary.json",
+    "ladders/aorta_p130_aim.json": "output/aorta_k1_p130_mbe/summary.json",
+    "ladders/aorta_p130_aim_e.json": "output/aorta_k1_p130_v2long/summary.json",
+    "ladders/heart_aim.json": "output/heart_deep/summary.json",
+    "ladders/heart_aim_e.json": "output/heart_v2/summary.json",
+    # the principal stretches of G_e at every integration point, which is
+    # what prestretch_hist.py replays; it looks for them under the root
+    "prestretch_cylinder.npz": "output/prestretch_cylinder.npz",
+    "prestretch_aorta.npz": "output/prestretch_aorta.npz",
+    "prestretch_heart.npz": "output/prestretch_heart.npz",
+    # the earlier ladders the figures no longer use, kept because
+    # plot_convergence still names them as fallback candidates
     "ladders/cylinder_thresholds.json": "output/thresholds/summary.json",
     "ladders/aorta_equilibrated.json": "output/aorta_equil/summary.json",
     "ladders/heart_summary.json": "output/heart/summary_heart.json",

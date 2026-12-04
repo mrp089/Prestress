@@ -59,7 +59,7 @@ dependencies, fetches the archive, regenerates every panel and displays them
 inline. Put the badge in the README and in the data-availability statement:
 
 ```markdown
-[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/<user>/Prestress/blob/main/notebooks/regenerate_figures.ipynb)
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/mrp089/Prestress/blob/main/notebooks/regenerate_figures.ipynb)
 ```
 
 Colab gives a free GPU-less VM with enough memory for the 167k-element heart,
@@ -92,3 +92,27 @@ mirror or an institutional copy works without editing the code.
    the same moment.
 5. Check the Colab badge end to end from a logged-out browser. A link that
    only works for the author is the usual way this fails.
+
+## What is in the archive
+
+| published path | what |
+|---|---|
+| `vtu/<case>.vtu` | mesh, displacement, the three principal stretches and their directions, the exclusion mask |
+| `ladders/<case>_aim.json` | the AIM iterating on elastin alone, the manuscript's black box |
+| `ladders/<case>_aim_e.json` | the AIM iterating on the mixture itself |
+| `ladders/aorta_p130_*.json` | the same pair at the higher pressure |
+| `prestretch_<case>.npz` | principal stretches of `G_e` at every integration point |
+| `aim/*.npz` | reference configurations and residual histories, to recompute rather than replay |
+
+The older `ladders/cylinder_thresholds.json`, `aorta_equilibrated.json`,
+`heart_summary.json` and `heart_equilibrated.json` are still packed because
+`plot_convergence.py` names them as fallback candidates; the figures no
+longer use them.
+
+**One thing to know before reading the cylinder panels.** The `.vtu` carries
+the cylinder at the Table 1 stiffness, `c_e = 1000` kPa, where the
+circumferential prestretch is 1.028. `prestretch_cylinder.npz` carries it at
+`c_e = 260` kPa, the value three independent routes imply the manuscript
+actually used (`docs/corrections.md`), where the same stretch is 1.107. The
+two disagree because they are answering different questions, not because one
+is wrong: `make figures` draws both.
