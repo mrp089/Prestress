@@ -580,6 +580,19 @@ def write_mbe_feb(
             f"phi_e {p.phi_e:g} + sum(phi_f) {phi_c:g} = {p.phi_e + phi_c:g}, "
             "not 1; the constituents would not be space-filling")
 
+    if laugon:
+        # FEBio 4.13 rejects <laugon> inside the <SolidDomain> that carries
+        # prestress_mbe -- "unrecognized tag" -- and it does so only when it
+        # reaches that line, several hundred MB into reading the file, so the
+        # run dies after the writer has done all its work.  Stop here
+        # instead.  The mixture reaches incompressibility through the bulk
+        # penalty; to compare the two treatments, do it on the elastin black
+        # box, which write_elastin_feb does support.
+        raise ValueError(
+            "write_mbe_feb cannot use the augmented Lagrangian: FEBio does "
+            "not accept <laugon> on a prestress_mbe solid domain.  Pass "
+            "laugon=False (the drivers' --no-laugon)")
+
     # A family may give its homeostatic stress directly instead of a Fung
     # c1.  The heart's constituents come from Gebauer et al. (2023, Table 1)
     # as stresses, not as our fibre law, so c1 is chosen to make the law pass

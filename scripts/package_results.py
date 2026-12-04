@@ -32,11 +32,12 @@ CONTENTS = {
     "vtu/heart.vtu": "output/heart/fig_prestress_heart.vtu",
     # The ladders behind today's figures: each geometry solved twice, once
     # with the AIM iterating on elastin alone (the manuscript's black box)
-    # and once on the mixture itself, plus the aorta at both pressures.
+    # and once on the mixture itself.  The aorta is published at 130 mmHg
+    # alone: that is the pressure PRESETS['aorta'] carries and the one the
+    # manuscript states.  The 97 mmHg runs stay in output/, unpublished.
     # plot_convergence takes these by --ladder/--ladder2, relative to the
     # archive root.
     "ladders/cylinder_aim.json": "output/cyl_v1_matched/summary.json",
-    "ladders/aorta_p97_aim.json": "output/aorta_k1_p97_mbe/summary.json",
     "ladders/aorta_p130_aim.json": "output/aorta_k1_p130_mbe/summary.json",
     "ladders/heart_aim.json": "output/heart_deep/summary.json",
     # The AIM-E ladders run with the solver tolerance matched throughout
@@ -45,13 +46,11 @@ CONTENTS = {
     # prestressing obeys, and at the production tolerance it floors on the
     # solver rather than on the AIM.  See scripts/launch_tight.sh.
     "ladders/cylinder_aim_e.json": "output/cyl_v2_tight/summary.json",
-    "ladders/aorta_p97_aim_e.json": "output/aorta_k1_p97_tight/summary.json",
     "ladders/aorta_p130_aim_e.json": "output/aorta_k1_p130_tight/summary.json",
     "ladders/heart_aim_e.json": "output/heart_tight/summary.json",
     # the same four at the production tolerance, superseded but kept: they
     # are what the solver-floor discussion in docs/heart.md measures
     "ladders/loose/cylinder_aim_e.json": "output/cyl_v2_penalty/summary.json",
-    "ladders/loose/aorta_p97_aim_e.json": "output/aorta_k1_p97_v2long/summary.json",
     "ladders/loose/aorta_p130_aim_e.json": "output/aorta_k1_p130_v2long/summary.json",
     "ladders/loose/heart_aim_e.json": "output/heart_v2/summary.json",
     # the principal stretches of G_e at every integration point, which is
@@ -66,8 +65,6 @@ CONTENTS = {
     "ladders/heart_summary.json": "output/heart/summary_heart.json",
     "ladders/heart_equilibrated.json": "output/heart_equil/summary.json",
     "aim/cylinder_aim.npz": "output/cylinder/aim_paper.npz",
-    "aim/aorta_aim.npz": "output/p97/aim_nodal.npz",
-    "aim/aorta_radius.npz": "output/p97/radius.npz",
     "aim/heart_aim.npz": "output/heart/aim_heart.npz",
 }
 

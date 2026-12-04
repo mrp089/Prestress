@@ -20,9 +20,10 @@
 # it leaves -- so it is the curve the figures should carry, which is why the
 # ladders have to be measured at a tolerance that can resolve it.
 #
-#   ./launch_tight.sh aorta130 aorta97      # launch those chains
-#   ./launch_tight.sh heart                 # hold this until the aorta AIM
-#                                           # shows tight Newton converging
+#   ./launch_tight.sh aorta130 heart
+#
+# 130 mmHg only: that is the pressure PRESETS['aorta'] carries and the one
+# the manuscript states, and the figures draw nothing else.
 set -eu
 REPO=/home/mp2685/repos/Prestress
 S=/nfs/roberts/scratch/pi_mp2685/mp2685/Prestress
@@ -62,23 +63,25 @@ heart() {
   A=$(sbatch --parsable -p day -c 8 --mem=120G -t 24:00:00 -J htTa \
       -o $S/heart_tight_aim_%j.log \
       --wrap "$PRE; $PY scripts/run_heart_equilibrated.py --phase aim --aim mbe \
-              --homeostasis diastasis --thresholds 1e-12 --max-iter $N $TOL --outdir $O")
+              --no-laugon --homeostasis diastasis --thresholds 1e-12 \
+              --max-iter $N $TOL --outdir $O")
   B=$(sbatch --parsable --dependency=afterok:$A --array=1-$N -p day -c 8 \
       --mem=120G -t 24:00:00 -J htTe -o $S/heart_tight_eq_%A_%a.log \
       --wrap "$PRE; $PY scripts/run_heart_equilibrated.py --phase equil \
-              --iterate \$SLURM_ARRAY_TASK_ID --homeostasis diastasis \
-              --thresholds 1e-12 --max-iter $N $TOL --outdir $O")
+              --no-laugon --iterate \$SLURM_ARRAY_TASK_ID \
+              --homeostasis diastasis --thresholds 1e-12 --max-iter $N \
+              $TOL --outdir $O")
   C=$(sbatch --parsable --dependency=afterany:$B -p day -c 2 --mem=32G -t 0:30:00 \
       -J htTc -o $S/heart_tight_collect_%j.log \
       --wrap "$PRE; $PY scripts/run_heart_equilibrated.py --phase collect \
-              --homeostasis diastasis --thresholds 1e-12 --max-iter $N $TOL --outdir $O")
+              --no-laugon --homeostasis diastasis --thresholds 1e-12 \
+              --max-iter $N $TOL --outdir $O")
   echo "heart tight: aim $A -> equil $B -> collect $C  ($O)"
 }
 
 for what in "$@"; do
   case "$what" in
     aorta130) aorta 130 ;;
-    aorta97)  aorta 97  ;;
     heart)    heart     ;;
     *) echo "unknown target: $what" >&2; exit 1 ;;
   esac

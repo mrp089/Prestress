@@ -198,23 +198,25 @@ def load(case: str, root: Path, override: str | None = None) -> dict:
                     elastic=False)
     if case == "aorta":
         rows, traj = _ladder(root, "aorta", *pre,
-                             "aorta_k1_p97_mbe/summary.json",
+                             "aorta_k1_p130_mbe/summary.json",
                              "aorta_equil/summary.json",
                              "ladders/aorta_equilibrated.json")
         if traj is not None:
             return dict(residual=np.asarray(traj, float), stops=[],
                         elastic=False)
-        # Prefer the ladder's own trajectory over the standalone p97 run.
-        # They are different runs, and since min_quality went from 0.05 to
-        # 0.10 they are not even on the same mesh -- the two agree for three
-        # iterations and then part company.  Drawing one curve under the
-        # other's markers is the bug that was fixed for the heart.
+        # The top panel's curve has to be the one the bottom panel's markers
+        # came from: a trajectory from a different run drawn under them is
+        # the bug that was fixed for the heart.
         res = _trajectory(rows)
         if res is None:
-            print("  aorta: ladder has no residual history, top panel falls "
-                  "back to the standalone p97 run (markers may not lie on it)")
-            res = np.load(_find(root, "p97/aim_nodal.npz",
-                                "aim/aorta_aim.npz"))["residual"]
+            # There used to be a fallback here to the standalone 97 mmHg
+            # run.  The aorta is drawn at 130 mmHg only now, so that would
+            # put one pressure's curve under the other's markers -- the bug
+            # that was fixed for the heart, reintroduced by the back door.
+            raise SystemExit(
+                "aorta: the ladder carries no residual history, and there "
+                "is no longer a trajectory to fall back on; rerun the AIM "
+                "phase")
         return dict(residual=np.asarray(res, float),
                     stops=[(r["aim_iterations"], r["aim_residual"],
                             r["equilibrated_max"]) for r in rows],
@@ -274,7 +276,7 @@ def main() -> None:
     ap.add_argument("--ladder", nargs="*", metavar="CASE=PATH",
                     help="plot CASE from this summary.json under --root "
                          "instead of the default, e.g. "
-                         "aorta=aorta_k1_p97_deep/summary.json")
+                         "aorta=aorta_k1_p130_tight/summary.json")
     ap.add_argument("--cases", nargs="+", default=list(CASES),
                     help="which geometries to draw (default: all three).  "
                          "A case may carry a @tag and appear more than once, "
