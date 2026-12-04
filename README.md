@@ -138,6 +138,15 @@ consequence, the way Gebauer et al. (BMMB 2023) do it: the AIM is stopped at a
 range of thresholds and each prestressed configuration is taken to its
 mechanobiologically equilibrated state.
 
+The ladders behind `fig_aim` and `fig_aim_e` come instead from
+`scripts/run_cylinder_equilibrated.py`, a sibling of
+`run_aorta_equilibrated.py` and `run_heart_equilibrated.py`: all three share
+`prestress.ladder`, the same `run_aim` arguments and the same per-iterate row
+schema, so the three geometries are measured the same way as well as solved
+the same way. The two drivers agree where they overlap — the AIM trajectories
+are identical for the first two iterates, after which the shared driver's
+Anderson mixing pulls ahead.
+
 No growth & remodelling time stepping is needed for that. At equilibrium every
 turning-over constituent is back at its deposition stretch by definition, so the
 fibre family is a constant prestress and the equilibrated configuration follows

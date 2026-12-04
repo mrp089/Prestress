@@ -37,7 +37,12 @@ CONTENTS = {
     # manuscript states.  The 97 mmHg runs stay in output/, unpublished.
     # plot_convergence takes these by --ladder/--ladder2, relative to the
     # archive root.
-    "ladders/cylinder_aim.json": "output/cyl_v1_matched/summary.json",
+    # All three now come from the run_*_equilibrated.py family, which share
+    # prestress.ladder, the same run_aim arguments (tol, beta_max 8,
+    # anderson 5) and the same row schema.  The cylinder used to come from
+    # run_thresholds.py, whose own AIM call let Algorithm 1's eps_c stop the
+    # run at 16 iterates; see scripts/run_cylinder_equilibrated.py.
+    "ladders/cylinder_aim.json": "output/cyl_v3_aim/summary.json",
     "ladders/aorta_p130_aim.json": "output/aorta_k1_p130_mbe/summary.json",
     "ladders/heart_aim.json": "output/heart_deep/summary.json",
     # The AIM-E ladders run with the solver tolerance matched throughout
@@ -45,7 +50,7 @@ CONTENTS = {
     # mass-balance curve needs: it is the law a G&R simulation run after the
     # prestressing obeys, and at the production tolerance it floors on the
     # solver rather than on the AIM.  See scripts/launch_tight.sh.
-    "ladders/cylinder_aim_e.json": "output/cyl_v2_tight/summary.json",
+    "ladders/cylinder_aim_e.json": "output/cyl_v3_aim_e/summary.json",
     "ladders/aorta_p130_aim_e.json": "output/aorta_k1_p130_tight/summary.json",
     "ladders/heart_aim_e.json": "output/heart_tight/summary.json",
     # the same four at the production tolerance, superseded but kept: they

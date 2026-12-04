@@ -189,12 +189,28 @@ def load(case: str, root: Path, override: str | None = None) -> dict:
         d = json.loads(_find(root, *pre, "thresholds_mbe/summary.json",
                              "thresholds/summary.json",
                              "ladders/cylinder_thresholds.json").read_text())
-        # the nodal variant, to match the aorta run
-        v = d.get("nodal", next(iter(d.values())))
-        return dict(residual=np.asarray(v["residual"], float),
-                    stops=[(s["iteration"], s["residual"], s["equilibrated"])
-                           for s in v["stops"]],
-                    grown=[s.get("grown") for s in v["stops"]],
+        if isinstance(d, dict):
+            # run_thresholds.py's own layout: one entry per fibre-accounting
+            # mode, each with its own trajectory and threshold stops.  Take
+            # the nodal variant, to match the aorta run.
+            v = d.get("nodal", next(iter(d.values())))
+            return dict(residual=np.asarray(v["residual"], float),
+                        stops=[(s["iteration"], s["residual"],
+                                s["equilibrated"]) for s in v["stops"]],
+                        grown=[s.get("grown") for s in v["stops"]],
+                        elastic=False)
+        # run_cylinder_equilibrated.py writes the shared ladder rows, the
+        # same ones the aorta and the heart write
+        rows = d
+        res = _trajectory(rows)
+        if res is None:
+            raise SystemExit(
+                "cylinder: the ladder carries no residual history; "
+                "rerun the AIM phase")
+        return dict(residual=np.asarray(res, float),
+                    stops=[(r["aim_iterations"], r["aim_residual"],
+                            r["equilibrated_max"]) for r in rows],
+                    grown=[r.get("grown_max") for r in rows],
                     elastic=False)
     if case == "aorta":
         rows, traj = _ladder(root, "aorta", *pre,
