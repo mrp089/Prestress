@@ -45,7 +45,7 @@ sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
 CASES = ("cylinder", "aorta", "heart")
-TITLES = {"cylinder": "Idealized cylinder",
+TITLES = {"cylinder": "Idealized aorta",
           "aorta": "@In vivo@ aorta",
           "heart": "@In vivo@ four-chamber heart"}
 # the manuscript binned at 0.005; --binw overrides

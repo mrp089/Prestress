@@ -51,7 +51,12 @@ CASES = ("cylinder", "aorta", "heart")
 # aorta panel is no longer the traction-free wall it used to be.  Both go
 # through txt(), so "in vivo" is marked up for LaTeX and left alone under
 # mathtext, where \textit is not a thing.
-TITLES = {"cylinder": "Idealized cylinder",
+# The cylinder case is titled "Idealized aorta": it is the thick-walled
+# tube standing in for an aorta, with the same elastin and the same fibre
+# families, and naming it so puts it beside the patient-specific one as
+# the idealized version of the same vessel.  The case *key* stays
+# "cylinder" -- it is what --ladder, --max-iteration and the archive use.
+TITLES = {"cylinder": "Idealized aorta",
           "aorta": "@In vivo@ aorta",
           "heart": "@In vivo@ four-chamber heart"}
 SUBTITLES = {"aorta": "130 mmHg, external tissue support 1 kPa/mm",
@@ -77,7 +82,8 @@ LBL_u = r"$\max\Vert\mathbf{u}\Vert$"
 # the bottom row's axis, said in one line: the reader already has "after
 # equilibrated G&R" from the caption, and the two-line label crowded the
 # leftmost panel
-LBL_u_SHORT = (r"spurious $\max\Vert\mathbf{u}\Vert$  $[\mathrm{mm}]$")
+LBL_u_SHORT = (r"Displacement after G\&R  $\Vert\mathbf{u}\Vert$  "
+               r"$[\mathrm{mm}]$")
 
 
 def _find(root: Path, *candidates: str) -> Path:
@@ -661,7 +667,7 @@ def main() -> None:
                 ax.set_xlabel(LBL_U)
                 if col == 0:
                     ax.set_ylabel(txt("after equilibrated G&R:") + "\n"
-                                  + txt("spurious displacement  ")
+                                  + txt("displacement  ")
                                   + LBL_u + txt("  ") + r"$[\mathrm{mm}]$")
                 else:
                     ax.tick_params(labelleft=False)
@@ -728,7 +734,7 @@ def main() -> None:
         if col == 0:
             ax.set_ylabel(LBL_u_SHORT if args.bare else
                           (txt("after equilibrated G&R:") + "\n"
-                           + txt("spurious displacement  ")
+                           + txt("displacement  ")
                            + LBL_u + txt("  ") + r"$[\mathrm{mm}]$"))
         else:
             ax.tick_params(labelleft=False)
