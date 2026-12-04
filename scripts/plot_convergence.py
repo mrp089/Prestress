@@ -54,7 +54,7 @@ CASES = ("cylinder", "aorta", "heart")
 TITLES = {"cylinder": "Idealized cylinder",
           "aorta": "@In vivo@ aorta",
           "heart": "@In vivo@ four-chamber heart"}
-SUBTITLES = {"aorta": "97 mmHg, external tissue support 1 kPa/mm",
+SUBTITLES = {"aorta": "130 mmHg, external tissue support 1 kPa/mm",
              "heart": "Gebauer et al. 2023 mixture"}
 # Gebauer et al. (2023), Sec. 3.1: their own prestress ladder on a prolate
 # spheroid LV, for comparison -- (threshold, iterations, displacement after

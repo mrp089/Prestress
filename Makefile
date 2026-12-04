@@ -35,10 +35,10 @@ figures:
 	$(PYTHON) scripts/plot_convergence.py --root $(DATA) \
 		--cases cylinder aorta heart \
 		--ladder cylinder=ladders/cylinder_aim.json \
-			 aorta=ladders/aorta_p97_aim.json \
+			 aorta=ladders/aorta_p130_aim.json \
 			 heart=ladders/heart_aim.json \
 		--ladder2 cylinder=ladders/cylinder_aim_e.json \
-			  aorta=ladders/aorta_p97_aim_e.json \
+			  aorta=ladders/aorta_p130_aim_e.json \
 			  heart=ladders/heart_aim_e.json \
 		--out $(FIGDIR)/variants.pdf --png
 	$(PYTHON) scripts/plot_convergence.py --root $(DATA) \
