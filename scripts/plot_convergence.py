@@ -163,16 +163,23 @@ def _ladder(root: Path, case: str, *candidates):
 
 
 def _truncate(d: dict, n: int) -> dict:
-    """Keep only the first ``n`` AIM iterates of one loaded ladder.
+    """Cut one loaded ladder at AIM iteration ``n``.
 
     The ladders run well past the point where the residual has settled --
     48 iterates on the cylinder and the aorta -- so that the flat tail is
     measured rather than assumed.  A figure does not need all of it.  This
     cuts the trajectory and the stops together, in place, so the top row's
     curve and the bottom row's markers always come from the same iterates.
+
+    ``n`` is an iteration number on the top row's axis, where 0 is the
+    unprestressed state (``run_aim`` sets ``X_1 = x_target``, so
+    ``residual[0]`` is the error with no prestress at all).  So iteration
+    ``n`` is ladder row ``n + 1``, and cutting at ``n`` keeps ``n + 1``
+    rows and puts a point at ``x = n`` -- the right end of the axis is
+    labelled, the same way the left end is labelled 0.
     """
-    d["residual"] = d["residual"][:n]
-    keep = [i for i, s in enumerate(d["stops"]) if s[0] <= n]
+    d["residual"] = d["residual"][:n + 1]
+    keep = [i for i, s in enumerate(d["stops"]) if s[0] <= n + 1]
     gr = d.get("grown") or []
     if gr:
         d["grown"] = [gr[i] for i in keep if i < len(gr)]
@@ -358,10 +365,12 @@ def main() -> None:
                          "are 1 at J = J_o), so they differ only where the "
                          "solver stops short; see docs/heart.md.")
     ap.add_argument("--max-iteration", type=int, default=None, metavar="N",
-                    help="draw only the first N AIM iterates.  The ladders "
-                         "deliberately run past the point where the residual "
-                         "settles, so the flat tail is measured rather than "
-                         "assumed; the figures do not need all of it.  Cuts "
+                    help="draw AIM iterations 0 to N, 0 being the "
+                         "unprestressed state.  The ladders deliberately run "
+                         "past the point where the residual settles, so the "
+                         "flat tail is measured rather than assumed; the "
+                         "figures do not need all of it.  There is a point "
+                         "at N, so the axis is labelled at both ends.  Cuts "
                          "the trajectory and the stops together, and applies "
                          "to --ladder2 and --frame-from alike, so every "
                          "panel is cut at the same place.")
@@ -628,15 +637,23 @@ def main() -> None:
                 ax.axhline(floor, color=c, lw=0.9 * fs, ls="--", alpha=0.6)
                 floors[case] = floor
             loc = "lower right"
+            # The legend names one reference series, so it is secondary to
+            # the axis labels and need not grow with them: at --font-scale 2
+            # the full-width label is wider than the panel and the box hangs
+            # out past the spine.  Damp it, and tighten the padding.
+            leg_kw = dict(loc=loc, framealpha=0.9,
+                          fontsize=plt.rcParams["legend.fontsize"] * 0.62,
+                          borderpad=0.4, handlelength=1.8,
+                          handletextpad=0.5, borderaxespad=0.5)
             if base == "heart":
                 g = np.array(GEBAUER23_LADDER, float)
                 ax.loglog(g[:, 0], g[:, 2], "--^", color=GEBAUER_COLOR,
                           ms=5.5 * fs, lw=1.5 * fs,
                           label=_emph(txt("Gebauer et al. 2023 "
                                           "(idealized LV)")))
-                ax.legend(loc=loc)
+                ax.legend(**leg_kw)
             elif not args.bare:
-                ax.legend(loc=loc)
+                ax.legend(**leg_kw)
         ax.set_xlim(lo, hi); ax.set_ylim(lo, hi)
         # deliberately the same string as the top row's ylabel:
         # it is the same number, read along a different axis
@@ -663,7 +680,10 @@ def main() -> None:
                          "equilibrated G&R (bottom)") + "\n"
                      + txt("the AIM residual is the top row's y axis and "
                            "the bottom row's x axis"))
-    fig.tight_layout(h_pad=2.2)
+    # h_pad is in font-size units, so it already grows with --font-scale;
+    # 2.2 of a doubled font opens a band of white between the rows wider
+    # than either row's x label needs.  Hold the physical gap roughly fixed.
+    fig.tight_layout(h_pad=2.2 / max(1.0, fs))
     out = save(fig, args.out, png=args.png)
     print(f"wrote {out}" + (f"  (+ .png)" if args.png else ""))
     for case, d in data.items():
