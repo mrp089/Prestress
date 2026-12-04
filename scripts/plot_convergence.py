@@ -133,23 +133,23 @@ def _kv(pairs, what: str) -> dict[str, str]:
     return out
 
 
-def _identity(ax, lo, hi, fs, legend_label=None) -> None:
+def _identity(ax, lo, hi, fs, legend_label=None, labelled=True) -> None:
     """The identity line, named ``1:1`` beside its middle.
 
-    The bottom row's axes are square with equal limits, so the line runs at
-    45 degrees on the page and the label can be set along it.  It is offset
-    perpendicular, up and to the left, because in the AIM-E figure the data
-    lie *on* the identity and a label centred on it would be buried under
-    the markers.
+    Upright, and set in the empty wedge above the line: in the AIM-E figure
+    the data lie *on* the identity, so a label on it would be buried under
+    the markers, and in the AIM figure the floor runs in from the left at
+    mid height.  The upper-left wedge is clear of both in every panel.
     """
     import numpy as _np
     xs = _np.array([lo, hi])
     ax.loglog(xs, xs, "-", color=IDENTITY_COLOR, lw=1.4 * fs,
               label=legend_label)
+    if not labelled:
+        return
     m = 10 ** ((_np.log10(lo) + _np.log10(hi)) / 2)
-    ax.annotate("1:1", xy=(m, m), xytext=(-8 * fs, 8 * fs),
-                textcoords="offset points", rotation=45,
-                rotation_mode="anchor", ha="center", va="bottom",
+    ax.annotate("1:1", xy=(m, m), xytext=(-6 * fs, 6 * fs),
+                textcoords="offset points", ha="right", va="bottom",
                 fontsize=9 * fs, color=IDENTITY_COLOR, zorder=5)
 
 
@@ -634,7 +634,11 @@ def main() -> None:
         ax = axes[1][col]
         if d["elastic"]:
             lo, hi = bot_lim
-            _identity(ax, lo, hi, fs, legend_label="identity")
+            # the panel's own paragraph is centred where the label would
+            # go, and with no ladder to compare there is nothing to read
+            # against the line anyway
+            _identity(ax, lo, hi, fs, legend_label="identity",
+                      labelled=False)
             ax.text(0.5, 0.42,
                     "purely elastic:\nno constrained mixture,\nso no separate "
                     "equilibration.\nThe AIM residual *is*\nthe spurious "
