@@ -136,9 +136,32 @@ def _aorta_case(args):
     families = [dict(c1=mat.c1, c2=mat.c2, lam_dep=mat.lam_dep,
                      phi=mat.phi_per_family) for _ in fibers]
 
-    configs, res = load_iterates(Path(args.ladder))
-    print(f"  aorta: {len(configs)} iterates, "
-          f"final residual {res[-1]:.3e} mm")
+    # The AIM reference is a property of the MATERIAL, not just the image:
+    # a softer elastin needs a smaller reference to reach the same geometry
+    # under the same pressure.  Reusing the c_e = 1000 ladder with c_e = 270
+    # therefore sweeps a reference that belongs to a different problem --
+    # the wall inflates past the image by 40 mmHg and the exponential fibre
+    # law diverges by 60.  So any c_e that is not the ladder's gets its own
+    # AIM-E run here.
+    if args.recompute_aim or args.c_e is not None:
+        from prestress.aim import make_mbe_solver, run_aim
+        feb_kw = dict(rtol=args.rtol, etol=args.etol,
+                      min_residual=args.min_residual, max_ups=args.max_ups,
+                      opt_iter=args.opt_iter, auto_step=True,
+                      laugon=args.laugon, augtol=args.augtol)
+        solve = make_mbe_solver(model, mat, mat.pressure,
+                                Path(args.workdir) / "aim", fibers,
+                                families=families, n_steps=args.n_steps,
+                                **feb_kw)
+        aim = run_aim(model, solve, max_iter=args.max_iter, tol=args.aim_tol)
+        print(f"  aorta AIM-E at c_e {mat.c_e:g} kPa: {aim.iterations} "
+              f"iterations, residual {aim.residual[-1]:.3e} mm")
+        X = aim.configs[-1]
+    else:
+        configs, res = load_iterates(Path(args.ladder))
+        print(f"  aorta: {len(configs)} iterates, "
+              f"final residual {res[-1]:.3e} mm")
+        X = configs[-1]
 
     # With f1 = c*ax + s*circ and f2 = c*ax - s*circ, the sum and difference
     # of the two diagonal families recover the wall's own axes.  This is the
@@ -148,7 +171,7 @@ def _aorta_case(args):
     circ = unit(f1 - f2)
     radial = unit(np.cross(axial, circ))
     frame = {"circumferential": circ, "axial": axial, "radial": radial}
-    return model, mat, fibers, families, configs[-1], mesh.nodes, frame
+    return model, mat, fibers, families, X, mesh.nodes, frame
 
 
 # ------------------------------------------------------------------ sweep
@@ -201,6 +224,13 @@ def main() -> None:
     ap.add_argument("--thickness-frac", type=float, default=0.10)
     ap.add_argument("--k-outer", type=float, default=1.0)
     ap.add_argument("--max-iter", type=int, default=18)
+    ap.add_argument("--aim-tol", type=float, default=1e-3,
+                    help="AIM stopping tolerance when the reference is "
+                         "recomputed; below the floor it is a stall detector")
+    ap.add_argument("--recompute-aim", action="store_true",
+                    help="solve the AIM-E here instead of loading --ladder. "
+                         "Implied by --c-e, because the reference belongs to "
+                         "the material it was solved for.")
     ap.add_argument("--n-steps", type=int, default=10)
     ap.add_argument("--workdir", default=None)
     ap.add_argument("--out", default=None)

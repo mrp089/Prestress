@@ -116,14 +116,15 @@ def main() -> None:
             continue
         names.append(txt("model\n") + rf"$c_e = {label}$")
         vals.append(s)
-    pos = np.arange(len(names) + (0 if args.no_mri else len(MRI)))
-    bx.bar(pos[:len(names)], vals, color="black", width=0.55)
-    for x, v in zip(pos[:len(names)], vals):
+    n_model = len(names)          # names grows below; this must not
+    pos = np.arange(n_model + (0 if args.no_mri else len(MRI)))
+    bx.bar(pos[:n_model], vals, color="black", width=0.55)
+    for x, v in zip(pos[:n_model], vals):
         bx.annotate(txt(f"{v:.1f} %"), xy=(x, v), xytext=(0, 4),
                     textcoords="offset points", ha="center",
                     fontsize=9 * fs)
     for k, (who, (m, sd)) in enumerate(() if args.no_mri else MRI.items()):
-        x = pos[len(names) + k]
+        x = pos[n_model + k]
         bx.bar(x, m, yerr=sd, color="tab:blue", width=0.55,
                error_kw=dict(ecolor="tab:blue", capsize=4 * fs,
                              lw=1.2 * fs))

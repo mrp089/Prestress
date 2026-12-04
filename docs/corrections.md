@@ -279,3 +279,51 @@ the stated `c_e = 1000 kPa`, so **our aorta prestretch is about 3.7x smaller
 than the manuscript reports**. That is a parameter disagreement, not an
 algorithmic one: none of the floor results depend on it, since they compare
 two operators at the same material.
+
+## The prestress reference belongs to the material, not just the image
+
+Sweeping the AIM-E reference through a range of pressures (`scripts/pressure_diameter.py`)
+makes a point that is easy to miss while the material is held fixed: `X*` is
+the solution of an inverse problem *for a given constitutive model*. A softer
+elastin needs a smaller reference to reach the same imaged geometry under the
+same pressure.
+
+Reusing the `c_e = 1000` ladder with `c_e = 270` is therefore not a
+parameter study, it is a different problem's reference handed to the wrong
+material. The sweep shows exactly that:
+
+| p [mmHg] | lambda_c, c_e = 1000 | lambda_c, c_e = 270, reused reference |
+|---|---|---|
+| 0 | 0.9803 | 0.9789 |
+| 20 | 0.9840 | 0.9926 |
+| 40 | 0.9879 | 1.0079 |
+| 60 | 0.9921 | diverged |
+
+By 40 mmHg the soft wall has already inflated past the imaged geometry, and
+by 60 the exponential fibre law runs away. Any `c_e` other than the one the
+ladder was solved for needs its own AIM-E run, which is what `--c-e` now
+triggers.
+
+## The aorta at the stated `c_e` is an order of magnitude too stiff
+
+With its own reference and the matched bulk penalty throughout, the aorta at
+`c_e = 1000` kPa gives, referred to the imaged geometry:
+
+| | circumferential | axial | radial |
+|---|---|---|---|
+| `G_e`, projected onto the wall frame | 1.0197 | 0.9999 | 0.9791 |
+
+and a circumferential strain across pulse pressure (80 to 120 mmHg) of
+**0.89 %**, against cine-MRI values of 11.4 +- 2.2 % in young descending
+aortas and 4.8 % in older ones (Wakeham et al. 2026). The model is a factor
+of 5 stiffer than the stiffest measured cohort and 13 times stiffer than the
+young one, and the gap should be *worse* than it looks, because 0 to 97 mmHg
+runs through the compliant toe region where a real aorta gives most easily.
+
+The projection also quantifies what the sorted histogram costs. The
+manuscript's lambda_1 corresponds to our sorted median of 1.024, but the
+*directed* circumferential stretch is 1.0197: sorting takes the largest
+stretch at each point wherever it happens to point, which biases it upward
+by about a fifth of its deviation from unity. On the cylinder, where the
+principal directions are the wall axes, sorting costs nothing (1.0279 both
+ways).
