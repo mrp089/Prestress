@@ -41,10 +41,14 @@ so a change of convention is one line. The `d` in `d = \theta`,
 
 ## Figures
 
-`figure1.png` is the bitmap embedded in the `.docx` and **cannot be
-regenerated from this repository**; at 247 dpi it is also the one panel under
-what Springer asks for. The rest are built from the archived results in the
-repository root's `data/`, by the scripts the root `Makefile` drives:
+`figure1.tex` is a TikZ drawing, `\input` straight into the float, so it sets
+in the document's own fonts and needs no build step. It replaces the `.docx`
+bitmap, which drew the formulation the paper no longer uses -- `F_in vivo`,
+`F_ef`, `F_effective` and the fiber traction `t^ef`, none of which appear in
+the text. The bitmap is kept in `figures/original/`.
+
+The rest are built from the archived results in the repository root's `data/`,
+by the scripts the root `Makefile` drives:
 
 | file | command |
 |---|---|
@@ -52,8 +56,8 @@ repository root's `data/`, by the scripts the root `Makefile` drives:
 | `figure3{a,b,c}.pdf`, `figure4{a,b,c}{1,2,3}.png` | `scripts/visualize_prestress.py --from-vtu data/vtu/{cylinder,aorta,heart}.vtu` |
 | `figure5.pdf` | `scripts/prestretch_hist.py --root data --cases cylinder aorta heart --no-suptitle --font-scale 2.6 --xlim 0.85 1.20` |
 
-Figures 2, 3 and 5 are vector; figures 3 and 4 carry a volume rendering inside
-them, which stays raster. The `figure4*` panels carry no text at all and are
+Figures 1, 2, 3 and 5 are vector; figures 3 and 4 carry a volume rendering
+inside them, which stays raster. The `figure4*` panels carry no text at all and are
 labelled by the LaTeX tabular that lays them out.
 
 `figure3{a,b,c}` are composed, not screenshotted: `--bar-below` (the default)

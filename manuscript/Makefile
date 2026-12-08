@@ -15,7 +15,8 @@ BIBTEX   ?= bibtex
 MAIN   := manuscript
 BUILD  := build
 STYLE  := style
-FIGS   := $(wildcard figures/*.png) $(wildcard figures/*.pdf)
+FIGS   := $(wildcard figures/*.png) $(wildcard figures/*.pdf) \
+          $(wildcard figures/*.tex)
 
 # The Vancouver bibliography style lives in style/bst/, so nothing has to be
 # installed system-wide.
