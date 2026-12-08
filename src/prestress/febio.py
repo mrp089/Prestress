@@ -75,8 +75,50 @@ class FEModel:
         return len(self.elements)
 
 
-def cylinder_model(mesh: CylinderMesh) -> FEModel:
-    """The idealised vessel: hexahedra, axis-aligned symmetry constraints."""
+def cylinder_top_facets(mesh: CylinderMesh) -> np.ndarray:
+    """The free end's annulus, oriented so its normal points out of the wall.
+
+    Built from the node numbering rather than stored on the mesh, so nothing
+    that already unpacks a ``CylinderMesh`` has to change; the orientation is
+    settled by computing one facet normal instead of by reasoning about the
+    winding, because getting that backwards turns a tether into a squeeze.
+    """
+    geo = mesh.geo
+    nt, nr, nz = geo.n_theta, geo.n_r, geo.n_z
+
+    def nid(it, ir):
+        return ((nz * (nr + 1)) + ir) * nt + (it % nt)
+
+    f = np.array([[nid(it, ir), nid(it + 1, ir),
+                   nid(it + 1, ir + 1), nid(it, ir + 1)]
+                  for ir in range(nr) for it in range(nt)], dtype=int)
+    q = mesh.nodes[f[0]]
+    if np.cross(q[1] - q[0], q[3] - q[0])[2] < 0.0:
+        f = f[:, ::-1]
+    return f
+
+
+def cylinder_model(mesh: CylinderMesh, axial_stress: float = 0.0) -> FEModel:
+    """The idealised vessel: hexahedra, axis-aligned symmetry constraints.
+
+    ``axial_stress`` is the mean axial Cauchy stress carried by the wall at
+    the open end, in kPa, applied as a follower traction on the end annulus.
+    Zero, the default, is the manuscript's cylinder: one end on an axial
+    symmetry plane and the other carrying nothing at all, so the wall is free
+    to shorten under pressure and the axial prestretch comes out below one.
+    A real vessel is held in tension by what it is attached to, and that
+    tether is the one thing that fixes the axial prestretch -- without it the
+    longitudinal component of ``G_e`` is not a prediction of the algorithm
+    but of the boundary condition.
+
+    A positive value pulls, since the sign is taken care of here: FEBio's
+    pressure acts along the inward normal, so a tensile end traction is a
+    negative pressure on an outward-oriented surface.
+    """
+    surfaces, pressures = {}, ()
+    if axial_stress:
+        surfaces = {"end": cylinder_top_facets(mesh)}
+        pressures = (("end", -float(axial_stress)),)
     return FEModel(
         nodes=mesh.nodes, elements=mesh.hexes, facets=mesh.inner_facets,
         elem_type="hex8", facet_type="quad4",
@@ -84,6 +126,7 @@ def cylinder_model(mesh: CylinderMesh) -> FEModel:
         bcs=(("bcx", "fix_x", (1, 0, 0)),
              ("bcy", "fix_y", (0, 1, 0)),
              ("bcz", "fix_z", (0, 0, 1))),
+        surfaces=surfaces, pressures=pressures,
     )
 
 
