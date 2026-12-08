@@ -745,19 +745,24 @@ carry a stiff elastic support (Fig.~\ref{fig:3}C).
   \centering
   \setlength{\tabcolsep}{4pt}
   \begin{tabular}{@{}ccc@{}}
-    \includegraphics[height=2.5in]{figures/figure3a.png} &
-    \includegraphics[height=2.5in]{figures/figure3b.png} &
-    \includegraphics[height=2.5in]{figures/figure3c.png} \\[-2pt]
+    \includegraphics[height=2.5in]{figures/figure3a.pdf} &
+    \includegraphics[height=2.5in]{figures/figure3b.pdf} &
+    \includegraphics[height=2.5in]{figures/figure3c.pdf} \\[-2pt]
     \textbf{A} & \textbf{B} & \textbf{C}
   \end{tabular}
   \caption{Magnitude of the prestress displacement
   $\left\|\tens{u}\right\| = \left\|\tens{x} - \tens{X}_{e}\right\|$ in
   $\mathrm{mm}$ at convergence, drawn on the \textit{in vivo} configuration
   $\tens{x}$ for (\textbf{A}) the cylinder, (\textbf{B}) the aorta and
-  (\textbf{C}) the heart. The color scale is clipped at the $99$th percentile;
-  the maxima are $0.098\unit{mm}$, $3.05\unit{mm}$ and $1.40\unit{mm}$. This
+  (\textbf{C}) the heart, each with its own scale. The scale is clipped just
+  above the $99$th percentile and the arrow marks where it is clipped; the
+  maxima are $0.098\unit{mm}$, $3.05\unit{mm}$ and $1.40\unit{mm}$. This
   is the prestress, not the residual of Fig.~\ref{fig:2}, and it does not go
-  to zero with the iteration.}
+  to zero with the iteration. The gradient along the cylinder is not a
+  gradient of prestretch: its prestretch is uniform, and
+  $\left\|\tens{u}\right\|$ is that uniform stretch integrated from the
+  symmetry plane at the bottom, which is the one place the wall cannot move
+  axially.}
   \label{fig:3}
 \end{figure}
 
@@ -834,10 +839,12 @@ stretches is unchanged.
   integration points of the cylinder (top), the aortic geometry (middle) and
   the myocardium (bottom); bin width $0.001$, counts on a logarithmic scale,
   and one frame for all nine panels. The frame is clipped to
-  $0.90 \le \lambda \le 1.15$ so that the bulk of each distribution stays
-  readable. The dashed line marks the median; each panel prints its own
-  median, its full range, and the number of integration points that fall
-  outside the frame where any do.}
+  $0.85 \le \lambda \le 1.20$ so that the bulk of each distribution stays
+  readable; $141$ of the $1\,271\,692$ integration points fall outside it,
+  all of them in the aorta. The red line marks $\lambda = 1$, the stretch of
+  a constituent that is neither stretched nor compressed, and the dashed
+  line the median; each panel prints its own median, its full range, and the
+  number of integration points that fall outside the frame where any do.}
   \label{fig:5}
 \end{figure}
 

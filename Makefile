@@ -23,6 +23,9 @@ MAXIT  ?= --max-iteration cylinder=15 heart=15 aorta=35
 # Publication type: these run the full text width, so the labels can carry
 # more than the one-column default plotstyle sets.
 FONTSC ?= --font-scale 2.0
+# the frame Fig. 5 is printed with; a handful of folded wedges at the
+# aortic branch junctions otherwise stretch it to 3.1
+XLIM  ?= --xlim 0.85 1.20
 URL    ?=
 
 CASES := cylinder aorta heart
@@ -52,7 +55,7 @@ figures:
 			  aorta=ladders/aorta_p130_aim_e.json \
 			  heart=ladders/heart_aim_e.json \
 		--out $(FIGDIR)/variants.pdf --png
-	$(PYTHON) scripts/prestretch_hist.py --root $(DATA) \
+	$(PYTHON) scripts/prestretch_hist.py --root $(DATA) $(XLIM) \
 		--out-fig $(FIGDIR)/prestretch.pdf --png
 	$(PYTHON) scripts/plot_convergence.py --root $(DATA) --bare \
 		$(MAXIT) $(FONTSC) \

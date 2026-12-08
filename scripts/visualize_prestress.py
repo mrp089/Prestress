@@ -217,6 +217,91 @@ def to_cells(values_gp: np.ndarray) -> np.ndarray:
     return values_gp.mean(axis=1)
 
 
+
+def nice_ticks(vmax: float, n: int = 4):
+    """A round top and an even ladder of ticks for a 0..vmax colour bar.
+
+    The 99th percentile of a displacement field is a number like
+    0.0974 mm, and a bar labelled 0.0974 says nothing a reader can hold on
+    to.  Round the top up to the next 1/2/2.5/5 step so the labels come out
+    as 0, 0.025, 0.05, 0.075, 0.1 -- the top of the scale moves by at most
+    one step, which is a change in the clip level, not in the data.
+    """
+    import math
+    if not np.isfinite(vmax) or vmax <= 0:
+        return 1.0, np.array([0.0, 1.0])
+    mag = 10.0 ** math.floor(math.log10(vmax / max(n, 1)))
+    best = None
+    for decade in (mag, mag * 10.0):
+        for m in (1.0, 2.0, 2.5, 5.0):
+            step = m * decade
+            k = int(math.ceil(vmax / step - 1e-12))
+            if not 3 <= k <= n + 2:
+                continue
+            top = k * step
+            # smallest top wins, so the scale is clipped as little as the
+            # ladder allows; between equal tops, the fewer labels
+            if best is None or (top, k) < best[:2]:
+                best = (top, k, step)
+    if best is None:                       # nothing on the ladder fitted
+        step = mag
+        k = int(math.ceil(vmax / step))
+        best = (k * step, k, step)
+    top, _, step = best
+    return top, np.arange(0.0, top + 0.5 * step, step)
+
+
+def compose_bar(png: Path, out_pdf: Path, cmap: str, vmax: float,
+                ticks, label: str, height_in: float = 2.5,
+                min_width: float = 2.0, extend: str = "max") -> None:
+    """Put the rendered model over a horizontal colour bar, in LaTeX type.
+
+    VTK draws its scalar bar into the raster, in its own font, at whatever
+    pixel size the off-screen window happened to be.  On a page beside a
+    LaTeX caption that reads as a screenshot.  Here the model stays a
+    raster -- it is a rendering, and nothing is gained by vectorising a
+    shaded surface -- and everything with a letter or a digit in it is
+    redrawn by matplotlib under the manuscript's own preamble, so the bar's
+    numerals are the caption's numerals.  The figure is written at its
+    printed size, so 9 pt here is 9 pt on the page.
+    """
+    from prestress.plotstyle import use
+
+    use(quiet=True)
+    import matplotlib.pyplot as plt
+    from matplotlib import cm, colors
+
+    im = plt.imread(png)
+    h, w = im.shape[:2]
+    bar_block = 0.21                      # of the printed height, for the bar
+    img_w = height_in * (1.0 - bar_block) * (w / h)
+    # A tall narrow model (the aorta) would otherwise leave a colour bar an
+    # inch wide with five numbers on it.  The bar sets a floor on the panel
+    # width and the model is centred over it.
+    fig_w = max(img_w, min_width)
+    fig = plt.figure(figsize=(fig_w, height_in))
+    ax = fig.add_axes(((1.0 - img_w / fig_w) / 2.0, bar_block,
+                       img_w / fig_w, 1.0 - bar_block))
+    ax.imshow(im, interpolation="antialiased")
+    ax.set_axis_off()
+
+    cax = fig.add_axes((0.10, 0.135, 0.80, 0.050))
+    cb = fig.colorbar(cm.ScalarMappable(norm=colors.Normalize(0.0, vmax),
+                                        cmap=cmap),
+                      cax=cax, orientation="horizontal", ticks=ticks,
+                      extend=extend)
+    cb.set_label(label, labelpad=1.0)
+    cb.outline.set_linewidth(0.6)
+    cax.tick_params(length=2.0, width=0.6, pad=1.5)
+    # written at exactly `height_in`, with no tight bounding box: the whole
+    # point is that \includegraphics[height=2.5in] scales it by one, so the
+    # 9 pt set here is 9 pt on the page
+    out_pdf = Path(out_pdf).with_suffix(".pdf")
+    out_pdf.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out_pdf, bbox_inches=None, pad_inches=0.0)
+    plt.close(fig)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--case", choices=["cylinder", "aorta", "heart"],
@@ -246,6 +331,22 @@ def main() -> None:
                          "A panel printed two inches wide needs labels "
                          "several times the screen default to stay "
                          "legible.")
+    ap.add_argument("--bar-below", dest="bar_below", action="store_true",
+                    default=True,
+                    help="draw the colour bar under the model in matplotlib, "
+                         "in the manuscript's own font, and write the panel "
+                         "as a PDF (default)")
+    ap.add_argument("--bar-right", dest="bar_below", action="store_false",
+                    help="keep VTK's vertical bar inside the render instead")
+    ap.add_argument("--bar-ticks", type=int, default=4,
+                    help="number of steps on the colour bar; the top is "
+                         "rounded up to a round number of them")
+    ap.add_argument("--panel-min-width", type=float, default=2.0,
+                    help="floor on the composed panel's printed width, in "
+                         "inches, so a tall model still gets a readable bar")
+    ap.add_argument("--panel-height", type=float, default=2.5,
+                    help="printed height of the composed panel, in inches, "
+                         "so its type comes out at the manuscript's size")
     ap.add_argument("--margin", type=int, default=6,
                     help="white pixels kept around the cropped model")
     ap.add_argument("--line-width", type=float, default=7.0)
@@ -426,26 +527,44 @@ def main() -> None:
     win = (int(900 * args.render_scale), int(1100 * args.render_scale))
 
     # --- panel 1: displacement ---------------------------------------------
+    p99 = float(np.percentile(umag, 99))
+    top, ticks = nice_ticks(p99, args.bar_ticks)
+    clim = (0.0, top if args.bar_below else p99)
     pl = pv.Plotter(off_screen=True, window_size=win)
-    clim = (0.0, float(np.percentile(umag, 99)))
     # The scalar bar's font is set in pixels, so it shrinks against the render
     # as `--render-scale` grows and again when the figure is placed at a few
     # inches on a page.  Tie it to both: `--bar-scale` is how many times
-    # larger than the screen default the printed labels have to be.
+    # larger than the screen default the printed labels have to be.  With
+    # `--bar-below` the bar is not VTK's at all, so none of this applies.
     bar_f = args.render_scale * args.bar_scale
+    bar_kw = {} if args.bar_below else dict(
+        scalar_bar_args=dict(title="|u|  [mm]", vertical=True,
+                             position_x=0.84, position_y=0.25,
+                             height=0.5, width=0.06,
+                             title_font_size=int(18 * bar_f),
+                             label_font_size=int(15 * bar_f)))
     pl.add_mesh(surf, scalars="|u| [mm]", cmap="viridis", clim=clim,
                 above_color="#fde725", smooth_shading=True,
-                scalar_bar_args=dict(title="|u|  [mm]", vertical=True,
-                                     position_x=0.84, position_y=0.25,
-                                     height=0.5, width=0.06,
-                                     title_font_size=int(18 * bar_f),
-                                     label_font_size=int(15 * bar_f)))
+                show_scalar_bar=not args.bar_below, **bar_kw)
     pl.add_mesh(surf.copy(), color="k", style="wireframe", opacity=0.06)
     pl.background_color = "white"
     set_cam(pl)
     png_u = out.with_name(out.name + "_displacement.png")
     pl.screenshot(str(png_u))
     pl.close()
+    pdf_u = None
+    if args.bar_below:
+        # with VTK's bar gone the render is model and nothing else, so it
+        # crops like the direction panels do
+        _crop_png(png_u, margin=args.margin)
+        pdf_u = png_u.with_suffix(".pdf")
+        compose_bar(png_u, pdf_u, "viridis", top, ticks,
+                    r"$\left\|\tens{u}\right\|$" + "  " + r"$[\mathrm{mm}]$",
+                    height_in=args.panel_height,
+                    min_width=args.panel_min_width,
+                    extend="max" if umag.max() > top * (1 + 1e-9) else "neither")
+        print(f"  colour bar: 0 to {top:g} mm in {len(ticks) - 1} steps "
+              f"(99th percentile {p99:.4g}, max {umag.max():.4g})")
 
     # --- panels 2-4: one per principal direction ----------------------------
     # length is amplified about lambda = 1, because the stretches live within
@@ -541,7 +660,7 @@ def main() -> None:
     plt.close(fig)
 
     grid.save(str(out.with_suffix(".vtu")), binary=True)
-    print(f"wrote {png_u}")
+    print(f"wrote {pdf_u or png_u}")
     for p in dir_pngs:
         print(f"      {p}")
     print(f"      {png_h}  (+ .pdf)")

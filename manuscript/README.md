@@ -202,14 +202,25 @@ Figures 2-5 are regenerated from the archived results in the repository root's
 | file | script | source |
 |---|---|---|
 | `figure2.pdf` | `scripts/plot_convergence.py --no-suptitle --cases cylinder aorta heart` | `data/ladders/{cylinder,aorta_p130,heart}_aim_e.json`. Pass the matching `_aim.json` to `--ladder2` to put the fiber-load runs back as open symbols |
-| `figure3a.png`, `figure4a{1,2,3}.png` | `scripts/visualize_prestress.py --case cylinder --npz output/cyl_v3_aim_e/aim_e_final.npz --bar-scale 2.4` | the mixture fixed point of the cylinder run |
-| `figure3b.png`, `figure4b{1,2,3}.png` | `scripts/visualize_prestress.py --case aorta --npz output/aorta_k1_p130_tight/aim_e_final.npz --bar-scale 2.4` | the mixture fixed point of the 130 mmHg aorta run |
-| `figure3c.png`, `figure4c{1,2,3}.png` | `scripts/visualize_prestress.py --case heart --npz output/heart_tight/aim_e_final.npz --bar-scale 2.4` | the mixture fixed point of the heart run |
-| `figure5.pdf` | `scripts/prestretch_hist.py --cases cylinder aorta heart --no-suptitle --font-scale 2.6 --xlim 0.90 1.15` | `data/prestretch_{cylinder,aorta,heart}.npz` |
+| `figure3a.pdf`, `figure4a{1,2,3}.png` | `scripts/visualize_prestress.py --from-vtu data/vtu/cylinder.vtu` | the mixture fixed point of the cylinder run |
+| `figure3b.pdf`, `figure4b{1,2,3}.png` | `scripts/visualize_prestress.py --from-vtu data/vtu/aorta.vtu` | the mixture fixed point of the 130 mmHg aorta run |
+| `figure3c.pdf`, `figure4c{1,2,3}.png` | `scripts/visualize_prestress.py --from-vtu data/vtu/heart.vtu` | the mixture fixed point of the heart run |
+| `figure5.pdf` | `scripts/prestretch_hist.py --cases cylinder aorta heart --no-suptitle --font-scale 2.6 --xlim 0.85 1.20` | `data/prestretch_{cylinder,aorta,heart}.npz` |
 
-The 3D panels are cropped to the ink before they go in; `figure3a/b` keep their
-colour bar, `figure4*` carry no text at all and are labelled by the LaTeX
-tabular that lays them out.
+The 3D panels are cropped to the ink before they go in. `figure4*` carry no
+text at all and are labelled by the LaTeX tabular that lays them out.
+
+`figure3{a,b,c}` are PDFs, not PNGs, and the colour bar under each model is
+not VTK's. `--bar-below` (on by default) renders the model with no bar, crops
+it, and composes it in matplotlib over a horizontal bar drawn under the
+manuscript's own preamble, so the bar's numerals are the caption's numerals
+and the whole panel is vector except the shaded surface itself. The panel is
+written at exactly `--panel-height` inches -- 2.5, which is the height the
+`\includegraphics` in `manuscript.tex` asks for -- so the type lands on the
+page at the 9 pt it was set at; change one and change the other. The top of
+each scale is rounded up to a round multiple of a 1/2/2.5/5 step just above
+the 99th percentile, and the bar carries an arrow where values run past it.
+`--bar-right` puts VTK's old vertical bar back.
 
 ### Which run each panel comes from
 

@@ -39,12 +39,15 @@ import sys
 from pathlib import Path
 
 import numpy as np
+from matplotlib.ticker import MultipleLocator
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
 CASES = ("cylinder", "aorta", "heart")
+#: the colour of the lambda = 1 reference line
+UNITY = "#c0392b"
 TITLES = {"cylinder": "Idealized aorta",
           "aorta": "@In vivo@ aorta",
           "heart": "@In vivo@ four-chamber heart"}
@@ -208,10 +211,20 @@ def draw(args) -> None:
     for i, (case, lam) in enumerate(data.items()):
         for j in range(3):
             ax = axes[i][j]
-            ax.hist(lam[:, j], bins=edges, color="black")
+            ax.set_axisbelow(True)
+            ax.grid(True, which="major", color="0.85", lw=0.5 * fs,
+                    zorder=0)
+            ax.grid(True, which="minor", color="0.93",
+                    lw=0.4 * fs, zorder=0)
+            ax.hist(lam[:, j], bins=edges, color="black", zorder=2)
             med = float(np.median(lam[:, j]))
-            # the median is the number the manuscript quotes per panel
-            ax.axvline(med, color="black", ls="--", lw=1.2 * fs, alpha=0.6)
+            # lambda = 1 is the only number on this axis with a meaning of
+            # its own -- a constituent neither stretched nor compressed --
+            # so it is drawn, in colour, on every panel; the median is the
+            # number the manuscript quotes, so it is drawn too, dashed.
+            ax.axvline(1.0, color=UNITY, lw=0.9 * fs, zorder=3)
+            ax.axvline(med, color="black", ls="--", lw=1.2 * fs, alpha=0.6,
+                       zorder=4)
             n_out = int(((lam[:, j] < edges[0])
                          | (lam[:, j] > edges[-1])).sum())
             note = (f"median {med:.3f}\n"
@@ -249,6 +262,20 @@ def draw(args) -> None:
         axes[i][0].set_ylim(0.6, peak * 300)
         # the geometry, once per row, on the left-hand panel
         axes[i][0].set_xlim(edges[0], edges[-1])
+        # A tick ladder that always lands on 1.000, so the unity line is a
+        # labelled gridline too.  Labels every 0.10 and gridlines every 0.05:
+        # nine panels at this font size cannot carry a label every 0.05
+        # without the numbers running into each other.
+        axes[i][0].xaxis.set_major_locator(MultipleLocator(0.10))
+        axes[i][0].xaxis.set_minor_locator(MultipleLocator(0.05))
+        if i == nrow - 1:
+            # the only tick label that means something on its own; red ties
+            # it to the line drawn at the same place in every panel
+            fig.canvas.draw()
+            for ax in axes[i]:
+                for t in ax.get_xticklabels():
+                    if abs(t.get_position()[0] - 1.0) < 1e-9:
+                        t.set_color(UNITY)
         axes[i][0].annotate(
             _emph(txt(titles[case])), xy=(-0.30, 0.5),
             xycoords="axes fraction", rotation=90, ha="center", va="center",
