@@ -35,7 +35,11 @@ CONTENTS = {
     # in the archive would let a reader tell the two apart.
     "vtu/aorta.vtu": "output/aorta_k1_p130_tight/fig_prestress_aorta.vtu",
     "vtu/aorta_p97_aim.vtu": "output/aorta/fig_prestress_aorta.vtu",
-    "vtu/heart.vtu": "output/heart/fig_prestress_heart.vtu",
+    # Same story as the aorta: the heart is published from heart_tight, the
+    # AIM-E run behind its ladder and its prestretch histogram.  The earlier
+    # field under output/heart/ is kept beside it.
+    "vtu/heart.vtu": "output/heart_tight/fig_prestress_heart.vtu",
+    "vtu/heart_earlier_aim.vtu": "output/heart/fig_prestress_heart.vtu",
     # The ladders behind today's figures: each geometry solved twice, once
     # with the AIM iterating on elastin alone (the manuscript's black box)
     # and once on the mixture itself.  The aorta is published at 130 mmHg
@@ -77,6 +81,7 @@ CONTENTS = {
     "ladders/heart_equilibrated.json": "output/heart_equil/summary.json",
     "aim/cylinder_aim.npz": "output/cylinder/aim_paper.npz",
     "aim/aorta_aim_e.npz": "output/aorta_k1_p130_tight/aim_e_final.npz",
+    "aim/heart_aim_e.npz": "output/heart_tight/aim_e_final.npz",
     "aim/heart_aim.npz": "output/heart/aim_heart.npz",
 }
 

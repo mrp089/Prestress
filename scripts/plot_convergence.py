@@ -78,11 +78,18 @@ GEBAUER_COLOR = "#d62728"
 # expands to and is the one spelling both LaTeX and mathtext understand, so
 # the axis and Eq. (14) set the same glyphs either way.
 LBL_U = r"AIM residual  $\max\Vert\mathbf{U}\Vert$  $[\mathrm{mm}]$"
-LBL_u = r"$\max\Vert\mathbf{u}\Vert$"
+# The bottom row is a residual too -- how far the mixture drifts from the
+# imaged geometry once it is allowed to equilibrate, rather than after one
+# forward solve -- so it carries U with a subscript, not u.  u is the
+# prestress itself, x - X_e, which Fig. 3 draws and which does NOT go to
+# zero: confusing the two makes the millimetres of Fig. 3 look like a
+# failure to converge.
+LBL_u = r"$\max\Vert\mathbf{U}_{\mathrm{G\&R}}\Vert$"
 # the bottom row's axis, said in one line: the reader already has "after
 # equilibrated G&R" from the caption, and the two-line label crowded the
 # leftmost panel
-LBL_u_SHORT = (r"Displacement after G\&R  $\max\Vert\mathbf{u}\Vert$  "
+LBL_u_SHORT = (r"Residual after G\&R  "
+               r"$\max\Vert\mathbf{U}_{\mathrm{G\&R}}\Vert$  "
                r"$[\mathrm{mm}]$")
 
 
@@ -672,7 +679,7 @@ def main() -> None:
                 ax.set_xlabel(LBL_U)
                 if col == 0:
                     ax.set_ylabel(txt("after equilibrated G&R:") + "\n"
-                                  + txt("displacement  ")
+                                  + txt("residual  ")
                                   + LBL_u + txt("  ") + r"$[\mathrm{mm}]$")
                 else:
                     ax.tick_params(labelleft=False)
@@ -739,7 +746,7 @@ def main() -> None:
         if col == 0:
             ax.set_ylabel(LBL_u_SHORT if args.bare else
                           (txt("after equilibrated G&R:") + "\n"
-                           + txt("displacement  ")
+                           + txt("residual  ")
                            + LBL_u + txt("  ") + r"$[\mathrm{mm}]$"))
         else:
             ax.tick_params(labelleft=False)
