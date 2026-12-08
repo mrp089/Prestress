@@ -417,6 +417,11 @@ def main() -> None:
                          "line, no mass-balance squares.  The one legend left "
                          "is the Gebauer et al. comparison, which is the only "
                          "series a reader cannot infer from the axes.")
+    ap.add_argument("--no-suptitle", action="store_true",
+                    help="drop the overall title, keeping everything else "
+                         "--bare would also drop.  A figure printed with a "
+                         "caption under it does not want the caption's "
+                         "sentence repeated above the axes as well.")
     ap.add_argument("--top-only", action="store_true",
                     help="just the AIM convergence row; useful while the "
                          "equilibrations that fill the bottom row are still "
@@ -744,7 +749,7 @@ def main() -> None:
         for ax in row:
             ax.set_box_aspect(1)
 
-    if args.bare:
+    if args.bare or args.no_suptitle:
         pass
     elif args.top_only:
         fig.suptitle(txt("AIM convergence"))

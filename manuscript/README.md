@@ -33,7 +33,8 @@ PDFs never drift apart. `make help` lists the rest.
 |---|---|
 | `manuscript.tex` | the whole article, one file |
 | `references.bib` | the 29 references, keys `ref01` … `ref29` = numbers [1] … [29] |
-| `figures/figure1-5.png` | the five figures, extracted from the .docx unchanged |
+| `figures/` | figure 1 as extracted from the .docx; figures 2-5 regenerated from this repository's AIM-E results |
+| `figures/original/` | figures 2-5 as extracted from the .docx, kept for reference |
 | `style/bst/sn-vancouver-num.bst` | Springer's Vancouver numbered style |
 | `Makefile` | build, submission build, watch, latexdiff, re-fetch the `.bst` |
 
@@ -97,8 +98,9 @@ explaining why the operator being iterated has to be the one that defines
 mechanobiological equilibrium), four sentences of the Discussion, the
 Conclusion, and the Figure 1 caption. Everything else is untouched.
 
-**Results §3 and Figures 2–5 have not been rerun.** They are still the numbers
-of the elastin-load AIM, and a `%% TODO` in the source says so.
+Results §3 and Figures 2-5 were then rerun from this repository's AIM-E
+results; see **Figures** below for which run each panel comes from, and for
+the one panel group that is still waiting on a cluster rerun.
 
 Figure 1 is also unchanged. Its decomposition still holds — elastin carries the
 difference between the *in vivo* nodal force and the fiber nodal force — but
@@ -178,31 +180,63 @@ the text. Nothing can be done about that short of redrawing it.
 
 ## Figures
 
-`figures/figure1-5.png` are the bitmaps embedded in the .docx, at their original
-resolution, unmodified.
+`figures/figure1.png` is the bitmap embedded in the .docx, at its original
+resolution, unmodified. **It cannot be regenerated from this repository**, and
+it still draws the additive split of the elastin-load AIM; see the `%% NOTE`
+above the float in `manuscript.tex`. The originals of figures 2-5 are kept in
+`figures/original/`.
 
-**They cannot be regenerated from this repository.** The code here is a
-*re-implementation* of the method (see the root `README.md`), and it does not
-reproduce the manuscript's numbers: the manuscript reports the cylinder
-converging to 3.7 × 10⁻⁹ mm after 26 iterations and the aorta to
-4.2 × 10⁻⁶ mm after 67, where this repository's cylinder reaches
-8.57 × 10⁻¹² mm in 11 iterations (18 on the current mesh) and its aorta in 19.
-The panels `scripts/plot_convergence.py` and `scripts/visualize_prestress.py`
-draw are the analogous figures for a different computation, not these.
-Vector originals have to come from the authors.
+Figures 2-5 are regenerated from the archived results in the repository root's
+`data/`, by the same scripts the root `Makefile` drives:
 
-At `width=\textwidth`, now 6.50 in on letter paper with 1 in margins, the
-embedded bitmaps land at:
-
-| | pixels | effective |
+| file | script | source |
 |---|---|---|
-| figure 1 (schematic) | 1604 × 944 | **247 dpi** |
-| figure 2 (convergence) | 2000 × 1086 | 308 dpi |
-| figure 3 (residuals, 3D) | 1441 × 631 | **222 dpi** |
-| figure 4 (prestretch glyphs, 3D) | 1499 × 1107 | **231 dpi** |
-| figure 5 (histograms) | 11411 × 6471 | 1756 dpi |
+| `figure2.pdf` | `scripts/plot_convergence.py --no-suptitle --cases cylinder aorta` | `data/ladders/{cylinder,aorta_p130}_aim_e.json` and the matching `_aim.json` |
+| `figure3a.png`, `figure4a{1,2,3}.png` | `scripts/visualize_prestress.py --case cylinder --npz output/cyl_v3_aim_e/aim_e_final.npz --bar-scale 2.4` | the AIM-E fixed point of the cylinder run |
+| `figure3b.png`, `figure4b{1,2,3}.png` | `scripts/visualize_prestress.py --from-vtu data/vtu/aorta.vtu --bar-scale 2.4` | the archived aortic field |
+| `figure5.pdf` | `scripts/prestretch_hist.py --cases cylinder aorta --no-suptitle --font-scale 2.6` | `data/prestretch_{cylinder,aorta}.npz` |
 
-The wider text block costs about 50 dpi against the old journal layout, so
-figures 1, 3 and 4 are now under the 300 dpi that Springer asks for. Figures 1,
-2 and 5 are line art and want vector PDF; figures 3 and 4 are volume renderings
-and will stay raster, so those two want a re-render at print size.
+The 3D panels are cropped to the ink before they go in; `figure3a/b` keep their
+colour bar, `figure4*` carry no text at all and are labelled by the LaTeX
+tabular that lays them out.
+
+### Which run each panel comes from
+
+The cylinder is consistent throughout: ladder, displacement, glyphs and
+histograms are all the AIM-E run at `c_e = 260 kPa` and 120 mmHg.
+
+**The aorta is not, yet.** Figure 2's aortic ladder is the 130 mmHg AIM-E run.
+Figures 3B, the bottom row of 4 and the bottom row of 5 are the 97 mmHg
+configuration of the earlier elastin-load AIM, which is the only aortic field
+archived on this machine -- `data/vtu/aorta.vtu` is built from
+`output/p97/aim_nodal.npz`, and its displacement reproduces `x - X` from that
+file exactly. The aortic prestretch medians quoted in §3 are therefore 97 mmHg
+values. A `%% TODO` above the Figure 3 float says the same thing. Re-extract
+the fields from the 130 mmHg AIM-E iterates on the cluster and redraw those
+three panel groups.
+
+### Elastin modulus
+
+Table 1 now lists two values of `c_e`. Table 1 of the Word manuscript lists
+only `1000 kPa`, cited to a study of the human ascending aorta, while `c1` and
+`c2` come from the mouse descending thoracic aorta -- the vessel the cylinder
+models. At `1000 kPa` the analytical solution does not return the unloaded
+dimensions the manuscript itself reports; at `260 kPa` it does, to three
+figures. The cylinder here therefore runs at `260 kPa` and the aorta at
+`1000 kPa`. See `docs/corrections.md` §1.
+
+### Resolution
+
+Figures 2 and 5 are now vector PDF. Figure 1 is still the .docx bitmap, and
+figures 3 and 4 are volume renderings, so those stay raster:
+
+| | pixels | placed at | effective |
+|---|---|---|---|
+| figure 1 (schematic) | 1604 x 944 | 6.50 in wide | **247 dpi** |
+| figure 3a (cylinder) | 1199 x 1696 | 3.10 in tall | 547 dpi |
+| figure 3b (aorta) | 1360 x 2067 | 3.10 in tall | 667 dpi |
+| figure 4a* (cylinder) | 864 x 2107 | 2.35 in tall | 897 dpi |
+| figure 4b* (aorta) | 921 x 2047 | 2.35 in tall | 871 dpi |
+
+Only figure 1 is now under the 300 dpi Springer asks for, and it is the one
+panel that has to be redrawn anyway.

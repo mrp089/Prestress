@@ -194,6 +194,11 @@ def draw(args) -> None:
     edges = np.arange(np.floor(lo / bw) * bw,
                       np.ceil(hi / bw) * bw + bw, bw)
 
+    titles = dict(TITLES)
+    for spec in (args.title or []):
+        k, _, v = spec.partition("=")
+        titles[k] = v
+
     nrow = len(data)
     fig, axes = plt.subplots(nrow, 3, figsize=(4.6 * 3, 3.2 * nrow),
                              squeeze=False, sharex="all", sharey="row")
@@ -226,14 +231,17 @@ def draw(args) -> None:
         # the geometry, once per row, on the left-hand panel
         axes[i][0].set_xlim(edges[0], edges[-1])
         axes[i][0].annotate(
-            _emph(txt(TITLES[case])), xy=(-0.30, 0.5),
+            _emph(txt(titles[case])), xy=(-0.30, 0.5),
             xycoords="axes fraction", rotation=90, ha="center", va="center",
             fontsize=plt.rcParams["axes.titlesize"])
 
-    fig.suptitle(txt("Principal stretches of the elastin prestretch ")
-                 + r"$\mathbf{G}_{e}$"
-                 + txt(", prestressed elements only"))
-    fig.tight_layout(rect=(0.02, 0, 1, 0.96))
+    if args.no_suptitle:
+        fig.tight_layout(rect=(0.02, 0, 1, 1))
+    else:
+        fig.suptitle(txt("Principal stretches of the elastin prestretch ")
+                     + r"$\mathbf{G}_{e}$"
+                     + txt(", prestressed elements only"))
+        fig.tight_layout(rect=(0.02, 0, 1, 0.96))
     out = Path(args.out_fig)
     save(fig, out, png=args.png)
     print(f"wrote {out}" + ("  (+ .png)" if args.png else ""))
@@ -268,6 +276,12 @@ def main() -> None:
     ap.add_argument("--cases", nargs="+", default=list(CASES))
     ap.add_argument("--out-fig", default="output/fig_prestretch.pdf")
     ap.add_argument("--png", action="store_true")
+    ap.add_argument("--title", nargs="*", metavar="CASE=TEXT",
+                    help="override a row label; the defaults are the "
+                         "names the convergence figure uses")
+    ap.add_argument("--no-suptitle", action="store_true",
+                    help="drop the overall title, for a figure that "
+                         "is printed with a caption under it")
     ap.add_argument("--font-scale", type=float, default=1.4)
     ap.add_argument("--binw", type=float, default=0.001,
                     help="histogram bin width (the manuscript used 0.005)")

@@ -240,6 +240,12 @@ def main() -> None:
                     help="multiplies the off-screen window, so the "
                          "direction figures come out at print "
                          "resolution rather than screen resolution")
+    ap.add_argument("--bar-scale", type=float, default=1.0,
+                    help="enlarge the displacement panel's scalar-bar "
+                         "text by this factor, on top of --render-scale. "
+                         "A panel printed two inches wide needs labels "
+                         "several times the screen default to stay "
+                         "legible.")
     ap.add_argument("--margin", type=int, default=6,
                     help="white pixels kept around the cropped model")
     ap.add_argument("--line-width", type=float, default=7.0)
@@ -420,14 +426,20 @@ def main() -> None:
     win = (int(900 * args.render_scale), int(1100 * args.render_scale))
 
     # --- panel 1: displacement ---------------------------------------------
-    pl = pv.Plotter(off_screen=True, window_size=(900, 1100))
+    pl = pv.Plotter(off_screen=True, window_size=win)
     clim = (0.0, float(np.percentile(umag, 99)))
+    # The scalar bar's font is set in pixels, so it shrinks against the render
+    # as `--render-scale` grows and again when the figure is placed at a few
+    # inches on a page.  Tie it to both: `--bar-scale` is how many times
+    # larger than the screen default the printed labels have to be.
+    bar_f = args.render_scale * args.bar_scale
     pl.add_mesh(surf, scalars="|u| [mm]", cmap="viridis", clim=clim,
                 above_color="#fde725", smooth_shading=True,
-                scalar_bar_args=dict(title="|u|  [mm]  (99 %)", vertical=True,
-                                     position_x=0.86, position_y=0.25,
-                                     height=0.5, width=0.05,
-                                     title_font_size=18, label_font_size=15))
+                scalar_bar_args=dict(title="|u|  [mm]", vertical=True,
+                                     position_x=0.84, position_y=0.25,
+                                     height=0.5, width=0.06,
+                                     title_font_size=int(18 * bar_f),
+                                     label_font_size=int(15 * bar_f)))
     pl.add_mesh(surf.copy(), color="k", style="wireframe", opacity=0.06)
     pl.background_color = "white"
     set_cam(pl)
