@@ -73,14 +73,49 @@ second paragraph of the Introduction, after [10]. To keep the published
 numbering, `manuscript.tex` opens with a `\nocite{ref01,…,ref29}` that pins the
 order. It has to stay the first citation-producing command in the file.
 
+## The AIM-E revision
+
+The source no longer matches `Prestress_20261112_MRP.docx`. The method it
+describes is now **AIM-E**: the AIM iterates on the mixture itself instead of
+on an elastin model loaded by an effective traction assembled once on the
+imaged geometry. `git show c4f6643:manuscript/manuscript.tex` is the last
+verbatim translation, and `make diff OLD=<that file>` renders the change.
+
+What moved, in the source:
+
+| | |
+|---|---|
+| Eq. 3 | was the body-force split `∇·σ_t^e + Σ f^ef = 0`; is now the prescribed homeostatic fiber stress `σ_t^ef = φ_ef (J_o/J) σ_h^ef n⊗n`, with `n = G_e m / ‖G_e m‖` |
+| old Eq. 7 | **deleted** — it lumped the fiber stress into a surface traction. 14 numbered equations became 13, and everything after it renumbered |
+| Eq. 8 (was 8) | discretizes Eq. 6 with both stresses in the volume integral |
+| Eq. 9 (was 9) | `T_a` now carries the fiber stress; `F_a` is the *in vivo* traction alone |
+| Algorithm 1 | a new line updates `J_o = det(∂x/∂X^k)` each iteration; the solve takes `t_ivo` and the mixture, not `t_effective` |
+
+Text changed where it asserted the elastin-only forward model: one paragraph of
+the Introduction, the Methods lead, §2.3 (which gained two paragraphs
+explaining why the operator being iterated has to be the one that defines
+mechanobiological equilibrium), four sentences of the Discussion, the
+Conclusion, and the Figure 1 caption. Everything else is untouched.
+
+**Results §3 and Figures 2–5 have not been rerun.** They are still the numbers
+of the elastin-load AIM, and a `%% TODO` in the source says so.
+
+Figure 1 is also unchanged. Its decomposition still holds — elastin carries the
+difference between the *in vivo* nodal force and the fiber nodal force — but
+the figure gives no hint that under AIM-E that difference is re-formed on the
+current configuration at every iteration, which the caption now states.
+
 ## How faithful the translation is
 
-The body text is verbatim: every character of the Word document's running text
+*This section describes the translation as it stood before the AIM-E revision
+above.*
+
+The body text was verbatim: every character of the Word document's running text
 was diffed against the LaTeX source, and the built PDF was diffed against it
 again. Nothing was added, dropped or reworded — typos and all (e.g. "we
 generalize our tissue's hyperelastic material behavior as comprising", "This
 goes on to show that the method is not restricted to tissue compositions"). All
-14 numbered equations, both tables, all 5 figures and all 61 citations carry
+14 numbered equations, both tables, all 5 figures and all 61 citations carried
 over, with the same numbers.
 
 What differs from the Word document:

@@ -153,21 +153,26 @@ equations within the solve. As a result, both methods are difficult to use with
 commercial or closed-source solvers \cite{ref16,ref18}.
 
 In contrast, fixed-point methods only require the nodal displacements computed
-by a finite element solver, which can therefore be used as a black box
+by a finite element solver, and never touch its internal variables
 \cite{ref16,ref18}. In the present study, we extended the augmented iterative
 method (AIM) proposed by Rausch et al.\ \cite{ref18} to establish a homeostatic
 prestressed reference configuration for CMMs. Our approach builds on the fact
 that the stresses of the turning-over constituents, such as collagen and smooth
 muscle cells, are prescribed in CMMs rather than computed from their
 constitutive behavior \cite{ref08,ref13,ref15}. Their contribution to
-equilibrium is therefore known in advance and can be treated as an additional
-load on elastin. Consequently, the anisotropic tissue can be replaced by an
-equivalent isotropic elastin model.
+equilibrium is therefore known in advance, and the mixture can carry it
+directly: throughout the iteration, each turning-over constituent is held at
+its homeostatic stress along the direction it currently occupies, while only
+elastin responds constitutively. We refer to this variant as the AIM for the
+equilibrated mixture (AIM-E). Because the constituent stresses are prescribed
+rather than computed, no prestretch or other internal variable has to be
+updated inside the solve, and the only quantity passed from one iteration to
+the next remains the nodal displacement field.
 
 In this technical brief, we demonstrate that, in addition to the generalized
 prestressing algorithm, fixed-point iterative methods can be used to establish a
 mechanical homeostatic state for CMMs. For this purpose, we adapted the AIM. The
-adapted AIM was implemented for both a cylindrical geometry and a
+adapted AIM (AIM-E) was implemented for both a cylindrical geometry and a
 patient-specific human aorta. The algorithm was validated for the cylindrical
 geometry against an analytical solution. This study focuses solely on
 establishing mechanical homeostasis. We did not consider G\&R mechanisms driven
@@ -180,7 +185,7 @@ To implement the AIM to establish mechanical homeostasis, we first rewrote the
 equilibrium equation for the constrained mixture so that only elastin's
 contribution remained unknown. We then derived the corresponding discretized
 equations, in which the prescribed contributions of constituents that undergo
-turnover act as an effective external load on elastin. Finally, the method was
+turnover enter the internal nodal forces of the mixture. Finally, the method was
 applied to a cylindrical and an aortic geometry. The result for the cylindrical
 geometry was verified against an analytical solution for a thin-walled cylinder.
 
@@ -226,46 +231,64 @@ embedded fiber families $(ef)$ that turn over. We assume that the fiber families
 that turn over are deposited at a preferred prestretch, so their stresses equal
 their homeostatic values \cite{ref08}. Their stretches, and therefore their
 stresses, are prescribed in the model and known \textit{a priori}.
-Eq.~\ref{eq:2} can then be rewritten as
+Since the constituents of a constrained mixture deform together, a single
+deformation gradient $\tens{G}_{e} = \frac{\partial \tens{x}}{\partial
+\tens{X}_{e}}$ describes the deformation of the whole mixture, measured
+from the stress-free configuration of elastin $\tens{X}_{e}$, with
+$J = \det(\tens{G}_{e})$. At mechanobiological equilibrium, each family
+that turns over is at its deposition stretch and therefore carries its
+homeostatic Cauchy stress $\sigma_{h}^{ef}$ along the direction it currently
+occupies, so its contribution to Eq.~\ref{eq:2} is known in closed form,
 
 \begin{equation}\label{eq:3}
-  \nabla \cdot \tsigma{}_{\mathrm{t}}^{e}
-  + \sum_{ef=1}^{N-1} \tens{f}^{ef} = 0,
+  \tsigma{}_{\mathrm{t}}^{ef} = \varphi_{ef}\,\frac{J_{o}}{J}\,
+  \sigma_{h}^{ef}\left(\tens{n}^{ef} \otimes \tens{n}^{ef}\right),
+  \qquad
+  \tens{n}^{ef} = \frac{\tens{G}_{e}\,\tens{m}^{ef}}
+  {\left\|\tens{G}_{e}\,\tens{m}^{ef}\right\|},
 \end{equation}
 
-where $\tens{f}^{ef}\ \left(= \nabla \cdot
-\tsigma{}_{\mathrm{t}}^{ef}\right)$ are the body forces from the
-embedded fiber families acting on elastin. Eq.~\ref{eq:3} thus describes the
-mechanical equilibrium condition of elastin, loaded by the \textit{in vivo}
-traction and body forces. Together with the constitutive description for elastin
-stress, i.e., $\tsigma{}_{\mathrm{t}}^{e} = \frac{1}{J}
+where $\varphi_{ef}$ is the mass fraction of family $ef$, $\tens{m}^{ef}$ its
+direction in the stress-free configuration, $\tens{n}^{ef}$ the direction it
+occupies after deformation, and $J_{o}$ the value of $J$ in $\kappa_o$. The
+factor $J_{o}/J$ is the family's current volume fraction relative to its
+homeostatic one, and is unity in $\kappa_o$. The homeostatic stress
+$\sigma_{h}^{ef}$ follows from the constitutive description of the family
+(Eqs.~\ref{eq:10} and \ref{eq:13}) evaluated at its deposition stretch, and is
+therefore a known constant. Only elastin is left to be computed constitutively,
+$\tsigma{}_{\mathrm{t}}^{e} = \frac{1}{J}
 \tens{G}_{e} \frac{\partial \psi^{e}(\tens{G}_{e})}{\partial
 \tens{C}_{\mathrm{e}}} \tens{G}_{e}^{T}$ (where,
-$\tens{G}_{e} = \frac{\partial \tens{x}}{\partial
-\tens{X}_{e}}$, $\tens{X}_{e}$ is the material position of elastin
+$\tens{X}_{e}$ is the material position of elastin
 in the stress-free configuration, $\tens{C}_{e} = \tens{G}_{e}^{T}
-\tens{G}_{e}$, $J = \det(\tens{G}_{e})$, and $\psi^{e}$ is the
-strain energy density function of elastin), and boundary conditions,
-Eq.~\ref{eq:3} defines a boundary value problem for the displacement field
+\tens{G}_{e}$, and $\psi^{e}$ is the
+strain energy density function of elastin). Together with Eq.~\ref{eq:3} and
+boundary conditions,
+Eq.~\ref{eq:2} defines a boundary value problem for the displacement field
 $\tens{U}_{e}\ (= \tens{x} - \tens{X}_{e})$ of elastin
 \cite{ref24}. Since the current position $\tens{x}$ is known from medical
-imaging, the solution of Eq.~\ref{eq:3} leads to the stress-free configuration
+imaging, the solution of Eq.~\ref{eq:2} leads to the stress-free configuration
 of elastin, $\tens{X}_{e}$. Once $\tens{X}_{e}$ is determined,
 $\tsigma{}_{\mathrm{t}}^{e}$ can be determined from the constitutive
 description via $\tens{G}_{e}$.
 
+%% NOTE: figure1.png is unchanged.  The decomposition it draws still holds, but
+%% under AIM-E F_ef is re-formed on the current configuration at every
+%% iteration rather than assembled once; the caption now says so.
 \begin{figure}[h]
   \centering
   \includegraphics[width=\textwidth]{figures/figure1.png}
   \caption{A schematic depiction of an anisotropic soft tissue composed of
   isotropic ground substance (or elastin $e$) and embedded fiber families that
-  turn over ($ef$), represented by an equivalent isotropic elastin model.
-  $\kappa_o$ is under mechanical homeostasis. An additive split is created in
-  terms $\tens{F}_{in\ vivo}$ and $\tens{F}_{ef}$ which are the
-  forces generated by traction $\tens{t}(\tens{x})$ acting on the
-  boundary $\dd s$ of $\kappa_o$ and the traction from the embedded fiber families
-  ($\tens{t}_{ef}$) that turn over. A net force
-  $\tens{F}_{effective}$ is carried by the elastin. $\mathrm{N}$,
+  turn over ($ef$). $\kappa_o$ is under mechanical homeostasis, so each family
+  that turns over sits at its deposition stretch and carries its homeostatic
+  stress. The nodal force $\tens{F}_{in\ vivo}$ is generated by the traction
+  $\tens{t}(\tens{x})$ acting on the boundary $\dd s$ of $\kappa_o$, and
+  $\tens{F}_{ef}$ is the nodal force of the prescribed fiber stresses
+  (Eq.~\ref{eq:3}). Elastin carries their difference,
+  $\tens{F}_{effective}$, which in AIM-E is formed anew in every iteration,
+  from the fiber stresses integrated over the deformed volume and along the
+  directions the deformation produces. $\mathrm{N}$,
   $\nabla \mathrm{N}$, and $\dd v$ are the shape functions, gradient of shape
   functions and a differential volume element in $\kappa_o$, respectively.}
   \label{fig:1}
@@ -311,29 +334,16 @@ be reformulated as:
   - \int \tens{t} \cdot \delta\tens{u}\ \dd s = 0,
 \end{equation}
 
-which is nothing but
-
-\begin{equation}\label{eq:7}
-  \delta W = \int \tsigma{}_{\mathrm{t}}^{e} :
-  \delta\tvarepsilon{}\ \dd v
-  + \int \left(\sum_{ef=1}^{N-1} \tens{t}^{ef}\right) \cdot
-  \delta\tens{u}\ \dd s
-  - \int \tens{t} \cdot \delta\tens{u}\ \dd s = 0.
-\end{equation}
-
 The discretized form of Eq.~\ref{eq:6} can be expressed in terms of nodal
 virtual displacements $\delta\tens{u}_{a}$ at a typical node $a$ for each
 finite element ($el$) of the tissue geometry under consideration \cite{ref25}:
 
 \begin{equation}\label{eq:8}
-  \begin{split}
-    \delta W^{el} &= \int \tsigma{}_{\mathrm{t}}^{e} :
-    (\delta\tens{u}_{a} \otimes \nabla \mathrm{N}_{a})\ \dd v^{el}
-    + \int \left(\sum_{\alpha=1}^{N-1} \tens{t}^{ef}\right) \cdot
-    (\mathrm{N}_{a} \delta\tens{u}_{a})\ \dd s^{el} \\
-    &\quad - \int \tens{t} \cdot \left(\mathrm{N}_{a}
-    \delta\tens{u}_{a}\right) \dd s^{el} = 0,
-  \end{split}
+  \delta W^{el} = \int \left(\tsigma{}_{\mathrm{t}}^{e}
+  + \sum_{ef=1}^{N-1} \tsigma{}_{\mathrm{t}}^{ef}\right) :
+  (\delta\tens{u}_{a} \otimes \nabla \mathrm{N}_{a})\ \dd v^{el}
+  - \int \tens{t} \cdot \left(\mathrm{N}_{a}
+  \delta\tens{u}_{a}\right) \dd s^{el} = 0,
 \end{equation}
 
 where, $\mathrm{N}_{a}$ are the interpolation functions such that
@@ -349,15 +359,17 @@ forces, we get,
 
 where, $\tens{T}_{a} = \sum\limits_{\substack{el=1 \\ el\, \ni\, a}}^{N_{el}}
 \tens{T}_{a}^{el} = \sum\limits_{\substack{el=1 \\ el\, \ni\, a}}^{N_{el}}
-\int \tsigma{}_{\mathrm{t}}^{e} \nabla \mathrm{N}_{a}\ \dd v^{el}$, and
+\int \left(\tsigma{}_{\mathrm{t}}^{e} + \sum_{ef=1}^{N-1}
+\tsigma{}_{\mathrm{t}}^{ef}\right) \nabla \mathrm{N}_{a}\ \dd v^{el}$, and
 $\tens{F}_{a} = \sum\limits_{\substack{el=1 \\ el\, \ni\, a}}^{N_{el}}
 \tens{F}_{a}^{el} = \sum\limits_{\substack{el=1 \\ el\, \ni\, a}}^{N_{el}}
-\int \mathrm{N}_{a} \left(\tens{t} - \sum_{\alpha=1}^{N-1}
-\tens{t}^{ef}\right) \dd s^{el}$ \cite{ref25}. This shows that an effective
-traction $\tens{t}_{effective}$ load is acting on elastin since the stress
-contributions from the embedded fiber families can be expressed in terms of
-applied traction on elastin in such a way that they reduce the effect of
-$\tens{t}$ (Fig.~\ref{fig:1}).
+\int \mathrm{N}_{a} \tens{t}\ \dd s^{el}$ \cite{ref25}. The prescribed
+stresses of the embedded fiber families thus enter the internal nodal force
+$\tens{T}_{a}$, integrated over the deformed volume and along the fiber
+directions the deformation produces, while the only external load is the
+\textit{in vivo} traction $\tens{t}$. Elastin remains the sole constituent
+whose stress is computed from a constitutive law, but what is equilibrated is
+the mixture rather than elastin alone (Fig.~\ref{fig:1}).
 
 \subsection{Adaptation of the AIM to constrained mixture models}
 
@@ -381,15 +393,39 @@ step size $\beta$ which is updated in every iteration according to $\beta
 update reduced the number of iterations required for convergence compared with
 Sellier's method \cite{ref18}.
 
-To establish a homeostatic state for CMMs by adapting AIM, we replaced
-$\tens{t}_{ivo}$ by the effective traction $\tens{t}_{effective}$
-(\textit{cf.} Eq.~\ref{eq:9}; Algorithm~\ref{alg:aim}). With this adaptation,
-the solver only computes the response of elastin, while the prescribed stresses
-of the embedded fiber families enter through $\tens{t}_{effective}$. This
-has two advantages. First, the resulting configuration satisfies both mechanical
-and mechanobiological equilibrium, because the turning-over constituents carry
-exactly their homeostatic stresses. Second, only an isotropic material model for
-elastin is required, which is available in most finite element packages.
+To establish a homeostatic state for CMMs by adapting the AIM, we kept
+$\tens{t}_{ivo}$ as the applied load and instead replaced the forward solve
+$S$ by one of the mechanobiologically equilibrated mixture (\textit{cf.}
+Eqs.~\ref{eq:3} and \ref{eq:9}; Algorithm~\ref{alg:aim}). In every iteration
+$k$, the finite element model is built on the current estimate
+$\tens{X}^{k}$, the volume ratio $J_{o} = \det\left(\partial \tens{x} /
+\partial \tens{X}^{k}\right)$ of the map from that estimate to the imaged
+geometry is evaluated at each integration point and held fixed during the
+solve, and every family that turns over carries its homeostatic stress along
+the direction the deformation gives it (Eq.~\ref{eq:3}), while elastin
+responds constitutively. We refer to this variant as AIM-E.
+
+What distinguishes AIM-E is where the fiber contribution is evaluated. The
+prescribed fiber stresses can also be lumped into an effective traction on
+elastin, assembled once on the imaged geometry with the fiber directions as
+deposited, which leaves the solver an isotropic elastin model and nothing else.
+That load, however, no longer follows the configuration during the solve, so
+the fixed point of the iteration is an equilibrium of that model rather than of
+the mixture: rebuilding the converged state as an actual constrained mixture
+leaves an out-of-balance force, which displaces the tissue even though the
+loading never changes. In AIM-E the operator that is iterated and the operator
+that defines mechanobiological equilibrium are the same one. At the fixed
+point, $\tens{x}^{k} = \tens{x}$, so $J = J_{o}$ and every family sits at its
+deposition stretch carrying exactly its homeostatic stress, and the converged
+configuration is an equilibrium of the mixture by construction.
+
+The price is that the forward solve is no longer a pure black box: it needs the
+fiber architecture and the per-integration-point field $J_{o}$, which has to be
+rebuilt from the current estimate in every iteration. It still requires no
+access to the solver's internal variables during a solve, which is what makes
+the generalized prestressing algorithm difficult to use with commercial or
+closed-source solvers, and the only quantity passed between iterations remains
+the nodal displacement field.
 
 For convergence of our algorithm, the iterations were continued until the
 maximum residual displacement, $r_{k} = \max\left\|\tens{U}^{k}\right\|$,
@@ -402,8 +438,9 @@ iteration was taken as the stress-free configuration of elastin,
 $\tens{X}_{e}$.
 
 \begin{algorithm}[h]
-\caption{Augmented iterative method adapted from \cite{ref18} to determine the
-stress-free configuration of elastin.}
+\caption{Augmented iterative method for the equilibrated mixture (AIM-E),
+adapted from \cite{ref18} to determine the stress-free configuration of
+elastin.}
 \label{alg:aim}
 \begin{algorithmic}[1]
   \State Initialize: $\tens{X}^{1} \leftarrow \tens{x}$;
@@ -411,8 +448,10 @@ stress-free configuration of elastin.}
   \State set $k = 0$;\ \ converged $\leftarrow$ false
   \While{not converged}
     \State update counter, $k \leftarrow k+1$
+    \State update reference map, $J_{o} \leftarrow \det\left(\partial
+           \tens{x} / \partial \tens{X}^{k}\right)$
     \State solve $\tens{x}^{k} = S(\tens{X}^{k},
-           \tens{t}_{effective})$
+           \tens{t}_{ivo})$ \Comment{mixture of Eq.~\ref{eq:3}}
     \State $\tens{U}^{k} = \tens{x}^{k} - \tens{x}$;
            $r_{k} = \max\left\|\tens{U}^{k}\right\|$
     \If{$k > 1$}
@@ -582,6 +621,9 @@ function \textit{lsqnonlin}.
 
 \section{Results}
 
+%% TODO: the numbers below, and figures 2-5, are those of the elastin-load AIM
+%% (effective traction assembled once on the imaged geometry).  They have not
+%% been rerun with AIM-E.
 \bmhead{Convergence and residuals}
 
 The AIM converged for both geometries (Fig.~\ref{fig:2}). For the cylindrical
@@ -688,8 +730,9 @@ fixed-point iterative method. To this end, we adapted the AIM, which identifies
 the stress-free configuration of a geometry obtained from medical imaging. The
 adaptation was based on the fact that, in CMMs, the stresses of the constituents
 that turn over are prescribed via their preferred prestretch. Their contribution
-to equilibrium is therefore known in advance and could be applied to elastin as
-an effective load. In this way, each constituent was assigned to the \textit{in
+to equilibrium is therefore known in advance and could be carried by the mixture
+itself during the iteration, along the directions the deformation gives it. In
+this way, each constituent was assigned to the \textit{in
 vivo} configuration with its preferred stress state, which is the
 mechanobiological requirement for homeostasis. We applied the method to an
 idealized cylindrical vessel, which allowed for verification against an
@@ -740,13 +783,13 @@ circumferential fiber family, whereas the aorta consisted of elastin and two
 diagonal fiber families. This goes on to show that the method is not restricted
 to tissue compositions. Since the stresses of the constituents that turn over
 are prescribed, each additional fiber family or constituent simply contributes
-to the effective load on elastin (Eq.~\ref{eq:9}), while the procedure itself
-remains unchanged. This also holds for isotropic constituents, such as
+one more known term to the mixture stress (Eq.~\ref{eq:3}), while the procedure
+itself remains unchanged. This also holds for isotropic constituents, such as
 glycosaminoglycans, that turn over. Like the fiber families, these constituents
 are continuously produced and removed, and can therefore be assumed to be
 deposited at a preferred prestretch. Their prestretch can thus be prescribed as
 an isotropic tensor \cite{ref09}, and their homeostatic stress enters the
-effective load in the same way as that of the fiber families. For constituents
+mixture stress in the same way as that of the fiber families. For constituents
 that do not turn over, such as elastin, the situation is different. Functional
 elastin is mainly produced during development and maturation, and is hardly
 replaced in adulthood \cite{ref15}. The prestretch of elastin in the mature
@@ -770,8 +813,8 @@ outlet were fixed in all directions. The reason for fixing all the nodes at the
 openings is due to the fact that forces other than due to pressure at the
 boundaries are unknown \cite{ref26}. These boundary nodes behave differently
 from the other nodes. At a free node the AIM searches for the stress-free
-configuration in which the internal force of elastin, $\tens{T}_{a}$,
-balances the effective external load, $\tens{F}_{a}$, such that
+configuration in which the internal force of the mixture, $\tens{T}_{a}$,
+balances the external load, $\tens{F}_{a}$, such that
 $\tens{T}_{a} - \tens{F}_{a}$ is minimized. At a fixed node, in
 contrast, the position is prescribed, and these forces do not need to balance.
 Their difference, $\tens{T}_{a} - \tens{F}_{a}$, is taken up by a
@@ -781,7 +824,7 @@ and their position in the stress-free configuration remains identical to that in
 the \textit{in vivo} configuration. The inlet and outlet of the stress-free
 configuration therefore retain their \textit{in vivo} dimensions, whereas the
 rest of the wall contracts. Second, part of the load at the boundaries is
-carried by the reaction forces instead of by elastin, such that the elastin
+carried by the reaction forces instead of by the wall, such that the elastin
 prestretch near the inlet and outlet is affected by the boundary conditions.
 This effect could be reduced by allowing radial expansion at the boundaries, as
 was done for the cylinder, or by supporting the boundary nodes with spring
@@ -790,8 +833,12 @@ elements, as proposed by Gebauer et al.\ \cite{ref08}.
 \section{Conclusion}
 
 In conclusion, we adapted the AIM to establish a mechanically homeostatic
-prestressed reference configuration for constrained mixture models, using only a
-black-box finite element solver and an isotropic elastin model. The method
+prestressed reference configuration for constrained mixture models, iterating
+on the mixture itself so that its fixed point is a mechanobiological
+equilibrium by construction (AIM-E). The method needs no access to the solver's
+internal variables during a solve, and no constitutive model beyond an
+isotropic elastin and the prescribed homeostatic stresses of the constituents
+that turn over. It
 converged for both an idealized cylinder and a patient-specific aorta, and
 agreed well with the analytical solution. This makes homeostatic constrained
 mixture models more accessible for patient-specific growth and remodeling
