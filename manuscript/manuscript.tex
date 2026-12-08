@@ -89,7 +89,8 @@ prestressed reference configuration for constrained mixture modeling}
 %%====================================================================%%
 \nocite{ref01,ref02,ref03,ref04,ref05,ref06,ref07,ref08,ref09,ref10,
         ref11,ref12,ref13,ref14,ref15,ref16,ref17,ref18,ref19,ref20,
-        ref21,ref22,ref23,ref24,ref25,ref26,ref27,ref28,ref29,ref30}
+        ref21,ref22,ref23,ref24,ref25,ref26,ref27,ref28,ref29,ref30,
+        ref31,ref32}
 
 \maketitle
 
@@ -515,7 +516,12 @@ the axial direction, in line with the diagonal fiber families used for aortic
 tissue \cite{ref27,ref28}. These fiber families were included to obtain a more
 physiological representation of the aortic wall than the single circumferential
 family used for verification. All nodes on the inlet, outlet and branch-end
-surfaces were fixed in all directions.
+surfaces were fixed in all directions. The adventitia carried a Robin
+condition $\tens{t} = -k\,\tens{u}$ along the surface normal, with
+$k = 1\unit{kPa/mm}$, standing for the tissue surrounding the vessel
+\cite{ref31,ref32}. Without it, the only support for a long unclamped span
+such as the descending aorta is the fixed ring at each end, and its soft
+bending modes are unrestrained.
 
 \bmhead{Constitutive behavior and mechanical equilibrium}
 
