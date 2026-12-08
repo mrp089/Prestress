@@ -27,7 +27,12 @@ from pathlib import Path
 
 # published path -> source, relative to the repository root
 CONTENTS = {
-    "vtu/cylinder.vtu": "output/cylinder/fig_prestress_cylinder.vtu",
+    # The cylinder at c_e = 260 kPa, which is the run behind its ladder, its
+    # prestretch histogram and Figs. 3A and 4A.  The c_e = 1000 kPa field that
+    # used to be published here is kept beside it: Table 1 quotes 1000 kPa,
+    # and the two answer different questions (docs/corrections.md Sec. 1).
+    "vtu/cylinder.vtu": "output/cyl_v3_aim_e/fig_prestress_cylinder.vtu",
+    "vtu/cylinder_ce1000.vtu": "output/cylinder/fig_prestress_cylinder.vtu",
     # The aorta is published from the 130 mmHg AIM-E run, the same one the
     # ladder below and Figs. 3B, 4 (bottom) and 5 (bottom) come from.  The
     # 97 mmHg elastin-load field that used to sit here is kept beside it:
@@ -79,6 +84,7 @@ CONTENTS = {
     "ladders/aorta_equilibrated.json": "output/aorta_equil/summary.json",
     "ladders/heart_summary.json": "output/heart/summary_heart.json",
     "ladders/heart_equilibrated.json": "output/heart_equil/summary.json",
+    "aim/cylinder_aim_e.npz": "output/cyl_v3_aim_e/aim_e_final.npz",
     "aim/cylinder_aim.npz": "output/cylinder/aim_paper.npz",
     "aim/aorta_aim_e.npz": "output/aorta_k1_p130_tight/aim_e_final.npz",
     "aim/heart_aim_e.npz": "output/heart_tight/aim_e_final.npz",

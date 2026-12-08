@@ -100,6 +100,7 @@ mirror or an institutional copy works without editing the code.
 | `vtu/<case>.vtu` | mesh, displacement, the three principal stretches and their directions, the exclusion mask |
 | `vtu/aorta_p97_aim.vtu` | the aorta as it was before December 2026: 97 mmHg, the AIM iterating on elastin alone |
 | `vtu/heart_earlier_aim.vtu` | the heart field the figures used before December 2026 |
+| `vtu/cylinder_ce1000.vtu` | the cylinder at Table 1's `c_e = 1000` kPa, which the figures do not use |
 | `ladders/<case>_aim.json` | the AIM iterating on elastin alone, the manuscript's black box |
 | `ladders/<case>_aim_e.json` | the AIM iterating on the mixture itself |
 | `ladders/aorta_p130_*.json` | the same pair at the higher pressure |
@@ -119,10 +120,15 @@ The older `ladders/cylinder_thresholds.json`, `aorta_equilibrated.json`,
 `plot_convergence.py` names them as fallback candidates; the figures no
 longer use them.
 
-**One thing to know before reading the cylinder panels.** The `.vtu` carries
-the cylinder at the Table 1 stiffness, `c_e = 1000` kPa, where the
-circumferential prestretch is 1.028. `prestretch_cylinder.npz` carries it at
-`c_e = 260` kPa, the value three independent routes imply the manuscript
-actually used (`docs/corrections.md`), where the same stretch is 1.107. The
-two disagree because they are answering different questions, not because one
-is wrong: `make figures` draws both.
+**One thing to know before reading the cylinder panels.** There are two
+cylinders in the archive, and they are not the same run. `vtu/cylinder.vtu`
+and `prestretch_cylinder.npz` are both at `c_e = 260` kPa, the value three
+independent routes imply the manuscript actually used
+(`docs/corrections.md` Sec. 1), where the circumferential prestretch is
+1.107; that is the pair the figures are drawn from.
+`vtu/cylinder_ce1000.vtu` is the same geometry at Table 1's quoted
+`c_e = 1000` kPa, where the same stretch is 1.028. The two disagree because
+they answer different questions, not because one is wrong, so both are
+packed. Until December 2026 the 1000 kPa field was published as
+`vtu/cylinder.vtu`, which meant the archive could not redraw Figs. 3A and 4A;
+it now can.

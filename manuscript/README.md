@@ -204,7 +204,11 @@ tabular that lays them out.
 ### Which run each panel comes from
 
 The cylinder is consistent throughout: ladder, displacement, glyphs and
-histograms are all the AIM-E run at `c_e = 260 kPa` and 120 mmHg.
+histograms are all the AIM-E run at `c_e = 260 kPa` and 120 mmHg,
+`output/cyl_v3_aim_e`. The published archive carries that run too; until
+December 2026 it carried the `c_e = 1000 kPa` cylinder instead, so it could
+not redraw 3A or 4A. Both are packed now, the 1000 kPa one as
+`vtu/cylinder_ce1000.vtu`.
 
 So are the aorta and the heart. Every aortic panel -- the ladder in 2, the
 displacement in 3B, the glyphs in the middle row of 4 and the histograms in
