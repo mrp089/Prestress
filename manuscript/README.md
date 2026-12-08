@@ -193,7 +193,7 @@ Figures 2-5 are regenerated from the archived results in the repository root's
 |---|---|---|
 | `figure2.pdf` | `scripts/plot_convergence.py --no-suptitle --cases cylinder aorta` | `data/ladders/{cylinder,aorta_p130}_aim_e.json` and the matching `_aim.json` |
 | `figure3a.png`, `figure4a{1,2,3}.png` | `scripts/visualize_prestress.py --case cylinder --npz output/cyl_v3_aim_e/aim_e_final.npz --bar-scale 2.4` | the AIM-E fixed point of the cylinder run |
-| `figure3b.png`, `figure4b{1,2,3}.png` | `scripts/visualize_prestress.py --from-vtu data/vtu/aorta.vtu --bar-scale 2.4` | the archived aortic field |
+| `figure3b.png`, `figure4b{1,2,3}.png` | `scripts/visualize_prestress.py --case aorta --npz output/aorta_k1_p130_tight/aim_e_final.npz --bar-scale 2.4` | the AIM-E fixed point of the 130 mmHg aorta run |
 | `figure5.pdf` | `scripts/prestretch_hist.py --cases cylinder aorta --no-suptitle --font-scale 2.6` | `data/prestretch_{cylinder,aorta}.npz` |
 
 The 3D panels are cropped to the ink before they go in; `figure3a/b` keep their
@@ -205,15 +205,22 @@ tabular that lays them out.
 The cylinder is consistent throughout: ladder, displacement, glyphs and
 histograms are all the AIM-E run at `c_e = 260 kPa` and 120 mmHg.
 
-**The aorta is not, yet.** Figure 2's aortic ladder is the 130 mmHg AIM-E run.
-Figures 3B, the bottom row of 4 and the bottom row of 5 are the 97 mmHg
-configuration of the earlier elastin-load AIM, which is the only aortic field
-archived on this machine -- `data/vtu/aorta.vtu` is built from
-`output/p97/aim_nodal.npz`, and its displacement reproduces `x - X` from that
-file exactly. The aortic prestretch medians quoted in §3 are therefore 97 mmHg
-values. A `%% TODO` above the Figure 3 float says the same thing. Re-extract
-the fields from the 130 mmHg AIM-E iterates on the cluster and redraw those
-three panel groups.
+The aorta now is too. Every aortic panel -- the ladder in 2, the
+displacement in 3B, the glyphs in the bottom row of 4 and the histograms in
+the bottom row of 5 -- comes from the same 130 mmHg AIM-E run,
+`output/aorta_k1_p130_tight`, at `c_e = 1000 kPa` with the Robin support
+`k = 1 kPa/mm`. `scripts/pull_aorta_p130.sh` brings its `iterates.npz` down
+from the cluster and redraws all of it; only that one file has to travel,
+because the wall rebuilds locally from the VMR surface and the cached ray-cast
+radius node for node.
+
+It was not always so. Until December 2026 those three panel groups were the
+97 mmHg configuration of the earlier elastin-load AIM -- `data/vtu/aorta.vtu`,
+built from `output/p97/aim_nodal.npz` -- which was then the only aortic field
+archived on this machine. That archive is still there, and
+`--from-vtu data/vtu/aorta.vtu` still replays it. The prestretch medians it
+gives (1.024, 0.998, 0.978) are the 97 mmHg values the manuscript used to
+quote; the 130 mmHg run gives 1.033, 0.998, 0.970.
 
 ### Elastin modulus
 
@@ -233,10 +240,10 @@ figures 3 and 4 are volume renderings, so those stay raster:
 | | pixels | placed at | effective |
 |---|---|---|---|
 | figure 1 (schematic) | 1604 x 944 | 6.50 in wide | **247 dpi** |
-| figure 3a (cylinder) | 1199 x 1696 | 3.10 in tall | 547 dpi |
-| figure 3b (aorta) | 1360 x 2067 | 3.10 in tall | 667 dpi |
+| figure 3a (cylinder) | 1183 x 1696 | 3.10 in tall | 547 dpi |
+| figure 3b (aorta) | 1303 x 2067 | 3.10 in tall | 667 dpi |
 | figure 4a* (cylinder) | 864 x 2107 | 2.35 in tall | 897 dpi |
-| figure 4b* (aorta) | 921 x 2047 | 2.35 in tall | 871 dpi |
+| figure 4b* (aorta) | ~920 x 2055 | 2.35 in tall | 875 dpi |
 
 Only figure 1 is now under the 300 dpi Springer asks for, and it is the one
 panel that has to be redrawn anyway.

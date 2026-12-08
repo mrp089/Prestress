@@ -98,11 +98,18 @@ mirror or an institutional copy works without editing the code.
 | published path | what |
 |---|---|
 | `vtu/<case>.vtu` | mesh, displacement, the three principal stretches and their directions, the exclusion mask |
+| `vtu/aorta_p97_aim.vtu` | the aorta as it was before December 2026: 97 mmHg, the AIM iterating on elastin alone |
 | `ladders/<case>_aim.json` | the AIM iterating on elastin alone, the manuscript's black box |
 | `ladders/<case>_aim_e.json` | the AIM iterating on the mixture itself |
 | `ladders/aorta_p130_*.json` | the same pair at the higher pressure |
 | `prestretch_<case>.npz` | principal stretches of `G_e` at every integration point |
 | `aim/*.npz` | reference configurations and residual histories, to recompute rather than replay |
+
+`vtu/aorta.vtu` is the 130 mmHg AIM-E run, the same one `ladders/aorta_p130_aim_e.json`
+and `prestretch_aorta.npz` come from and the one Figs. 3B, 4 (bottom) and 5
+(bottom) show. Its 97 mmHg predecessor is packed beside it under its own name
+rather than dropped, because nothing else in the archive distinguishes them
+and the earlier figures were drawn from it.
 
 The older `ladders/cylinder_thresholds.json`, `aorta_equilibrated.json`,
 `heart_summary.json` and `heart_equilibrated.json` are still packed because

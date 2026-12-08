@@ -28,7 +28,13 @@ from pathlib import Path
 # published path -> source, relative to the repository root
 CONTENTS = {
     "vtu/cylinder.vtu": "output/cylinder/fig_prestress_cylinder.vtu",
-    "vtu/aorta.vtu": "output/aorta/fig_prestress_aorta.vtu",
+    # The aorta is published from the 130 mmHg AIM-E run, the same one the
+    # ladder below and Figs. 3B, 4 (bottom) and 5 (bottom) come from.  The
+    # 97 mmHg elastin-load field that used to sit here is kept beside it:
+    # it is what the figures showed before December 2026, and nothing else
+    # in the archive would let a reader tell the two apart.
+    "vtu/aorta.vtu": "output/aorta_k1_p130_tight/fig_prestress_aorta.vtu",
+    "vtu/aorta_p97_aim.vtu": "output/aorta/fig_prestress_aorta.vtu",
     "vtu/heart.vtu": "output/heart/fig_prestress_heart.vtu",
     # The ladders behind today's figures: each geometry solved twice, once
     # with the AIM iterating on elastin alone (the manuscript's black box)
@@ -70,6 +76,7 @@ CONTENTS = {
     "ladders/heart_summary.json": "output/heart/summary_heart.json",
     "ladders/heart_equilibrated.json": "output/heart_equil/summary.json",
     "aim/cylinder_aim.npz": "output/cylinder/aim_paper.npz",
+    "aim/aorta_aim_e.npz": "output/aorta_k1_p130_tight/aim_e_final.npz",
     "aim/heart_aim.npz": "output/heart/aim_heart.npz",
 }
 
