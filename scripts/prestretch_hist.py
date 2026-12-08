@@ -189,8 +189,11 @@ def draw(args) -> None:
     # axis is logarithmic, which is what keeps a one-point bin and a
     # half-million-point bin on the same panel.
     bw = args.binw
-    lo = min(d.min() for d in data.values())
-    hi = max(d.max() for d in data.values())
+    if args.xlim:
+        lo, hi = args.xlim
+    else:
+        lo = min(d.min() for d in data.values())
+        hi = max(d.max() for d in data.values())
     edges = np.arange(np.floor(lo / bw) * bw,
                       np.ceil(hi / bw) * bw + bw, bw)
 
@@ -209,15 +212,25 @@ def draw(args) -> None:
             med = float(np.median(lam[:, j]))
             # the median is the number the manuscript quotes per panel
             ax.axvline(med, color="black", ls="--", lw=1.2 * fs, alpha=0.6)
+            n_out = int(((lam[:, j] < edges[0])
+                         | (lam[:, j] > edges[-1])).sum())
             note = (f"median {med:.3f}\n"
-                    f"{lam[:, j].min():.3f}-{lam[:, j].max():.3f}")
+                    f"range {lam[:, j].min():.3f}-{lam[:, j].max():.3f}")
+            if n_out:
+                # say what the frame hides, so the range above cannot be
+                # mistaken for the extent of the axis
+                note += f"\n{n_out} off axis"
             # these distributions sit hard against one end of the shared
             # frame, so the note goes to whichever corner the bars are not in
             right = (med - edges[0]) / (edges[-1] - edges[0]) > 0.5
+            # zoomed in, the bars reach the top of both corners, so the note
+            # needs a mat to stay legible wherever it lands
             ax.annotate(txt(note), xy=(0.03 if right else 0.97, 0.95),
                         xycoords="axes fraction",
                         ha="left" if right else "right", va="top",
-                        fontsize=8.5 * fs)
+                        fontsize=7.5 * fs, zorder=5,
+                        bbox=dict(boxstyle="square,pad=0.25", facecolor="white",
+                                  edgecolor="none"))
             if i == 0:
                 # math, so it must not go through txt(), which escapes the
                 # braces and underscores it is made of
@@ -227,7 +240,13 @@ def draw(args) -> None:
             if j == 0:
                 ax.set_ylabel(txt("integration points"))
             ax.set_yscale("log")
-            ax.set_ylim(bottom=0.6)
+        # Headroom above the tallest bar of the row, so the note sits on white
+        # rather than on the distribution: zoomed in, the peaks reach the top
+        # of the frame and a semi-transparent mat reads as a second colour in
+        # the data.  sharey="row" means one call does the row.
+        peak = max(np.histogram(lam[:, j], bins=edges)[0].max()
+                   for j in range(3))
+        axes[i][0].set_ylim(0.6, peak * 300)
         # the geometry, once per row, on the left-hand panel
         axes[i][0].set_xlim(edges[0], edges[-1])
         axes[i][0].annotate(
@@ -283,6 +302,14 @@ def main() -> None:
                     help="drop the overall title, for a figure that "
                          "is printed with a caption under it")
     ap.add_argument("--font-scale", type=float, default=1.4)
+    ap.add_argument("--xlim", type=float, nargs=2, metavar=("LO", "HI"),
+                    default=None,
+                    help="clip the shared frame to this stretch range, so the "
+                         "bulk of the distributions is readable. A handful of "
+                         "badly shaped wedges at the aortic branch junctions "
+                         "otherwise stretch the frame to 3.1 and squeeze every "
+                         "panel into one bar. Each panel then reports its own "
+                         "full range and how many points the frame hides.")
     ap.add_argument("--binw", type=float, default=0.001,
                     help="histogram bin width (the manuscript used 0.005)")
     args = ap.parse_args()

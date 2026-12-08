@@ -33,7 +33,7 @@ PDFs never drift apart. `make help` lists the rest.
 |---|---|
 | `manuscript.tex` | the whole article, one file |
 | `references.bib` | the 29 references, keys `ref01` … `ref29` = numbers [1] … [29] |
-| `figures/` | figure 1 as extracted from the .docx; figures 2-5 regenerated from this repository's AIM-E results |
+| `figures/` | figure 1 as extracted from the .docx; figures 2-5 regenerated from this repository's own results |
 | `figures/original/` | figures 2-5 as extracted from the .docx, kept for reference |
 | `style/bst/sn-vancouver-num.bst` | Springer's Vancouver numbered style |
 | `Makefile` | build, submission build, watch, latexdiff, re-fetch the `.bst` |
@@ -74,12 +74,18 @@ second paragraph of the Introduction, after [10]. To keep the published
 numbering, `manuscript.tex` opens with a `\nocite{ref01,…,ref29}` that pins the
 order. It has to stay the first citation-producing command in the file.
 
-## The AIM-E revision
+## The mixture revision
 
-The source no longer matches `Prestress_20261112_MRP.docx`. The method it
-describes is now **AIM-E**: the AIM iterates on the mixture itself instead of
-on an elastin model loaded by an effective traction assembled once on the
-imaged geometry. `git show c4f6643:manuscript/manuscript.tex` is the last
+The source no longer matches `Prestress_20261112_MRP.docx`. The AIM now
+iterates on the mixture itself instead of on an elastin model loaded by an
+effective traction assembled once on the imaged geometry.
+
+**A note on the name.** This variant was called AIM-E while both were in the
+manuscript. The manuscript now reports only this one and calls it the AIM, so
+the name has gone from the text. It survives in the repository as a run label
+-- `output/*_aim_e`, `data/ladders/*_aim_e.json` -- because the earlier
+fiber-load runs are still in `output/` beside it and the two have to be told
+apart. `git show c4f6643:manuscript/manuscript.tex` is the last
 verbatim translation, and `make diff OLD=<that file>` renders the change.
 
 What moved, in the source:
@@ -98,18 +104,22 @@ explaining why the operator being iterated has to be the one that defines
 mechanobiological equilibrium), four sentences of the Discussion, the
 Conclusion, and the Figure 1 caption. Everything else is untouched.
 
-Results §3 and Figures 2-5 were then rerun from this repository's AIM-E
-results; see **Figures** below for which run each panel comes from, and for
-the one panel group that is still waiting on a cluster rerun.
+Results §3 and Figures 2-5 were then rerun from this repository's mixture
+results; see **Figures** below for which run each panel comes from. The
+fiber-load comparison that the first revision carried in Figs. 2 and 3 and in
+four paragraphs of §3 and §4 has since been dropped: the manuscript reports
+one method. The argument for why the operator being iterated has to be the one
+that defines mechanobiological equilibrium stays, without numbers from the
+variant that is no longer reported.
 
 Figure 1 is also unchanged. Its decomposition still holds — elastin carries the
 difference between the *in vivo* nodal force and the fiber nodal force — but
-the figure gives no hint that under AIM-E that difference is re-formed on the
-current configuration at every iteration, which the caption now states.
+the figure gives no hint that the difference is re-formed on the current
+configuration at every iteration, which the caption now states.
 
 ## How faithful the translation is
 
-*This section describes the translation as it stood before the AIM-E revision
+*This section describes the translation as it stood before the mixture revision
 above.*
 
 The body text was verbatim: every character of the Word document's running text
@@ -191,11 +201,11 @@ Figures 2-5 are regenerated from the archived results in the repository root's
 
 | file | script | source |
 |---|---|---|
-| `figure2.pdf` | `scripts/plot_convergence.py --no-suptitle --cases cylinder aorta heart` | `data/ladders/{cylinder,aorta_p130,heart}_aim_e.json` and the matching `_aim.json` |
-| `figure3a.png`, `figure4a{1,2,3}.png` | `scripts/visualize_prestress.py --case cylinder --npz output/cyl_v3_aim_e/aim_e_final.npz --bar-scale 2.4` | the AIM-E fixed point of the cylinder run |
-| `figure3b.png`, `figure4b{1,2,3}.png` | `scripts/visualize_prestress.py --case aorta --npz output/aorta_k1_p130_tight/aim_e_final.npz --bar-scale 2.4` | the AIM-E fixed point of the 130 mmHg aorta run |
-| `figure3c.png`, `figure4c{1,2,3}.png` | `scripts/visualize_prestress.py --case heart --npz output/heart_tight/aim_e_final.npz --bar-scale 2.4` | the AIM-E fixed point of the heart run |
-| `figure5.pdf` | `scripts/prestretch_hist.py --cases cylinder aorta heart --no-suptitle --font-scale 2.6` | `data/prestretch_{cylinder,aorta,heart}.npz` |
+| `figure2.pdf` | `scripts/plot_convergence.py --no-suptitle --cases cylinder aorta heart` | `data/ladders/{cylinder,aorta_p130,heart}_aim_e.json`. Pass the matching `_aim.json` to `--ladder2` to put the fiber-load runs back as open symbols |
+| `figure3a.png`, `figure4a{1,2,3}.png` | `scripts/visualize_prestress.py --case cylinder --npz output/cyl_v3_aim_e/aim_e_final.npz --bar-scale 2.4` | the mixture fixed point of the cylinder run |
+| `figure3b.png`, `figure4b{1,2,3}.png` | `scripts/visualize_prestress.py --case aorta --npz output/aorta_k1_p130_tight/aim_e_final.npz --bar-scale 2.4` | the mixture fixed point of the 130 mmHg aorta run |
+| `figure3c.png`, `figure4c{1,2,3}.png` | `scripts/visualize_prestress.py --case heart --npz output/heart_tight/aim_e_final.npz --bar-scale 2.4` | the mixture fixed point of the heart run |
+| `figure5.pdf` | `scripts/prestretch_hist.py --cases cylinder aorta heart --no-suptitle --font-scale 2.6 --xlim 0.90 1.15` | `data/prestretch_{cylinder,aorta,heart}.npz` |
 
 The 3D panels are cropped to the ink before they go in; `figure3a/b` keep their
 colour bar, `figure4*` carry no text at all and are labelled by the LaTeX
@@ -204,7 +214,7 @@ tabular that lays them out.
 ### Which run each panel comes from
 
 The cylinder is consistent throughout: ladder, displacement, glyphs and
-histograms are all the AIM-E run at `c_e = 260 kPa` and 120 mmHg,
+histograms are all the mixture run at `c_e = 260 kPa` and 120 mmHg,
 `output/cyl_v3_aim_e`. The published archive carries that run too; until
 December 2026 it carried the `c_e = 1000 kPa` cylinder instead, so it could
 not redraw 3A or 4A. Both are packed now, the 1000 kPa one as
@@ -212,7 +222,7 @@ not redraw 3A or 4A. Both are packed now, the 1000 kPa one as
 
 So are the aorta and the heart. Every aortic panel -- the ladder in 2, the
 displacement in 3B, the glyphs in the middle row of 4 and the histograms in
-the middle row of 5 -- comes from the same 130 mmHg AIM-E run,
+the middle row of 5 -- comes from the same 130 mmHg mixture run,
 `output/aorta_k1_p130_tight`, at `c_e = 1000 kPa` with the Robin support
 `k = 1 kPa/mm`. `scripts/pull_aorta_p130.sh` brings its `iterates.npz` down
 from the cluster and redraws all of it; only that one file has to travel,
@@ -220,7 +230,7 @@ because the wall rebuilds locally from the VMR surface and the cached ray-cast
 radius node for node.
 
 The heart is the same arrangement one geometry over: ladder, displacement in
-3C, glyphs and histograms all come from `output/heart_tight`, the AIM-E run at
+3C, glyphs and histograms all come from `output/heart_tight`, the mixture run at
 diastatic pressures with the pericardial support `k = 2 kPa/mm`. Its
 `iterates.npz` is 154 MB and also lives on the cluster; `aim_e_final.npz` is
 all that has to travel, and `eva.vtu` is already in the repository root.

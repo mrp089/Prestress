@@ -165,18 +165,22 @@ constitutive behavior \cite{ref08,ref13,ref15}. Their contribution to
 equilibrium is therefore known in advance, and the mixture can carry it
 directly: throughout the iteration, each turning-over constituent is held at
 its homeostatic stress along the direction it currently occupies, while only
-elastin responds constitutively. We refer to this variant as the AIM for the
-equilibrated mixture (AIM-E). Because the constituent stresses are prescribed
-rather than computed, no prestretch or other internal variable has to be
-updated inside the solve, and the only quantity passed from one iteration to
-the next remains the nodal displacement field.
+elastin responds constitutively. Because the constituent stresses are
+prescribed rather than computed, no prestretch or other internal variable has
+to be updated inside the solve, and the only quantity passed from one
+iteration to the next remains the nodal displacement field. The algorithm
+therefore wraps a constrained mixture solver rather than replacing one: it
+calls the forward solve such a code already performs, reads the nodal
+positions it returns, and updates the reference configuration from them. No
+change to the constitutive model and no modification of the solver are
+required.
 
 In this technical brief, we demonstrate that, in addition to the generalized
 prestressing algorithm, fixed-point iterative methods can be used to establish a
-mechanical homeostatic state for CMMs. For this purpose, we adapted the AIM. The
-adapted AIM (AIM-E) was implemented for both a cylindrical geometry and a
-patient-specific human aorta. The algorithm was validated for the cylindrical
-geometry against an analytical solution. This study focuses solely on
+mechanical homeostatic state for CMMs. For this purpose, we adapted the AIM.
+The adapted algorithm was implemented for a cylindrical geometry, a
+patient-specific human aorta and a four-chamber heart. It was validated for
+the cylindrical geometry against an analytical solution. This study focuses solely on
 establishing mechanical homeostasis. We did not consider G\&R mechanisms driven
 by chemical or biological factors because we assume that at mechanobiological
 equilibrium, chemical or biological triggers are absent.
@@ -275,7 +279,7 @@ $\tsigma{}_{\mathrm{t}}^{e}$ can be determined from the constitutive
 description via $\tens{G}_{e}$.
 
 %% NOTE: figure1.png is unchanged.  The decomposition it draws still holds, but
-%% under AIM-E F_ef is re-formed on the current configuration at every
+%% F_ef is re-formed on the current configuration at every
 %% iteration rather than assembled once; the caption now says so.
 \begin{figure}[h]
   \centering
@@ -288,7 +292,7 @@ description via $\tens{G}_{e}$.
   $\tens{t}(\tens{x})$ acting on the boundary $\dd s$ of $\kappa_o$, and
   $\tens{F}_{ef}$ is the nodal force of the prescribed fiber stresses
   (Eq.~\ref{eq:3}). Elastin carries their difference,
-  $\tens{F}_{effective}$, which in AIM-E is formed anew in every iteration,
+  $\tens{F}_{effective}$, which is formed anew in every iteration,
   from the fiber stresses integrated over the deformed volume and along the
   directions the deformation produces. $\mathrm{N}$,
   $\nabla \mathrm{N}$, and $\dd v$ are the shape functions, gradient of shape
@@ -405,29 +409,27 @@ $\tens{X}^{k}$, the volume ratio $J_{o} = \det\left(\partial \tens{x} /
 geometry is evaluated at each integration point and held fixed during the
 solve, and every family that turns over carries its homeostatic stress along
 the direction the deformation gives it (Eq.~\ref{eq:3}), while elastin
-responds constitutively. We refer to this variant as AIM-E.
+responds constitutively.
 
-What distinguishes AIM-E is where the fiber contribution is evaluated. The
-prescribed fiber stresses can also be lumped into an effective traction on
-elastin, assembled once on the imaged geometry with the fiber directions as
-deposited, which leaves the solver an isotropic elastin model and nothing else.
-That load, however, no longer follows the configuration during the solve, so
-the fixed point of the iteration is an equilibrium of that model rather than of
-the mixture: rebuilding the converged state as an actual constrained mixture
-leaves an out-of-balance force, which displaces the tissue even though the
-loading never changes. In AIM-E the operator that is iterated and the operator
-that defines mechanobiological equilibrium are the same one. At the fixed
+Where the fiber contribution is evaluated is what makes the fixed point an
+equilibrium. Each family carries its homeostatic stress along
+$\tens{n}^{ef}$, the deposition direction convected by the current
+deformation, and that stress is integrated over the deformed volume
+(Eq.~\ref{eq:3}), so the fiber contribution follows the configuration
+throughout the solve. The operator that is iterated and the operator that
+defines mechanobiological equilibrium are then the same one. At the fixed
 point, $\tens{x}^{k} = \tens{x}$, so $J = J_{o}$ and every family sits at its
 deposition stretch carrying exactly its homeostatic stress, and the converged
 configuration is an equilibrium of the mixture by construction.
 
-The price is that the forward solve is no longer a pure black box: it needs the
-fiber architecture and the per-integration-point field $J_{o}$, which has to be
-rebuilt from the current estimate in every iteration. It still requires no
-access to the solver's internal variables during a solve, which is what makes
-the generalized prestressing algorithm difficult to use with commercial or
-closed-source solvers, and the only quantity passed between iterations remains
-the nodal displacement field.
+What the iteration needs is therefore what a constrained mixture code already
+holds: the fiber architecture, the prescribed homeostatic stresses, and one
+forward solve per iteration. The per-integration-point field $J_{o}$ is
+rebuilt from the current estimate before each solve, from the nodal positions
+alone. Nothing is read from or written to the solver's internal variables
+during a solve, and the only quantity passed between iterations is the nodal
+displacement field, so the method can be implemented as a loop around an
+existing G\&R code.
 
 For convergence of our algorithm, the iterations were continued until the
 maximum residual displacement, $r_{k} = \max\left\|\tens{U}^{k}\right\|$,
@@ -440,9 +442,8 @@ iteration was taken as the stress-free configuration of elastin,
 $\tens{X}_{e}$.
 
 \begin{algorithm}[h]
-\caption{Augmented iterative method for the equilibrated mixture (AIM-E),
-adapted from \cite{ref18} to determine the stress-free configuration of
-elastin.}
+\caption{Augmented iterative method, adapted from \cite{ref18} to determine
+the stress-free configuration of elastin in a constrained mixture.}
 \label{alg:aim}
 \begin{algorithmic}[1]
   \State Initialize: $\tens{X}^{1} \leftarrow \tens{x}$;
@@ -667,7 +668,7 @@ function \textit{lsqnonlin}.
 
 \bmhead{Convergence and residuals}
 
-AIM-E converged for all three geometries (Fig.~\ref{fig:2}, top). For the
+The AIM converged for all three geometries (Fig.~\ref{fig:2}, top). For the
 cylindrical geometry, the maximum residual displacement
 $\max\left\|\tens{U}^{k}\right\|$ decreased monotonically from
 $0.112\unit{mm}$ with no prestress to $7.1 \times 10^{-12}\unit{mm}$ after
@@ -685,34 +686,23 @@ coordinate of the geometry: $10^{-11}\unit{mm}$ for the cylinder, which spans
 $2.1\unit{mm}$, $10^{-10}\unit{mm}$ for the heart ($80.9\unit{mm}$) and
 $10^{-9}\unit{mm}$ for the aorta ($201\unit{mm}$). Each iteration came to rest
 within a few multiples of that number, and from there on the residual took
-discrete values only. AIM-E thus converged to the precision at which the
-residual can be measured at all.
+discrete values only. The iteration thus converged to the precision at which
+the residual can be measured at all.
 
-Lumping the fiber families into an effective traction on elastin, so that the
-solver sees an isotropic elastin model alone, changed none of this. That
-iteration reached $5.7 \times 10^{-12}\unit{mm}$ on the cylinder, $1.7 \times
-10^{-9}\unit{mm}$ on the aorta and $9.0 \times 10^{-11}\unit{mm}$ on the
-heart, which is the same floor in its own norm (Fig.~\ref{fig:2}, top, open
-symbols).
-
-The two differ in what the converged configuration is worth. Loading each
+The converged configuration is an equilibrium of the mixture, and not only of
+the iteration that produced it. Loading each
 prestressed configuration as a constrained mixture and letting it reach
 mechanobiological equilibrium gives a second residual,
 $\tens{U}_{\mathrm{G\&R}}$: the displacement that a G\&R simulation started
 from that configuration would produce with the loading held constant
 (Fig.~\ref{fig:2}, bottom). It measures the same error as $\tens{U}^{k}$, but
 after full equilibration rather than after a single forward solve, so the two
-can be compared directly. Under AIM-E,
+can be compared directly.
 $\max\left\|\tens{U}_{\mathrm{G\&R}}\right\|$ tracked the AIM residual at
 every stop, staying within a factor of $0.93$ to $1.28$ of it on the cylinder,
 $1.01$ to $1.38$ on the aorta and $1.01$ to $1.47$ on the heart: the iterates
-lie on the identity line over eleven decades. With the fiber load they
-followed the identity line down and then left it, flattening at $2.87 \times
-10^{-6}\unit{mm}$ on the cylinder, $1.64 \times 10^{-2}\unit{mm}$ on the aorta
-and $3.15 \times 10^{-2}\unit{mm}$ on the heart however much further the AIM
-residual fell. At the tightest stop that is $5 \times 10^{5}$ times the AIM
-residual on the cylinder, $1 \times 10^{7}$ times it on the aorta and $4
-\times 10^{8}$ times it on the heart.
+lie on the identity line over eleven decades, down to the floor. What the
+iteration reports as its residual is thus the whole of the error.
 
 \bmhead{The prestressed configuration}
 
@@ -736,13 +726,11 @@ carry a stiff elastic support (Fig.~\ref{fig:3}C).
 \begin{figure}[p]
   \centering
   \includegraphics[width=\textwidth]{figures/figure2.pdf}
-  \caption{Convergence of AIM-E for the cylindrical, aortic and cardiac
+  \caption{Convergence of the AIM for the cylindrical, aortic and cardiac
   geometry, and what the configuration it returns is worth. \textbf{Top}: the
   maximum residual displacement $\max\left\|\tens{U}^{k}\right\|$ on a
   logarithmic scale against the iteration $k$, iteration $0$ being the
-  unprestressed state. Filled symbols, AIM-E; open symbols, the same iteration
-  with the fiber families lumped into an effective traction on elastin, so
-  that the solver sees an isotropic elastin model alone. \textbf{Bottom}: the
+  unprestressed state. \textbf{Bottom}: the
   residual $\max\left\|\tens{U}_{\mathrm{G\&R}}\right\|$ that each prestressed
   configuration develops when it is loaded as a constrained mixture and
   allowed to reach mechanobiological equilibrium, plotted against the AIM
@@ -845,19 +833,22 @@ stretches is unchanged.
   principal stretch of the elastin prestretch ($\tens{G}_{e}$) at all
   integration points of the cylinder (top), the aortic geometry (middle) and
   the myocardium (bottom); bin width $0.001$, counts on a logarithmic scale,
-  and one frame for all nine panels. The dashed line marks the median, which
-  is printed in each panel together with the full range.}
+  and one frame for all nine panels. The frame is clipped to
+  $0.90 \le \lambda \le 1.15$ so that the bulk of each distribution stays
+  readable. The dashed line marks the median; each panel prints its own
+  median, its full range, and the number of integration points that fall
+  outside the frame where any do.}
   \label{fig:5}
 \end{figure}
 
 \bmhead{Analytical verification}
 
-The unloaded dimensions of the cylinder obtained with AIM-E were compared with
+The unloaded dimensions of the cylinder obtained with the AIM were compared with
 those of the analytical solution for a thin-walled cylinder. The analytical
 solution yielded $R_{i,o} = 0.294\unit{mm}$, $H_{o} = 0.0422\unit{mm}$, and
-$L_{o} = 2.108\unit{mm}$; AIM-E gave $R_{i,o} = 0.295\unit{mm}$,
+$L_{o} = 2.108\unit{mm}$; the AIM gave $R_{i,o} = 0.295\unit{mm}$,
 $H_{o} = 0.0423\unit{mm}$ and $L_{o} = 2.092\unit{mm}$. Relative to the
-analytical solution, the median circumferential prestretch of AIM-E was
+analytical solution, the median circumferential prestretch of the AIM was
 $0.39\%$ lower, the axial $0.78\%$ higher and the radial $0.38\%$ lower. The
 analytical model is under plane stress with no axial force, which for an
 isotropic elastin forces the axial and radial stretches to be equal
@@ -883,7 +874,7 @@ analytical solution, to a patient-specific human aorta, to demonstrate its
 applicability to complex geometries, and to a four-chamber heart, to
 demonstrate that it is not confined to vessels.
 
-AIM-E converged for all three geometries, but the convergence behavior
+The AIM converged for all three geometries, but the convergence behavior
 differed between them. For the cylinder, the residual decreased steeply from
 the order of $\mathcal{O}\left(10^{-1}\right)\unit{mm}$ to
 $\mathcal{O}\left(10^{-12}\right)\unit{mm}$, and the heart behaved likewise,
@@ -909,7 +900,7 @@ dissection \cite{ref18}. Gebauer et al.\ \cite{ref08}, who used the generalized
 prestressing algorithm for an idealized left ventricle, investigated tolerances
 down to $0.001\unit{mm}$. It should, however, be noted that in these studies,
 the iterations were terminated at a tolerance chosen \textit{a priori}. In
-addition, for the cylinder case, the elastin stretches obtained with AIM-E
+addition, for the cylinder case, the elastin stretches obtained with the AIM
 were in good agreement with the analytical solution, with deviations below
 $1\%$.
 
@@ -926,24 +917,28 @@ iterations than the idealized cylinder. Yousefi and Avril also observed a
 non-monotonic decrease of the residual in the aorta, which they attributed to
 the curvature of the inner arch.
 
-The residual the AIM reports is a statement about its own iteration, not about
-the prestress. Lumping the prescribed fiber stresses into an effective traction
-on elastin leaves the solver an isotropic material and nothing else, which is
-the most convenient form of the method, and it converges exactly as far in that
-norm as AIM-E does. The configuration it converges to, however, is in
-equilibrium for the model that was iterated and not for the mixture. Rebuilding
-it as a constrained mixture and letting it reach mechanobiological equilibrium
-moved it by $2.87 \times 10^{-6}\unit{mm}$ on the cylinder, $1.64 \times
-10^{-2}\unit{mm}$ on the aorta and $3.15 \times 10^{-2}\unit{mm}$ on the
-heart, and no amount of further iteration reduced that (Fig.~\ref{fig:2}). The gap arises because the effective traction is
-assembled once, on the imaged geometry, with the fiber directions as deposited,
-whereas equilibrium of the mixture has those directions convected by the
-deformation and the stresses integrated over the deformed volume. Iterating on
-the mixture itself removes the gap by construction, and the spurious
-displacement then falls with the AIM residual over eleven decades. This matters
-for how such an algorithm should be stopped: a residual of
+The residual such an algorithm reports is only as informative as the operator
+that produced it. Because the fiber stresses here are carried along the
+directions the deformation gives them and integrated over the deformed volume,
+the operator that is iterated is the one that defines mechanobiological
+equilibrium. Figure~\ref{fig:2} measures the consequence: the displacement a
+G\&R simulation would develop from each converged configuration falls with the
+AIM residual over eleven decades, so the residual is the whole of the error
+and not a statement about the iteration alone. Had the fiber contribution been
+assembled once, on the imaged geometry and with the directions as deposited,
+the iteration would still converge in its own norm, but its fixed point would
+be an equilibrium of that load case rather than of the mixture. A residual of
 $10^{-9}\unit{mm}$ is evidence of a homeostatic reference configuration only
 if the operator that produced it is the one that defines homeostasis.
+
+The method is, in practice, a loop around a solver that anyone working with
+CMMs already has. It needs the fiber architecture and the prescribed
+homeostatic stresses, which such a code carries, one forward solve per
+iteration, and the nodal positions that solve returns. It reads nothing from
+the solver's internal variables and writes nothing into them, so it can be
+added to an existing implementation without touching the constitutive model,
+and it does not matter whether that implementation is commercial or
+open-source.
 
 The three examples in this study differed not only in geometry, but also in
 the composition of the tissue. The cylinder consisted of elastin and a single
@@ -1004,12 +999,12 @@ elements, as proposed by Gebauer et al.\ \cite{ref08}.
 In conclusion, we adapted the AIM to establish a mechanically homeostatic
 prestressed reference configuration for constrained mixture models, iterating
 on the mixture itself so that its fixed point is a mechanobiological
-equilibrium by construction (AIM-E). The method needs no access to the solver's
-internal variables during a solve, and no constitutive model beyond an
-isotropic elastin and the prescribed homeostatic stresses of the constituents
-that turn over. It
-converged for both an idealized cylinder and a patient-specific aorta, and
-agreed well with the analytical solution. This makes homeostatic constrained
+equilibrium by construction. The method is a loop around a forward solve: it
+needs the fiber architecture and the prescribed homeostatic stresses that a
+constrained mixture code already carries, and no access to the solver's
+internal variables. It converged for an idealized cylinder, a patient-specific
+aorta and a four-chamber heart, and agreed well with the analytical
+solution. This makes homeostatic constrained
 mixture models more accessible for patient-specific growth and remodeling
 simulations in commercial and open-source software.
 

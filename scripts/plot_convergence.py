@@ -610,7 +610,7 @@ def main() -> None:
                         mfc="none", ms=4.5 * fs, lw=1.4 * fs, alpha=0.85,
                         zorder=4, label=txt(args.labels[1]))
             ax.legend(loc="lower left", fontsize=8.5 * fs, framealpha=0.9)
-        elif named and not args.bare:
+        elif named and data2 and not args.bare:
             ax.legend(loc="lower left", fontsize=8.5 * fs, framealpha=0.9)
         # no marker per stop: every iterate is equilibrated now, so each
         # one is a stop and the squares would sit on every point
@@ -737,7 +737,7 @@ def main() -> None:
                           label=_emph(txt("Gebauer et al. 2023 "
                                           "(idealized LV)")))
                 ax.legend(**leg_kw)
-            elif not args.bare:
+            elif data2 and not args.bare:
                 ax.legend(**leg_kw)
         ax.set_xlim(lo, hi); ax.set_ylim(lo, hi)
         # deliberately the same string as the top row's ylabel:
