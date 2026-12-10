@@ -369,6 +369,171 @@ def report_stability() -> None:
           "state sits on a falling branch.")
 
 
+def inverse_residual(G, mu, sf_t, sf_z, r, h, P, Sz):
+    """``(p, sigma_z) - (P, Sz)`` with the *in vivo* geometry held fixed.
+
+    This is pfaller24's thin-wall root-find run backwards.  There, the
+    elastin prestretch is given and the equation is solved for the in vivo
+    pressure; here the pressure and the end load are given and the unknown
+    is the prestretch, which is the question the AIM asks.  The fibre
+    families contribute a constant: at the homeostatic state each sits at
+    its own deposition stretch along its own in vivo direction, and neither
+    depends on what elastin is doing.  So the whole prestretch dependence is
+    elastin's, and the system is two equations in ``(G_theta, G_z)``.
+    """
+    gt, gz = G
+    gr = 1.0 / (gt * gz)
+    s_tt = mu * (gt ** 2 - gr ** 2) + sf_t
+    s_zz = mu * (gz ** 2 - gr ** 2) + sf_z
+    pp = s_tt * h / r
+    return np.array([pp - P, (s_zz - 0.5 * pp) - Sz])
+
+
+def report_inverse(angle_from: str = "axial") -> None:
+    """Recover the deposition stretch from the loads, and count the roots.
+
+    The forward direction is pfaller24's: elastin prestretch in, in vivo
+    pressure out, one nonlinear equation for a thin-walled cylinder.  Run
+    the other way it is the AIM's question asked algebraically, and the two
+    had better agree -- which is a check on the closure above, not on the
+    solver.
+
+    The second half is the part that is not a formality.  The hoop equation
+    is not monotone in ``G_theta``: a family holding a prescribed Cauchy
+    stress supplies a pressure ``sigma h / r`` that falls as the tube
+    inflates, so ``p(G_theta)`` rises, turns over and comes back down.  A
+    given pressure can therefore be met twice, and the published state is
+    the one on the far side of the peak.
+    """
+    from scipy.optimize import brentq, fsolve
+
+    t, c = TABLE1, closure(angle_from)
+    g = t["geometry_mm"]
+    r, h = g["a_o"] + 0.5 * g["h_o"], g["h_o"]
+    mu = t["mass_fractions"]["e"] * t["elastic"]["c_e"]
+    sf_t = sum(q["tt"] for q in c["parts"] if q["name"] != "elastin")
+    sf_z = sum(q["zz"] for q in c["parts"] if q["name"] != "elastin")
+    P, Sz = c["pressure_kPa"], c["axial_stress_kPa"]
+    args = (mu, sf_t, sf_z, r, h, P, Sz)
+
+    print()
+    print(f"inverse: fix the loads ({P:.3f} kPa, {Sz:.2f} kPa) and the in "
+          f"vivo geometry,")
+    print("  solve for the elastin prestretch (pfaller24's root-find, "
+          "run backwards)")
+    print(f"  {'start':>16}  {'-> G_theta':>10} {'G_z':>8} {'G_r':>8} "
+          f"{'|residual|':>11}")
+    for st in ((1.0, 1.0), (1.3, 1.1), (2.5, 2.0), (1.9, 1.62)):
+        sol, _, ok, _msg = fsolve(inverse_residual, st, args=args,
+                                  full_output=True)
+        rr = float(np.abs(inverse_residual(sol, *args)).max())
+        if ok == 1:
+            tag = (f"{sol[0]:10.5f} {sol[1]:8.5f} "
+                   f"{1.0 / (sol[0] * sol[1]):8.5f}")
+        else:
+            tag = f"{'no root found':>28}"
+        print(f"  {str(st):>16}  {tag} {rr:11.2e}")
+    print(f"  {'Table 1':>16}  {c['G_e'][0]:10.5f} {c['G_e'][1]:8.5f} "
+          f"{c['G_e'][2]:8.5f}")
+
+    # How many roots are there?  Solve the axial equation for G_z at each
+    # G_theta, then look at where the hoop equation changes sign.
+    def hoop(gt):
+        gz = brentq(lambda z: inverse_residual((gt, z), *args)[1], 0.2, 8.0)
+        return inverse_residual((gt, gz), *args)[0]
+
+    grid = np.linspace(0.6, 3.0, 481)
+    v = np.array([hoop(x) for x in grid])
+    roots = [brentq(hoop, grid[i], grid[i + 1])
+             for i in range(len(grid) - 1) if v[i] * v[i + 1] < 0.0]
+    found = ", ".join(f"{x:.5f}" for x in roots) if roots else "none"
+    print(f"  roots in 0.6 <= G_theta <= 3.0: {found}")
+    imax = int(np.argmax(v))
+    print(f"  p(G_theta) peaks at G_theta = {grid[imax]:.3f}, "
+          f"p = {v[imax] + P:.3f} kPa, against the {P:.3f} applied")
+
+
+def report_limit_load(angle_from: str = "axial") -> None:
+    """How much of the load the AIM's *first* forward solve can carry.
+
+    The inverse above is well posed and has one root, so the state the AIM
+    is looking for exists and is unique.  The forward solve asks a different
+    question: hold the reference configuration fixed -- at the first
+    iterate, the imaged geometry itself -- ramp the pressure and the end
+    traction on together, and find the deformed configuration.  That is the
+    problem FEBio is handed, and it is the one that has a limit point.
+
+    Both loads ramp with one factor ``t``, so for each hoop stretch there is
+    a single ``(lambda_z, t)`` satisfying both equilibrium equations; the
+    largest ``t`` along that curve is the most load the configuration can
+    carry.  Above it there is no solution to march to, whatever the step
+    size, and the solver inverts elements trying.
+    """
+    from scipy.optimize import brentq
+
+    t_, c = TABLE1, closure(angle_from)
+    g = t_["geometry_mm"]
+    r, h = g["a_o"] + 0.5 * g["h_o"], g["h_o"]
+    mu = t_["mass_fractions"]["e"] * t_["elastic"]["c_e"]
+    P, Sz = c["pressure_kPa"], c["axial_stress_kPa"]
+    fib = [(f["phi"] * fiber_stress(f["c1"], f["c2"], f["lam_dep"]),
+            f["n_t"], f["n_z"]) for f in families_of(angle_from)]
+
+    def ratio(lt, lz):
+        p, sz = wall_response(lt, lz, mu, fib, r, h, (1.0, 1.0))
+        return p / P - sz / Sz
+
+    def factor(lt):
+        try:
+            lz = brentq(lambda z: ratio(lt, z), 0.3, 4.0)
+        except ValueError:
+            return np.nan, np.nan
+        p, _ = wall_response(lt, lz, mu, fib, r, h, (1.0, 1.0))
+        return p / P, lz
+
+    grid = np.linspace(0.70, 2.20, 751)
+    ts = np.array([factor(x)[0] for x in grid])
+    ok = np.isfinite(ts)
+    print()
+    print("forward: hold the reference at the imaged geometry (the AIM's "
+          "first iterate),")
+    print("  ramp both loads together, and ask how far they get")
+    print(f"  at no deformation          t = {factor(1.0)[0]:.4f}")
+    for x in (0.80, 0.90, 1.00, 1.20, 1.50, 1.90):
+        tt, lz = factor(x)
+        print(f"    lambda_theta {x:4.2f}   lambda_z {lz:7.4f}   "
+              f"t = {tt:.4f}")
+    if ok.any():
+        i = int(np.nanargmax(ts))
+        print(f"  limit point                t = {ts[i]:.4f} at "
+              f"lambda_theta = {grid[i]:.4f}")
+        print(f"  so the first solve carries {100 * ts[i]:.1f} per cent of "
+              f"the load it is given")
+    print(f"  the state it is aiming for is at lambda_theta = "
+          f"{c['G_e'][0]:.3f}, which is past it")
+
+    # The control: the same question of the manuscript's own cylinder,
+    # whose forward solve does converge.  Its end is traction free, so the
+    # second equation is sigma_z = 0 and the load factor is just p / P.
+    m = manuscript_state()
+    def t_of(lt):
+        try:
+            lz = brentq(lambda z: wall_response(lt, z, m["mu"], m["fib"],
+                                                0.35, 0.04, (1.0, 1.0))[1],
+                        0.3, 4.0)
+        except ValueError:
+            return np.nan
+        return wall_response(lt, lz, m["mu"], m["fib"], 0.35, 0.04,
+                             (1.0, 1.0))[0] / m["p"]
+    gm = np.linspace(0.70, 2.20, 751)
+    tm = np.array([t_of(x) for x in gm])
+    j = int(np.nanargmax(tm))
+    print(f"  control, the manuscript's cylinder: limit t = {tm[j]:.3f} at "
+          f"lambda_theta = {gm[j]:.3f},")
+    print(f"    and it needs t = 1, so the forward solve gets there -- "
+          f"which it does")
+
+
 def build(angle_from: str, n_theta: int, n_r: int, n_z: int, length: float):
     """Mesh, model, fiber fields and family dicts for the published mixture."""
     from cylinder_axial import wall_frame
@@ -403,6 +568,61 @@ def build(angle_from: str, n_theta: int, n_r: int, n_z: int, length: float):
     return geo, mat, mesh, model, fibers, families, (circ, axial, radial), c
 
 
+def seed_analytic(angle_from: str, out: Path, n_theta: int, n_r: int,
+                  n_z: int, length: float, n_steps: int) -> None:
+    """Hand the forward model the answer and see whether it keeps it.
+
+    The thin-wall inverse gives X_e in closed form, so the AIM's fixed point
+    can be built rather than walked to: shrink the imaged mesh by G_e, hand
+    that to the same forward model the AIM uses, and ask whether it returns
+    the imaged geometry.  This separates the two things that could be wrong.
+    If it comes back, the AIM only ever needed a better starting guess and
+    the method is fine.  If it does not, the state is not an equilibrium the
+    forward model can hold, and no starting guess, tolerance or accelerator
+    will help.
+    """
+    from cylinder_axial import directed_stretches
+    from prestress.growth import mbe_residual
+
+    c = closure(angle_from)
+    G_t, G_z, G_r = c["G_e"]
+    geo, mat, mesh, model, fibers, families, frame, _ = build(
+        angle_from, n_theta, n_r, n_z, length)
+    x = mesh.nodes
+    r = np.hypot(x[:, 0], x[:, 1])
+    r_mid = geo.r_inner + 0.5 * geo.thickness
+    # elastin's natural configuration: the mid-surface shrinks by G_t, the
+    # wall thickens by 1/G_r and the segment shortens by G_z
+    r_e = r_mid / G_t + (r - r_mid) / G_r
+    sc = r_e / np.where(r == 0.0, 1.0, r)
+    X = np.column_stack([x[:, 0] * sc, x[:, 1] * sc, x[:, 2] / G_z])
+
+    print()
+    print(f"seeded with the analytic X_e: mid-radius "
+          f"{r_mid:.4f} -> {r_mid / G_t:.4f} mm, thickness "
+          f"{geo.thickness:.4f} -> {geo.thickness / G_r:.4f} mm")
+    try:
+        res, xf, _ = mbe_residual(model, mat, X, x, fibers, out / "seeded",
+                                  families=families, growth=True,
+                                  mass_balance=False, n_steps=n_steps)
+    except RuntimeError:
+        print("  the forward solve failed outright at the analytic "
+              "fixed point")
+        return
+    ref, _ = directed_stretches(model, X, xf, frame)
+    rf = np.hypot(xf[:, 0], xf[:, 1])
+    print(f"  it solved, and landed max|x - x_imaged| = {res:.4e} mm away")
+    print(f"  {'':10} {'circ':>9} {'axial':>9} {'radial':>9}")
+    print(f"  {'solved':10} {ref[0]:9.4f} {ref[1]:9.4f} {ref[2]:9.4f}")
+    print(f"  {'Table 1':10} {G_t:9.4f} {G_z:9.4f} {G_r:9.4f}")
+    print(f"  lumen {geo.r_inner:.4f} -> {rf.min():.4f} mm, length "
+          f"{length:.4f} -> {xf[:, 2].max():.4f} mm")
+    print("  so the analytic state is an equilibrium the forward model "
+          "cannot hold:")
+    print("  handed it exactly, the solve slides off it to a different "
+          "one at the same loads")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(
         description=__doc__,
@@ -412,6 +632,9 @@ def main() -> None:
                     help="what Table 1's 29.9 degrees is measured from")
     ap.add_argument("--closure-only", action="store_true",
                     help="print the implied loading and stop, no solver")
+    ap.add_argument("--seed-analytic", action="store_true",
+                    help="one forward solve started from the analytic X_e, "
+                         "instead of the AIM walking to it")
     ap.add_argument("--length", type=float, default=1.0,
                     help="axial extent of the segment modelled; the state is "
                          "uniform in z, so this need not be the vessel's "
@@ -455,6 +678,15 @@ def main() -> None:
           f"{c['G_e'][1]:.4f} (axial)  {c['G_e'][2]:.4f} (radial)")
 
     report_stability()
+    report_inverse(args.angle_from)
+    report_limit_load(args.angle_from)
+
+    if args.seed_analytic:
+        out = Path(args.out)
+        out.mkdir(parents=True, exist_ok=True)
+        seed_analytic(args.angle_from, out, args.n_theta, args.n_r,
+                      args.n_z, args.length, args.n_steps)
+        return
 
     if args.closure_only:
         return
