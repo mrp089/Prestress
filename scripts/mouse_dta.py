@@ -297,6 +297,36 @@ def mu_critical(st, lo=0.1, hi=1e5, n=80) -> float:
     return 0.5 * (lo + hi)
 
 
+def mu_critical_closed(st) -> float:
+    """The same boundary in closed form: ``2 mu lam_r^2 > sum_k s_k n_t^4``.
+
+    Thin wall, incompressible, elastin stretch ``(lt, lz)`` from elastin's
+    own natural configuration and ``lr = 1/(lt lz)``.  Writing
+    ``Q = mu (lt^2 - lr^2) + sum_k s_k n_t^2`` for the hoop stress and
+    ``p = C Q / (lt^2 lz)`` for the pressure it holds, the state is stable
+    in the circumferential mode when ``dp/dlt > 0``, i.e. when
+    ``lt dQ/dlt > 2 Q``.  Three terms go into ``dQ/dlt``: elastin stiffens,
+    ``2 mu lt``; the wall thins, ``2 mu lr^2 / lt``; and the families rotate
+    towards the hoop direction, ``(2/lt) sum_k s_k n_t^2 n_z^2``, because
+    ``d(n_t^2)/dlt = (2/lt) n_t^2 n_z^2`` for a convected direction.  The
+    ``2 mu lt^2`` cancels against ``2Q`` and what is left is
+
+        4 mu lr^2 + 2 sum_k s_k n_t^2 n_z^2 > 2 sum_k s_k n_t^2 ,
+
+    which with ``n_t^2 + n_z^2 = 1`` collapses to the fourth power.
+
+    The fourth power is the whole design rule.  A family holding a
+    prescribed Cauchy stress destabilises the tube in proportion to
+    ``n_t^4``, not ``n_t^2``: its hoop share falls as the tube inflates, but
+    it also swings towards the hoop direction, and the second effect cancels
+    part of the first.  Purely circumferential fibre gets no relief at all;
+    fibre at 45 degrees gets half.
+    """
+    lr = 1.0 / (st["G"][0] * st["G"][1])
+    load = sum(s * nt ** 4 for s, nt, _ in st["fib"])
+    return load / (2.0 * lr ** 2)
+
+
 def report_stability() -> None:
     print("\nstability of the forward solve (Eq. 3: each family holds "
           "sigma_h, only elastin stiffens)")
@@ -314,6 +344,15 @@ def report_stability() -> None:
               f"{K[0, 0]:10.1f} {ev[0]:10.1f} {ev[1]:10.1f}  {ok}")
         print(f"  {'':22s} elastin mu = {st['mu']:8.1f} kPa, needs "
               f"> {mc:8.1f} kPa  ({st['mu'] / mc:6.2f}x)")
+        ca = mu_critical_closed(st)
+        n2 = sum(s * nt ** 2 for s, nt, _ in st["fib"])
+        n4 = sum(s * nt ** 4 for s, nt, _ in st["fib"])
+        print(f"  {'':22s} closed form  2 mu lam_r^2 > sum s_k n_t^4: "
+              f"mu > {ca:8.1f} kPa  ({100 * (ca / mc - 1):+.1f}% on the "
+              f"bisection)")
+        print(f"  {'':22s} sum s_k n_t^2 = {n2:7.2f}, "
+              f"sum s_k n_t^4 = {n4:7.2f} kPa  -> reorientation relief "
+              f"{100 * (1 - n4 / n2):4.1f}%")
     print("  K = d(p, sigma_z)/d(lambda_theta, lambda_z) [kPa]; both loads "
           "are prescribed,\n  so a negative eigenvalue means the pressurised "
           "state sits on a falling branch.")
