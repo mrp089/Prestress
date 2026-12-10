@@ -61,10 +61,21 @@ inverts the mesh at a sixtieth of the load.  The reason the manuscript's
 cylinder is comfortable is the mixing it was criticised for: a stiff human
 elastin, 1000 kPa, carrying fibres laid down at only 1.1.
 
-Carrying the families constitutively instead (``--constitutive``) restores
-stability without moving the fixed point, and then the second failure shows:
-Algorithm 1's relative stopping criterion fires at max|U| = 0.1 mm with G_e
-at 1.12 against the 1.90 it is heading for, and reports convergence.
+Carrying the families constitutively instead (``--constitutive``) does not
+rescue it, and fails twice over.  Algorithm 1's relative stopping criterion
+fires first, at max|U| = 0.1 mm with G_e at 1.12 against the 1.90 it is
+walking towards, and reports convergence -- a 41 per cent error, declared
+converged.  Forced past that with ``--tol``, the iteration reaches G_e =
+1.117 and stops dead: no step of any size, down to 1/320 of the Aitken
+step, gives a solvable forward problem.  The solves now fail at 99 per cent
+of the load ramp rather than at a sixtieth of it, which is a limit point
+and not an inversion -- the prescribed-stress instability is gone, but the
+configuration simply cannot carry 104 mmHg at that wall thickness.
+
+So the method does not reach this artery's prestretch by either route.
+What has not been tried is continuation in the deposition stretch itself,
+walking G_e up from 1 through converged states rather than asking for 1.90
+at once.
 
     python scripts/mouse_dta.py --closure-only
     python scripts/mouse_dta.py --out output/mouse_dta
