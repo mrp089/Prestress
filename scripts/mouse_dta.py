@@ -1,0 +1,457 @@
+#!/usr/bin/env python3
+"""The AIM on a parameter set that was never assembled for it.
+
+The manuscript's cylinder mixes sources: ``c_1`` and ``c_2`` come from a
+mouse descending thoracic aorta, ``c_e`` from a human ascending aorta, and
+the deposition stretch is cited to a paper that gives a different number for
+it.  Nothing in the set is wrong on its own and the AIM converges regardless
+-- it solves whatever boundary value problem it is handed -- but the elastin
+prestretch it returns, 1.11 circumferentially, is then a property of the
+mixing rather than of any vessel.
+
+This script runs the method on a set that *is* internally consistent,
+published as one table for one animal:
+
+    Latorre M, Humphrey JD and co-workers, "Numerical knockouts -- In silico
+    assessment of factors predisposing to thoracic aortic aneurysms",
+    PLoS Comput Biol 16(10):e1008273 (2020), Table 1, a non-aneurysmal mouse
+    descending thoracic aorta, homogenized through the thickness.
+    doi:10.1371/journal.pcbi.1008273
+
+Everything below comes from that one table, including the geometry, so the
+dimensions and the material parameters belong together by construction.  The
+in vivo dimensions differ from the manuscript's cylinder and that is the
+point of the exercise.
+
+WHAT THE TEST IS
+----------------
+That table is a *mechanobiologically equilibrated* state: every constituent
+sits at its own deposition stretch, so the mixture's stress at the given
+geometry is fixed by the table alone.  Two things follow that the table does
+not print, and this script derives both rather than assuming them:
+
+    the luminal pressure      p   = (sigma_tt - sigma_rr) h / r_mid
+    the axial wall stress     s_z = (sigma_zz - sigma_rr) + sigma_rr
+
+With those in hand the AIM has no freedom left, and the elastin prestretch it
+returns can be compared with the one the table prescribes,
+
+    G_e = (1.90, 1.62, 1/(1.90*1.62)) = (1.90, 1.62, 0.325)
+
+which the AIM has never been shown and cannot see.  That is a validation of
+the method against an independently constructed mixture, not a fit.
+
+WHAT IT FINDS
+-------------
+The table closes on itself: its own constituent stresses at its own
+geometry need 104.4 mmHg to hold them, which is mouse blood pressure.  That
+closure is also the only evidence available for two things Table 1 leaves
+ambiguous -- the 29.9 degrees is measured from the axial direction (the
+other reading gives 154 mmHg) and c_e is a shear modulus (the other reading
+gives 157).  And the fixed point is right: the two-degree-of-freedom wall
+balances exactly at the prescribed G_e, to the digit.
+
+The AIM still cannot reach it.  Eq. 3 holds every family at its homeostatic
+Cauchy stress, so only elastin stiffens, and under a prescribed pressure
+that state is stable only while the elastin matrix is stiff beside the
+fibre stress it is carrying.  The manuscript's own cylinder clears that by
+28x.  A real mouse aorta misses it by 12x -- the tangent has a negative
+eigenvalue, the pressurised state is on a falling branch, and FEBio duly
+inverts the mesh at a sixtieth of the load.  The reason the manuscript's
+cylinder is comfortable is the mixing it was criticised for: a stiff human
+elastin, 1000 kPa, carrying fibres laid down at only 1.1.
+
+Carrying the families constitutively instead (``--constitutive``) restores
+stability without moving the fixed point, and then the second failure shows:
+Algorithm 1's relative stopping criterion fires at max|U| = 0.1 mm with G_e
+at 1.12 against the 1.90 it is heading for, and reports convergence.
+
+    python scripts/mouse_dta.py --closure-only
+    python scripts/mouse_dta.py --out output/mouse_dta
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT / "scripts"))
+
+#: PLoS Comput Biol 16(10):e1008273 (2020), Table 1, verbatim.  ``c_e`` is a
+#: shear modulus, i.e. the table's elastin energy is (c_e/2)(I1 - 3); the
+#: repository's Eq. 11 writes phi_e * c_e * (I1bar - 3), so the conversion
+#: into that convention is c_e / 2.  The closure below is what checks the
+#: reading: the wrong factor puts the implied pressure at 157 mmHg.
+TABLE1 = {
+    "geometry_mm": {"a_o": 0.647, "h_o": 0.040, "l_o": 15.0},
+    "mass_fractions": {"e": 0.34, "m": 0.33, "c": 0.33},
+    "collagen_fractions": {"theta": 0.056, "z": 0.067, "diagonal": 0.877},
+    "diagonal_angle_deg": 29.9,
+    "elastic": {"c_e": 89.71, "c1_m": 261.4, "c2_m": 0.24,
+                "c1_c": 234.9, "c2_c": 4.08},
+    "deposition": {"G_e_theta": 1.90, "G_e_z": 1.62, "G_m": 1.20, "G_c": 1.25},
+}
+
+MMHG = 0.1333223684
+
+
+def fiber_stress(c1: float, c2: float, G: float) -> float:
+    """Cauchy stress of one Fung family at deposition stretch ``G``.
+
+    ``sigma = 2 I4 dpsi/dI4`` with ``psi = c1/(4 c2) (exp[c2 (I4-1)^2] - 1)``,
+    pushed forward with the *mixture* deformation gradient, whose Jacobian is
+    one here -- the correction of ``docs/corrections.md`` Sec. 3.  Not
+    weighted by the mass fraction; the caller does that.
+    """
+    i4 = G * G
+    return c1 * i4 * (i4 - 1.0) * np.exp(c2 * (i4 - 1.0) ** 2)
+
+
+def families_of(angle_from: str = "axial") -> list[dict]:
+    """The five fiber families of Table 1, with their directions.
+
+    ``n_t`` and ``n_z`` are the circumferential and axial components of the
+    unit fiber direction.  The table gives the diagonal collagen angle as
+    29.9 degrees but not what it is measured from; ``angle_from`` switches
+    between the two readings and :func:`closure` tells them apart.
+    """
+    t = TABLE1
+    phi_c = t["mass_fractions"]["c"]
+    b = t["collagen_fractions"]
+    el = t["elastic"]
+    dep = t["deposition"]
+    a = np.radians(t["diagonal_angle_deg"])
+    if angle_from == "axial":
+        d_t, d_z = np.sin(a), np.cos(a)
+    else:
+        d_t, d_z = np.cos(a), np.sin(a)
+
+    fam = [
+        dict(name="smooth muscle", phi=t["mass_fractions"]["m"],
+             c1=el["c1_m"], c2=el["c2_m"], lam_dep=dep["G_m"],
+             n_t=1.0, n_z=0.0),
+        dict(name="collagen, circumferential", phi=phi_c * b["theta"],
+             c1=el["c1_c"], c2=el["c2_c"], lam_dep=dep["G_c"],
+             n_t=1.0, n_z=0.0),
+        dict(name="collagen, axial", phi=phi_c * b["z"],
+             c1=el["c1_c"], c2=el["c2_c"], lam_dep=dep["G_c"],
+             n_t=0.0, n_z=1.0),
+    ]
+    for sign in (+1.0, -1.0):
+        fam.append(dict(name=f"collagen, diagonal {sign:+.0f}",
+                        phi=phi_c * b["diagonal"] / 2.0,
+                        c1=el["c1_c"], c2=el["c2_c"], lam_dep=dep["G_c"],
+                        n_t=sign * d_t, n_z=d_z))
+    return fam
+
+
+def closure(angle_from: str = "axial") -> dict:
+    """The pressure and axial stress the table implies, from the table alone.
+
+    At mechanobiological equilibrium every constituent is at its deposition
+    stretch, so the mixture's Cauchy stress at the homeostatic geometry is
+    known without solving anything.  Laplace then gives the pressure that
+    must be holding it there, and axial equilibrium the end load.  If the
+    table is self-consistent the pressure comes out physiological; that it
+    does is the only evidence available for how to read the fiber angle and
+    the elastin modulus, neither of which the table states unambiguously.
+    """
+    t = TABLE1
+    g = t["geometry_mm"]
+    a, h = g["a_o"], g["h_o"]
+    r_mid = a + 0.5 * h
+    dep, el = t["deposition"], t["elastic"]
+    phi_e = t["mass_fractions"]["e"]
+
+    # elastin: sigma_ii = c_e (G_i)^2 for psi = (c_e/2)(I1 - 3)
+    g_t, g_z = dep["G_e_theta"], dep["G_e_z"]
+    g_r = 1.0 / (g_t * g_z)
+    s_tt = phi_e * el["c_e"] * (g_t ** 2 - g_r ** 2)
+    s_zz = phi_e * el["c_e"] * (g_z ** 2 - g_r ** 2)
+    parts = [dict(name="elastin", tt=s_tt, zz=s_zz)]
+
+    for f in families_of(angle_from):
+        s = f["phi"] * fiber_stress(f["c1"], f["c2"], f["lam_dep"])
+        parts.append(dict(name=f["name"], tt=s * f["n_t"] ** 2,
+                          zz=s * f["n_z"] ** 2))
+        s_tt += s * f["n_t"] ** 2
+        s_zz += s * f["n_z"] ** 2
+
+    p = s_tt * h / r_mid                   # Laplace, mid-wall radius
+    s_rr = -0.5 * p                        # mid-wall, thin
+    wall_area = np.pi * ((a + h) ** 2 - a ** 2)
+    return dict(angle_from=angle_from,
+                G_e=(g_t, g_z, g_r),
+                sigma_tt=float(s_tt), sigma_zz=float(s_zz),
+                sigma_rr=float(s_rr),
+                pressure_kPa=float(p), pressure_mmHg=float(p / MMHG),
+                axial_stress_kPa=float(s_zz + s_rr),
+                axial_force_mN=float((s_zz + s_rr) * wall_area),
+                wall_area_mm2=float(wall_area),
+                parts=[{k: (float(v) if k != "name" else v)
+                        for k, v in q.items()} for q in parts])
+
+
+def wall_response(lt, lz, mu, fib, r_e, h_e, G):
+    """``(p, sigma_z)`` of a thin wall at elastin stretch ``(lt, lz)``.
+
+    ``lt`` and ``lz`` are measured from elastin's own natural configuration,
+    so the homeostatic state is ``(G_theta, G_z)`` and ``lr`` follows from
+    incompressibility.  The fiber families are carried the way Eq. 3 carries
+    them: each holds its homeostatic Cauchy stress whatever the wall does,
+    along a direction that convects with the deformation,
+    ``n = F m / |F m|``.  That is the whole content of the mixture's forward
+    model, reduced to two degrees of freedom.
+
+    ``fib`` is a list of ``(phi * sigma_h, n_theta, n_z)`` at the homeostatic
+    state; ``mu`` is the tissue-level elastin shear modulus, i.e. the
+    constant in ``sigma = mu * b``.
+    """
+    lr = 1.0 / (lt * lz)
+    s_tt = mu * (lt ** 2 - lr ** 2)
+    s_zz = mu * (lz ** 2 - lr ** 2)
+    for phis, nt0, nz0 in fib:
+        vt, vz = (lt / G[0]) * nt0, (lz / G[1]) * nz0
+        n = np.hypot(vt, vz)
+        s_tt += phis * (vt / n) ** 2
+        s_zz += phis * (vz / n) ** 2
+    p = s_tt * (h_e * lr) / (r_e * lt)
+    return p, s_zz - 0.5 * p
+
+
+def tangent(mu, fib, r_e, h_e, G, d=1e-5):
+    """``d(p, sigma_z)/d(lambda_theta, lambda_z)`` at the homeostatic state.
+
+    Both loads in the AIM's forward solve are prescribed -- a pressure and an
+    end traction -- so the state is stable under them only if this matrix is
+    positive definite.  If it is not, the forward problem has no stable
+    solution to march to and no amount of load stepping will find one: the
+    pressure-radius curve is on its falling branch.
+    """
+    K = np.zeros((2, 2))
+    for j, base in enumerate(G):
+        up, dn = list(G), list(G)
+        up[j] += d
+        dn[j] -= d
+        a = wall_response(up[0], up[1], mu, fib, r_e, h_e, G)
+        b = wall_response(dn[0], dn[1], mu, fib, r_e, h_e, G)
+        K[:, j] = [(a[0] - b[0]) / (2 * d), (a[1] - b[1]) / (2 * d)]
+    return K
+
+
+def mouse_state(angle_from: str = "axial"):
+    """The published mixture reduced to the two-degree-of-freedom wall."""
+    t, c = TABLE1, closure(angle_from)
+    g = t["geometry_mm"]
+    r_mid = g["a_o"] + 0.5 * g["h_o"]
+    G = (c["G_e"][0], c["G_e"][1])
+    fib = []
+    for f in families_of(angle_from):
+        s = f["phi"] * fiber_stress(f["c1"], f["c2"], f["lam_dep"])
+        fib.append((s, f["n_t"], f["n_z"]))
+    # the table's energy is (c_e/2)(I1 - 3), so sigma = phi_e c_e b
+    mu = t["mass_fractions"]["e"] * t["elastic"]["c_e"]
+    return dict(name="mouse DTA, Table 1", mu=mu, fib=fib, G=G,
+                r_e=r_mid / G[0], h_e=g["h_o"] * G[0] * G[1], p=c["pressure_kPa"])
+
+
+def manuscript_state():
+    """The same reduction for the cylinder the manuscript actually runs.
+
+    ``c_e`` is taken as the 260 kPa that reproduces the converged run rather
+    than the 1000 kPa the text cites, because the comparison is with what was
+    computed.  Eq. 11 writes ``phi_e c_e (I1bar - 3)``, so the tissue-level
+    shear modulus is ``2 phi_e c_e``.
+    """
+    G = (1.10670, 0.95621)
+    phi_ef, c1, c2, lam = 0.33, 235.0, 4.08, 1.1
+    return dict(name="manuscript cylinder", mu=2.0 * 0.67 * 260.0,
+                fib=[(phi_ef * fiber_stress(c1, c2, lam), 1.0, 0.0)], G=G,
+                r_e=0.35 / G[0], h_e=0.04 * G[0] * G[1], p=16.0)
+
+
+def mu_critical(st, lo=0.1, hi=1e5, n=80) -> float:
+    """The elastin stiffness at which the forward solve turns unstable.
+
+    Bisected rather than derived, so it holds with the fibre directions
+    convecting and the axial degree of freedom coupled in.  Everything else
+    about the state is held fixed, including the loads, so this is the
+    stiffness the matrix would need to stabilise the fibre stress it is
+    being asked to carry -- a design rule for the method, in the only units
+    the method cares about.
+    """
+    def emin(mu):
+        return np.linalg.eigvals(tangent(mu, st["fib"], st["r_e"], st["h_e"],
+                                         st["G"])).real.min()
+    if emin(lo) > 0:
+        return float("nan")
+    for _ in range(n):
+        mid = 0.5 * (lo + hi)
+        lo, hi = (mid, hi) if emin(mid) < 0 else (lo, mid)
+    return 0.5 * (lo + hi)
+
+
+def report_stability() -> None:
+    print("\nstability of the forward solve (Eq. 3: each family holds "
+          "sigma_h, only elastin stiffens)")
+    print(f"  {'':22s} {'p check':>9} {'dp/dlt':>10} {'eig(K)':>22} "
+          f"{'':>6}")
+    for st in (manuscript_state(), mouse_state()):
+        K = tangent(st["mu"], st["fib"], st["r_e"], st["h_e"], st["G"])
+        p0, _ = wall_response(st["G"][0], st["G"][1], st["mu"], st["fib"],
+                              st["r_e"], st["h_e"], st["G"])
+        ev = np.linalg.eigvals(K)
+        ev = np.sort(ev.real)
+        ok = "stable" if ev.min() > 0 else "UNSTABLE"
+        mc = mu_critical(st)
+        print(f"  {st['name']:22s} {p0:7.2f}/{st['p']:.0f} "
+              f"{K[0, 0]:10.1f} {ev[0]:10.1f} {ev[1]:10.1f}  {ok}")
+        print(f"  {'':22s} elastin mu = {st['mu']:8.1f} kPa, needs "
+              f"> {mc:8.1f} kPa  ({st['mu'] / mc:6.2f}x)")
+    print("  K = d(p, sigma_z)/d(lambda_theta, lambda_z) [kPa]; both loads "
+          "are prescribed,\n  so a negative eigenvalue means the pressurised "
+          "state sits on a falling branch.")
+
+
+def build(angle_from: str, n_theta: int, n_r: int, n_z: int, length: float):
+    """Mesh, model, fiber fields and family dicts for the published mixture."""
+    from cylinder_axial import wall_frame
+    from prestress.febio import cylinder_model
+    from prestress.mesh import build_cylinder_mesh
+    from prestress.params import CylinderGeometry, MaterialParams
+
+    t = TABLE1
+    g = t["geometry_mm"]
+    geo = CylinderGeometry(r_inner=g["a_o"], thickness=g["h_o"],
+                           length=length, n_theta=n_theta, n_r=n_r, n_z=n_z)
+    c = closure(angle_from)
+
+    # phi_e and the five families have to close to one, or the mixture is not
+    # space-filling; Table 1's fractions do, which write_mbe_feb checks again.
+    mat = MaterialParams(
+        name="mouse_dta",
+        phi_ef=1.0 - t["mass_fractions"]["e"],
+        c_e=t["elastic"]["c_e"] / 2.0,          # into Eq. 11's convention
+        pressure_mmHg=c["pressure_mmHg"],
+    )
+    mesh = build_cylinder_mesh(geo)
+    model = cylinder_model(mesh, axial_stress=c["axial_stress_kPa"])
+    circ, axial, radial = wall_frame(mesh.nodes)
+
+    fibers, families = [], []
+    for f in families_of(angle_from):
+        d = f["n_t"] * circ + f["n_z"] * axial
+        fibers.append(d / np.linalg.norm(d, axis=1, keepdims=True))
+        families.append(dict(c1=f["c1"], c2=f["c2"], lam_dep=f["lam_dep"],
+                             phi=f["phi"]))
+    return geo, mat, mesh, model, fibers, families, (circ, axial, radial), c
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--angle-from", default="axial",
+                    choices=["axial", "circumferential"],
+                    help="what Table 1's 29.9 degrees is measured from")
+    ap.add_argument("--closure-only", action="store_true",
+                    help="print the implied loading and stop, no solver")
+    ap.add_argument("--length", type=float, default=1.0,
+                    help="axial extent of the segment modelled; the state is "
+                         "uniform in z, so this need not be the vessel's "
+                         "15 mm and a short segment meshes far better")
+    ap.add_argument("--n-theta", type=int, default=48)
+    ap.add_argument("--n-r", type=int, default=3)
+    ap.add_argument("--n-z", type=int, default=8)
+    ap.add_argument("--constitutive", action="store_true",
+                    help="carry the families as Fung fibres at their "
+                         "deposition stretch instead of at prescribed "
+                         "sigma_h; same fixed point, stable forward solve")
+    ap.add_argument("--max-iter", type=int, default=20)
+    ap.add_argument("--tol", type=float, default=None,
+                    help="absolute target on max|U|; without it Algorithm 1 "
+                         "stops on its own relative criterion, which on this "
+                         "parameter set fires while G_e is still 41 per "
+                         "cent out")
+    ap.add_argument("--n-steps", type=int, default=10)
+    ap.add_argument("--out", default="output/mouse_dta")
+    args = ap.parse_args()
+
+    print("Table 1, PLoS Comput Biol 16(10):e1008273, mouse DTA")
+    for how in ("axial", "circumferential"):
+        c = closure(how)
+        print(f"  29.9 deg from {how:16s}: "
+              f"sigma_tt {c['sigma_tt']:7.1f}  sigma_zz {c['sigma_zz']:7.1f} kPa"
+              f"  ->  p = {c['pressure_mmHg']:6.1f} mmHg")
+    c = closure(args.angle_from)
+    print(f"\nusing {args.angle_from}; the mixture's own stress at the "
+          f"published geometry:")
+    for q in c["parts"]:
+        print(f"    {q['name']:28s} sigma_tt {q['tt']:8.2f}  "
+              f"sigma_zz {q['zz']:8.2f} kPa")
+    print(f"    {'total':28s} sigma_tt {c['sigma_tt']:8.2f}  "
+          f"sigma_zz {c['sigma_zz']:8.2f} kPa")
+    print(f"  implied pressure      {c['pressure_kPa']:.3f} kPa "
+          f"= {c['pressure_mmHg']:.1f} mmHg")
+    print(f"  implied axial stress  {c['axial_stress_kPa']:.2f} kPa "
+          f"= {c['axial_force_mN']:.2f} mN over {c['wall_area_mm2']:.5f} mm2")
+    print(f"  prescribed G_e        {c['G_e'][0]:.4f} (circ)  "
+          f"{c['G_e'][1]:.4f} (axial)  {c['G_e'][2]:.4f} (radial)")
+
+    report_stability()
+
+    if args.closure_only:
+        return
+
+    from cylinder_axial import directed_stretches, sorted_principal
+    from prestress.aim import make_mbe_solver, run_aim
+
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    geo, mat, mesh, model, fibers, families, frame, c = build(
+        args.angle_from, args.n_theta, args.n_r, args.n_z, args.length)
+    print(f"\n  {model.n_elem} elements, {len(fibers)} fiber families, "
+          f"phi_e {mat.phi_e:.3f} + sum(phi_f) "
+          f"{sum(f['phi'] for f in families):.3f}")
+
+    solve = make_mbe_solver(model, mat, mat.pressure, out / "aim", fibers,
+                            families=families, growth=not args.constitutive,
+                            n_steps=args.n_steps)
+    aim = run_aim(mesh, solve, max_iter=args.max_iter, tol=args.tol,
+                  verbose=True)
+    X = aim.configs[-1]
+    ref, spa = directed_stretches(model, X, mesh.nodes, frame)
+    prin = sorted_principal(model, X, mesh.nodes)
+
+    print(f"\n  AIM: {aim.iterations} iterations, "
+          f"residual {aim.residual[-1]:.3e} mm")
+    print(f"  {'':12s} {'circ':>9} {'axial':>9} {'radial':>9} {'det':>9}")
+    print(f"  {'AIM G_e':12s} {ref[0]:9.4f} {ref[1]:9.4f} {ref[2]:9.4f} "
+          f"{ref.prod():9.4f}")
+    print(f"  {'Table 1 G_e':12s} {c['G_e'][0]:9.4f} {c['G_e'][1]:9.4f} "
+          f"{c['G_e'][2]:9.4f} {np.prod(c['G_e']):9.4f}")
+    err = [100 * (ref[i] / c["G_e"][i] - 1.0) for i in range(3)]
+    print(f"  {'difference':12s} {err[0]:8.2f}% {err[1]:8.2f}% "
+          f"{err[2]:8.2f}%")
+
+    res = dict(table1=TABLE1, closure=c,
+               mesh=dict(n_elem=int(model.n_elem), length=args.length,
+                         n_theta=args.n_theta, n_r=args.n_r, n_z=args.n_z),
+               aim=dict(iterations=int(aim.iterations),
+                        residual=float(aim.residual[-1]),
+                        G_e_referential=[float(v) for v in ref],
+                        G_e_spatial=[float(v) for v in spa],
+                        G_e_principal=[float(v) for v in prin],
+                        error_percent=[float(v) for v in err]))
+    (out / "mouse_dta.json").write_text(json.dumps(res, indent=1))
+    print(f"\n  wrote {out / 'mouse_dta.json'}")
+
+
+if __name__ == "__main__":
+    main()

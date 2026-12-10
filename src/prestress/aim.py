@@ -316,6 +316,7 @@ def make_mbe_solver(
     workdir: str | Path,
     fibers,
     families=None,
+    growth: bool = True,
     mass_balance: bool = False,
     n_steps: int = 5,
     **feb_kw,
@@ -354,6 +355,17 @@ def make_mbe_solver(
     model mismatch -- on the cylinder it was worth a factor of 32 in the
     floor -- and the augmented Lagrangian was never available on both sides,
     since FEBio does not accept it on a ``prestress_mbe`` domain.
+
+    ``growth`` is the manuscript's Eq. 3 when left on: every family holds
+    its homeostatic Cauchy stress and only elastin stiffens.  That forward
+    model is stable only while the prescribed fibre stress is small beside
+    the elastin matrix's stiffness, which is a property of the parameters
+    and not of the algorithm (``scripts/mouse_dta.py`` measures the margin
+    and finds a published artery on the wrong side of it).  Turning it off
+    carries each family constitutively instead, at the deposition stretch
+    that ``lam_o`` fixes, so the fibres stiffen and the same fixed point
+    becomes reachable; the state the AIM converges to is unchanged, because
+    at convergence ``|F M| = lam_o`` and each family is back at ``G_f``.
     """
     from .febio import _as_model
     from .growth import mbe_residual
@@ -366,7 +378,7 @@ def make_mbe_solver(
     def solve(X: np.ndarray, k: int) -> np.ndarray:
         _, x, _ = mbe_residual(
             model, p, X, x_target, fibers, workdir / f"aim_{k:03d}",
-            families=families, growth=True, mass_balance=mass_balance,
+            families=families, growth=growth, mass_balance=mass_balance,
             n_steps=n_steps, **feb_kw)
         return x
 
