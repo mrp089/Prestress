@@ -74,6 +74,34 @@ imaged geometry itself, no seed.  So the method does generalise to the
 root-find, as it should; what fails is the constant-Cauchy-stress
 idealisation of the mixture, not the algorithm and not the vessel.
 
+Iterating to it in 3D needs more than Algorithm 1 provides.  The AIM map's
+Jacobian is mixed-sign on this mesh: measured directly, beta = +0.05 grows
+the residual by 1.343 and beta = -0.05 shrinks it by 0.663, so the dominant
+mode has dS/dX ~ -6.8 and wants a negative step, while a second mode wants a
+positive one.  No scalar relaxation contracts both, and ``run_aim`` clips
+beta to [0.05, 2.0] in any case, so it cannot even try the negative one.  The
+two-degree-of-freedom reduction hides this -- there the Jacobian eigenvalues
+are +0.534 and +0.080, both positive -- because incompressibility collapses
+the through-thickness mode out.
+
+Anderson acceleration (``--anderson``), which builds directions from the
+iterate history instead of scaling one beta, is what makes the 3D iteration
+behave.  From the imaged geometry it takes the residual from 7.9e-3 to
+~4e-4 mm and returns G_e = (1.867, 1.624, 0.332) against Table 1's
+(1.900, 1.620, 0.325): -1.7, +0.25 and +2.1 per cent, the sign and size
+expected of a thick-wall correction at h/a = 0.062.  It then stalls there.
+Repeat forward solves from the same X agree to 5e-7 mm, so the plateau is
+eight hundred times the solver's own noise and is a real stagnation, not
+round-off; its cause is not established here.
+
+One thing in that run is worth more than the prestretch it recovers.
+Algorithm 1 stops on the *change* in residual falling below eps_c, and on
+this problem the change goes quiet while the residual is still 4e-4 mm --
+and in the beta = -0.15 run, which diverges, the criterion fires at
+iteration 13 at 5.8e-3 mm, eight iterations before the solve fails
+outright.  A stopping rule that watches the increment rather than the
+residual declares success on a run that is about to come apart.
+
     python scripts/mouse_dta.py --closure-only
     python scripts/mouse_dta.py --recover --out output/mouse_dta
 """
@@ -597,7 +625,8 @@ def analytic_reference(geo, nodes, G):
 def recover(angle_from: str, out: Path, n_theta: int, n_r: int, n_z: int,
             length: float, n_steps: int, max_iter: int, tol: float,
             seed: bool, growth: bool, beta0: float = 0.5,
-            beta_max: float = 2.0, anderson: int = 0) -> None:
+            beta_min: float = 0.05, beta_max: float = 2.0,
+            anderson: int = 0) -> None:
     """The 3D AIM run that recovers Table 1's deposition stretch.
 
     Two changes from the run that failed, and the first is the substantive
@@ -633,7 +662,8 @@ def recover(angle_from: str, out: Path, n_theta: int, n_r: int, n_z: int,
                             families=families, growth=growth,
                             n_steps=n_steps)
     aim = run_aim(mesh, solve, max_iter=max_iter, tol=tol, X0=X0,
-                  beta0=beta0, beta_max=beta_max, anderson=anderson,
+                  beta0=beta0, beta_min=beta_min, beta_max=beta_max,
+                  anderson=anderson,
                   verbose=True)
     X = aim.configs[-1]
     ref, spa = directed_stretches(model, X, x, frame)
@@ -729,6 +759,7 @@ def main() -> None:
                          "carried constitutively, started from the "
                          "thin-wall inverse")
     ap.add_argument("--beta0", type=float, default=0.5)
+    ap.add_argument("--beta-min", type=float, default=0.05)
     ap.add_argument("--beta-max", type=float, default=2.0)
     ap.add_argument("--anderson", type=int, default=0)
     ap.add_argument("--no-seed", action="store_true",
@@ -793,7 +824,8 @@ def main() -> None:
                 args.length, args.n_steps, args.max_iter,
                 args.tol if args.tol else 1e-9,
                 seed=not args.no_seed, growth=args.eq3,
-                beta0=args.beta0, beta_max=args.beta_max,
+                beta0=args.beta0, beta_min=args.beta_min,
+                beta_max=args.beta_max,
                 anderson=args.anderson)
         return
 
