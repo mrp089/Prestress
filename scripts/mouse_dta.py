@@ -559,9 +559,21 @@ def build(angle_from: str, n_theta: int, n_r: int, n_z: int, length: float):
     model = cylinder_model(mesh, axial_stress=c["axial_stress_kPa"])
     circ, axial, radial = wall_frame(mesh.nodes)
 
+    # The material directions live on the AIM reference and the forward
+    # model convects them, n = F M / |F M|; Table 1 gives the angle in vivo,
+    # so what goes in is the pull-back.  For a purely circumferential or
+    # axial family this changes nothing -- both are eigenvectors of a
+    # diagonal F -- which is why the manuscript's cylinder never showed it;
+    # here 88 per cent of the collagen is diagonal and 29.9 degrees in vivo
+    # is 26.1 in the reference.  Strictly the AIM would redo this at every
+    # iterate, since the reference moves, and the machinery takes one fixed
+    # field; G_e is known here, so the exact pull-back is used.
+    G_t, G_z = c["G_e"][0], c["G_e"][1]
     fibers, families = [], []
     for f in families_of(angle_from):
-        d = f["n_t"] * circ + f["n_z"] * axial
+        mt, mz = f["n_t"] / G_t, f["n_z"] / G_z
+        nrm = float(np.hypot(mt, mz))
+        d = (mt / nrm) * circ + (mz / nrm) * axial
         fibers.append(d / np.linalg.norm(d, axis=1, keepdims=True))
         families.append(dict(c1=f["c1"], c2=f["c2"], lam_dep=f["lam_dep"],
                              phi=f["phi"]))
