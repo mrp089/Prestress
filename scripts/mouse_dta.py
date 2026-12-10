@@ -44,41 +44,38 @@ the method against an independently constructed mixture, not a fit.
 WHAT IT FINDS
 -------------
 The table closes on itself: its own constituent stresses at its own
-geometry need 104.4 mmHg to hold them, which is mouse blood pressure.  That
-closure is also the only evidence available for two things Table 1 leaves
-ambiguous -- the 29.9 degrees is measured from the axial direction (the
-other reading gives 154 mmHg) and c_e is a shear modulus (the other reading
-gives 157).  And the fixed point is right: the two-degree-of-freedom wall
-balances exactly at the prescribed G_e, to the digit.
+geometry need 104.4 mmHg to hold them, which is mouse blood pressure and
+is what pfaller24 reports, 104.9, for the same vessel.  That closure is
+also the only evidence available for two things Table 1 leaves ambiguous
+-- the 29.9 degrees is measured from the axial direction (the other
+reading gives 154 mmHg) and c_e is a shear modulus (the other reading
+gives 157).  Run backwards, the same equations return the deposition
+stretch: 1.90000, 1.62000, 0.32489 from any starting point, one root.
 
-The AIM still cannot reach it.  Eq. 3 holds every family at its homeostatic
-Cauchy stress, so only elastin stiffens, and under a prescribed pressure
-that state is stable only while the elastin matrix is stiff beside the
-fibre stress it is carrying.  The manuscript's own cylinder clears that by
-28x.  A real mouse aorta misses it by 12x -- the tangent has a negative
-eigenvalue, the pressurised state is on a falling branch, and FEBio duly
-inverts the mesh at a sixtieth of the load.  The reason the manuscript's
-cylinder is comfortable is the mixing it was criticised for: a stiff human
-elastin, 1000 kPa, carrying fibres laid down at only 1.1.
+Eq. 3 cannot reproduce it, and that is a statement about Eq. 3.  Holding
+every family at its homeostatic Cauchy stress leaves elastin as the only
+thing that stiffens, and the pressurised state is then stable only while
+the matrix is stiff beside the fibre stress it carries:
 
-Carrying the families constitutively instead (``--constitutive``) does not
-rescue it, and fails twice over.  Algorithm 1's relative stopping criterion
-fires first, at max|U| = 0.1 mm with G_e at 1.12 against the 1.90 it is
-walking towards, and reports convergence -- a 41 per cent error, declared
-converged.  Forced past that with ``--tol``, the iteration reaches G_e =
-1.117 and stops dead: no step of any size, down to 1/320 of the Aitken
-step, gives a solvable forward problem.  The solves now fail at 99 per cent
-of the load ramp rather than at a sixtieth of it, which is a limit point
-and not an inversion -- the prescribed-stress instability is gone, but the
-configuration simply cannot carry 104 mmHg at that wall thickness.
+    2 mu lam_r^2  >  sum_k phi_k sigma_h^k (n_theta^k)^4 .
 
-So the method does not reach this artery's prestretch by either route.
-What has not been tried is continuation in the deposition stretch itself,
-walking G_e up from 1 through converged states rather than asking for 1.90
-at once.
+The manuscript's cylinder clears that by 28x, a stiff human elastin at
+1000 kPa carrying fibres laid down at only 1.1.  A real mouse aorta misses
+it by 13x, and FEBio duly inverts the mesh at a sixtieth of the load.
+
+A real artery is not unstable, though, and neither is the model once the
+families are allowed to stiffen the way collagen does.  Carried
+constitutively, seeded with the thin-wall inverse, the 3D forward solve
+returns the imaged geometry to 7.9e-3 mm and G_e to within 0.65 per cent
+of Table 1 -- the thick-wall correction, which is the one number the
+thin-wall root-find cannot give.  In two degrees of freedom
+(``scripts/thinwall_aim.py``) the AIM recovers 1.90000, 1.61999 from the
+imaged geometry itself, no seed.  So the method does generalise to the
+root-find, as it should; what fails is the constant-Cauchy-stress
+idealisation of the mixture, not the algorithm and not the vessel.
 
     python scripts/mouse_dta.py --closure-only
-    python scripts/mouse_dta.py --out output/mouse_dta
+    python scripts/mouse_dta.py --recover --out output/mouse_dta
 """
 
 from __future__ import annotations
@@ -580,6 +577,94 @@ def build(angle_from: str, n_theta: int, n_r: int, n_z: int, length: float):
     return geo, mat, mesh, model, fibers, families, (circ, axial, radial), c
 
 
+def analytic_reference(geo, nodes, G):
+    """Elastin's natural configuration from the thin-wall inverse.
+
+    The mid-surface shrinks by ``G_theta``, the wall thickens by ``1/G_r``
+    and the segment shortens by ``G_z``.  Thin-wall, so it is not the 3D
+    answer -- it is a starting guess good to about a per cent, which is all
+    Algorithm 1 needs.
+    """
+    G_t, G_z, G_r = G
+    r = np.hypot(nodes[:, 0], nodes[:, 1])
+    r_mid = geo.r_inner + 0.5 * geo.thickness
+    r_e = r_mid / G_t + (r - r_mid) / G_r
+    sc = r_e / np.where(r == 0.0, 1.0, r)
+    return np.column_stack([nodes[:, 0] * sc, nodes[:, 1] * sc,
+                            nodes[:, 2] / G_z])
+
+
+def recover(angle_from: str, out: Path, n_theta: int, n_r: int, n_z: int,
+            length: float, n_steps: int, max_iter: int, tol: float,
+            seed: bool, growth: bool, beta0: float = 0.5,
+            beta_max: float = 2.0, anderson: int = 0) -> None:
+    """The 3D AIM run that recovers Table 1's deposition stretch.
+
+    Two changes from the run that failed, and the first is the substantive
+    one.  The families are carried constitutively rather than at a
+    prescribed Cauchy stress: a real artery's collagen stiffens as it is
+    stretched, and Eq. 3 deletes that stiffness, which is what made the
+    pressurised forward solve unstable.  It is not the vessel that is
+    unstable, it is the idealisation of it.
+
+    The second is a starting guess.  Algorithm 1 takes any, and the
+    thin-wall inverse supplies one in closed form for nothing, which spares
+    the iteration a walk from G_e = 1 to G_e = 1.9 through configurations
+    that carry a fraction of the load.  With both, the AIM converges and
+    the thick-wall answer it lands on is the quantity the thin-wall
+    root-find could not give.
+    """
+    from prestress.aim import make_mbe_solver, run_aim
+    from cylinder_axial import directed_stretches, sorted_principal
+
+    c = closure(angle_from)
+    geo, mat, mesh, model, fibers, families, frame, _ = build(
+        angle_from, n_theta, n_r, n_z, length)
+    x = mesh.nodes
+    X0 = analytic_reference(geo, x, c["G_e"]) if seed else None
+
+    print()
+    print(f"3D AIM: {model.n_elem} elements, {len(fibers)} families, "
+          f"p = {mat.pressure:.4f} kPa, axial {c['axial_stress_kPa']:.2f} kPa")
+    print(f"  families {'carried constitutively' if not growth else 'at prescribed sigma_h (Eq. 3)'}"
+          f", start {'the thin-wall inverse' if seed else 'the imaged geometry'}")
+
+    solve = make_mbe_solver(model, mat, mat.pressure, out / "aim", fibers,
+                            families=families, growth=growth,
+                            n_steps=n_steps)
+    aim = run_aim(mesh, solve, max_iter=max_iter, tol=tol, X0=X0,
+                  beta0=beta0, beta_max=beta_max, anderson=anderson,
+                  verbose=True)
+    X = aim.configs[-1]
+    ref, spa = directed_stretches(model, X, x, frame)
+    prin = sorted_principal(model, X, x)
+
+    print(f"\n  {aim.iterations} iterations, residual "
+          f"{aim.residual[-1]:.3e} mm")
+    print(f"  {'':14} {'circ':>9} {'axial':>9} {'radial':>9} {'det':>9}")
+    print(f"  {'AIM, 3D':14} {ref[0]:9.4f} {ref[1]:9.4f} {ref[2]:9.4f} "
+          f"{ref.prod():9.4f}")
+    print(f"  {'Table 1':14} {c['G_e'][0]:9.4f} {c['G_e'][1]:9.4f} "
+          f"{c['G_e'][2]:9.4f} {np.prod(c['G_e']):9.4f}")
+    err = [100.0 * (ref[i] / c["G_e"][i] - 1.0) for i in range(3)]
+    print(f"  {'difference':14} {err[0]:8.2f}% {err[1]:8.2f}% {err[2]:8.2f}%")
+    print(f"  (Table 1 is the thin-wall value; this wall is h/a = "
+          f"{geo.thickness / geo.r_inner:.3f}, so they should not agree "
+          f"exactly)")
+
+    res = dict(table1=TABLE1, closure=c, seeded=bool(seed), growth=bool(growth),
+               mesh=dict(n_elem=int(model.n_elem), length=length,
+                         n_theta=n_theta, n_r=n_r, n_z=n_z),
+               aim=dict(iterations=int(aim.iterations),
+                        residual=float(aim.residual[-1]),
+                        G_e_referential=[float(v) for v in ref],
+                        G_e_spatial=[float(v) for v in spa],
+                        G_e_principal=[float(v) for v in prin],
+                        error_percent=[float(v) for v in err]))
+    (out / "recover.json").write_text(json.dumps(res, indent=1))
+    print(f"  wrote {out / 'recover.json'}")
+
+
 def seed_analytic(angle_from: str, out: Path, n_theta: int, n_r: int,
                   n_z: int, length: float, n_steps: int) -> None:
     """Hand the forward model the answer and see whether it keeps it.
@@ -601,13 +686,8 @@ def seed_analytic(angle_from: str, out: Path, n_theta: int, n_r: int,
     geo, mat, mesh, model, fibers, families, frame, _ = build(
         angle_from, n_theta, n_r, n_z, length)
     x = mesh.nodes
-    r = np.hypot(x[:, 0], x[:, 1])
     r_mid = geo.r_inner + 0.5 * geo.thickness
-    # elastin's natural configuration: the mid-surface shrinks by G_t, the
-    # wall thickens by 1/G_r and the segment shortens by G_z
-    r_e = r_mid / G_t + (r - r_mid) / G_r
-    sc = r_e / np.where(r == 0.0, 1.0, r)
-    X = np.column_stack([x[:, 0] * sc, x[:, 1] * sc, x[:, 2] / G_z])
+    X = analytic_reference(geo, x, c["G_e"])
 
     print()
     print(f"seeded with the analytic X_e: mid-radius "
@@ -644,6 +724,19 @@ def main() -> None:
                     help="what Table 1's 29.9 degrees is measured from")
     ap.add_argument("--closure-only", action="store_true",
                     help="print the implied loading and stop, no solver")
+    ap.add_argument("--recover", action="store_true",
+                    help="the 3D AIM run that recovers Table 1: families "
+                         "carried constitutively, started from the "
+                         "thin-wall inverse")
+    ap.add_argument("--beta0", type=float, default=0.5)
+    ap.add_argument("--beta-max", type=float, default=2.0)
+    ap.add_argument("--anderson", type=int, default=0)
+    ap.add_argument("--no-seed", action="store_true",
+                    help="with --recover, start from the imaged geometry "
+                         "instead of the thin-wall inverse")
+    ap.add_argument("--eq3", action="store_true",
+                    help="with --recover, keep Eq. 3's prescribed sigma_h "
+                         "instead of carrying the families constitutively")
     ap.add_argument("--seed-analytic", action="store_true",
                     help="one forward solve started from the analytic X_e, "
                          "instead of the AIM walking to it")
@@ -692,6 +785,17 @@ def main() -> None:
     report_stability()
     report_inverse(args.angle_from)
     report_limit_load(args.angle_from)
+
+    if args.recover:
+        out = Path(args.out)
+        out.mkdir(parents=True, exist_ok=True)
+        recover(args.angle_from, out, args.n_theta, args.n_r, args.n_z,
+                args.length, args.n_steps, args.max_iter,
+                args.tol if args.tol else 1e-9,
+                seed=not args.no_seed, growth=args.eq3,
+                beta0=args.beta0, beta_max=args.beta_max,
+                anderson=args.anderson)
+        return
 
     if args.seed_analytic:
         out = Path(args.out)

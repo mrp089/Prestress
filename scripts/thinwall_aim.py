@@ -37,7 +37,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 def wall(angle_from: str = "axial"):
     """The published mixture as a two-degree-of-freedom wall."""
-    from mouse_dta import TABLE1, closure, families_of, fiber_stress
+    from mouse_dta import TABLE1, closure, families_of, fiber_stress  # noqa
 
     t, c = TABLE1, closure(angle_from)
     g = t["geometry_mm"]
@@ -46,6 +46,8 @@ def wall(angle_from: str = "axial"):
     return dict(
         mu=t["mass_fractions"]["e"] * t["elastic"]["c_e"],
         fib=fib,
+        law=[(f["phi"], f["c1"], f["c2"], f["lam_dep"])
+             for f in families_of(angle_from)],
         r=g["a_o"] + 0.5 * g["h_o"], h=g["h_o"], L=1.0,
         P=c["pressure_kPa"], Sz=c["axial_stress_kPa"],
         G=(c["G_e"][0], c["G_e"][1]),
@@ -69,7 +71,7 @@ def pullback(w, R, L):
     return out
 
 
-def equilibrium(lam, w, R, L, H, M, t):
+def equilibrium(lam, w, R, L, H, M, t, growth=True):
     """Out-of-balance of the wall at stretch ``lam`` and load factor ``t``.
 
     Elastin is constitutive and carries whatever the deformation gives it;
@@ -80,16 +82,28 @@ def equilibrium(lam, w, R, L, H, M, t):
     lr = 1.0 / (lt * lz)
     s_tt = w["mu"] * (lt ** 2 - lr ** 2)
     s_zz = w["mu"] * (lz ** 2 - lr ** 2)
-    for s, mt, mz in M:
+    Ft, Fz = w["r"] / R, w["L"] / L
+    for k, (s, mt, mz) in enumerate(M):
         vt, vz = lt * mt, lz * mz
         n2 = vt * vt + vz * vz
-        s_tt += t * s * vt * vt / n2
-        s_zz += t * s * vz * vz / n2
+        if growth:
+            sig = t * s
+        else:
+            # carried constitutively: the family is a Fung fibre at the
+            # elastic stretch G_f |F M| / |F_o M|, which is exactly its
+            # deposition stretch when the solve sits on the imaged
+            # geometry, and stiffens either side of it
+            from mouse_dta import fiber_stress
+            phi, c1, c2, Gf = w["law"][k]
+            lam_o = np.hypot(Ft * mt, Fz * mz)
+            sig = phi * fiber_stress(c1, c2, Gf * np.sqrt(n2) / lam_o)
+        s_tt += sig * vt * vt / n2
+        s_zz += sig * vz * vz / n2
     p = s_tt * (H * lr) / (R * lt)
     return np.array([p - t * w["P"], (s_zz - 0.5 * p) - t * w["Sz"]])
 
 
-def forward(w, R, L, n_steps: int = 60):
+def forward(w, R, L, n_steps: int = 60, growth=True):
     """``S(X)``: ramp the loads on the reference ``(R, L)``, return ``(r, l)``.
 
     This is the black box of Algorithm 1, and it is deliberately solved the
@@ -105,7 +119,7 @@ def forward(w, R, L, n_steps: int = 60):
     M = pullback(w, R, L)
     lam = np.array([1.0, 1.0])
     for t in np.linspace(0.0, 1.0, n_steps + 1)[1:]:
-        sol, _, ok, _m = fsolve(equilibrium, lam, args=(w, R, L, H, M, t),
+        sol, _, ok, _m = fsolve(equilibrium, lam, args=(w, R, L, H, M, t, growth),
                                 full_output=True)
         if ok != 1 or not np.all(np.isfinite(sol)) or np.any(sol <= 0.0):
             return None, float(t)
@@ -114,13 +128,14 @@ def forward(w, R, L, n_steps: int = 60):
 
 
 def run_aim(w, beta0: float = 0.5, max_iter: int = 60, tol: float = 1e-10,
-            aitken: bool = True, verbose: bool = True):
+            aitken: bool = True, verbose: bool = True, growth: bool = True,
+            X0=None):
     """Algorithm 1 on the two-degree-of-freedom wall."""
     target = np.array([w["r"], w["L"]])
-    X = target.copy()
+    X = target.copy() if X0 is None else np.array(X0, float)
     beta, U_prev = beta0, None
     for k in range(1, max_iter + 1):
-        x, reached = forward(w, X[0], X[1])
+        x, reached = forward(w, X[0], X[1], growth=growth)
         if x is None:
             if verbose:
                 print(f"  {k:3d}:  forward solve lost it at load factor "
