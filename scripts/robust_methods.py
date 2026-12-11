@@ -13,11 +13,39 @@ method the way the last two proxies did:
 
   1. mixed-sign spectrum        -14.6, -6.8, +0.53, +0.08
   2. eigenvalues drift with X   -6.8 at the seed, -14.6 at the plateau
-  3. bold steps are unsolvable  FEBio returns no solution, not a bad one
+  3. bold steps are unsolvable  WRONG -- see MEASURED FAILURES below
   4. S is accurate to ~5e-7 mm  reproducible, but not to machine precision
 
 and the three geometries differ in size by ~100x, so a method that needs
 an absolute tolerance is already disqualified.
+
+MEASURED FAILURES.  Pathology 3 as modelled here -- refuse any X further
+than ``fail_at`` from the imaged mesh -- is now known to be wrong.  It is
+kept only because the other three are worth running.  Reading the FEBio
+logs of all six genuine failures in output/:
+
+  * every configuration handed to FEBio was a valid mesh.  Zero inverted
+    elements, and min|J| within one per cent of neighbours that solve.
+  * the inversion happens inside FEBio's own Newton iteration: a trial
+    step inverts ~1000 elements, the auto-stepper cuts dt by up to 21x,
+    and after six retries it gives up.
+  * failures sit anywhere in the load ramp, t = 0.13 to 0.99, so there is
+    no one bad load level to avoid.
+  * a node move of 1.0e-03 mm, 0.08 per cent of the geometry, is enough
+    to flip a solve from working to failing.  Measured on three
+    independent runs, which agree within 20 per cent on that figure.
+
+So refusal does not correlate with how bold the outer step is, and no
+outer strategy -- trust region, line search, damping -- can steer around
+a set that thin.  It also explains why backtracking policy moved final
+residuals so erratically: halving a step responds to something that was
+never about step length.  The levers that remain are FEBio's own solver
+settings (lstol 0.9, max_retries 6, max_ups 10) and treating a refusal
+as noise rather than as information.
+
+Consequence for the table below: the "tight failure region" case, the
+one where JFNK shows no advantage over Anderson, is its least
+trustworthy row.  Do not weight it.
 """
 import sys
 from pathlib import Path
