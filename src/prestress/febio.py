@@ -833,8 +833,19 @@ def run_febio(feb, quiet: bool = True, timeout: float = 7200,
     normally on 10 December and, from a byte-identical file with the same
     binary and the same plugin, fails on every one of ten repeats now --
     and those repeats stop at loads from t = 0.131 to t = 0.279, so they
-    are not even failing the same way.  Treat a lone refusal as weak
-    evidence, and never as a property of the configuration.
+    are not even failing the same way.  Pinning threads does not fix it:
+    at ``OMP_NUM_THREADS=1`` four repeats gave t = 0.13334, 0.13334,
+    0.131688 and 1 -- the last one passed.  So the same file sometimes
+    solves and sometimes does not, and the thread count is not the
+    source.
+
+    That has a cheap consequence worth taking: retrying a refused solve
+    unchanged is a real strategy, not a superstition, and it is the one
+    response to a refusal that matches what a refusal actually is.  The
+    AIM's backtracking assumes a refusal means the configuration was too
+    bold and halves the step; on this evidence it is mostly responding to
+    noise.  Treat a lone refusal as weak evidence, and never as a
+    property of the configuration.
     """
     feb = Path(feb)
     cmd = [febio_executable(), "-i", feb.name, "-nosplash"]
