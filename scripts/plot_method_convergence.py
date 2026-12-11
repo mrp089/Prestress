@@ -79,6 +79,12 @@ def history(path: Path):
     z = path / "iterates.npz"
     if z.is_file():
         return [float(v) for v in np.load(z)["residual"]], None
+    # iterates.npz holds every configuration -- hundreds of MB on the two
+    # in vivo geometries -- so cluster runs are reduced to the curve there
+    # and only that is fetched back
+    r = path / "residual.json"
+    if r.is_file():
+        return [float(v) for v in json.loads(r.read_text())["residual"]], None
     return None, None
 
 
