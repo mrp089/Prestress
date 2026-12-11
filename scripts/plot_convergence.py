@@ -107,19 +107,10 @@ def _find(root: Path, *candidates: str) -> Path:
 
 
 def _emph(s: str) -> str:
-    """``@...@`` spans to italics, after the rest of the string is escaped.
-
-    txt() escapes TeX specials, so the markup cannot be written as \textit
-    directly -- the backslash would survive and the braces would be escaped.
-    """
-    import matplotlib.pyplot as plt
-    if "@" not in s:
-        return s
-    parts = s.split("@")
-    if not plt.rcParams.get("text.usetex"):
-        return "".join(parts)
-    return "".join(p if i % 2 == 0 else r"\textit{" + p + "}"
-                   for i, p in enumerate(parts))
+    """``@...@`` spans to italics; the implementation lives in plotstyle,
+    which is where the other script that needs it can reach it."""
+    from prestress.plotstyle import emph
+    return emph(s)
 
 
 def _base(case: str) -> str:

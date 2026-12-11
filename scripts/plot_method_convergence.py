@@ -121,10 +121,14 @@ def main() -> int:
                         label=plotstyle.txt(label),
                         **STYLE.get(label, dict(color="gray", marker="x")))
             drawn += 1
-        ax.set_title(plotstyle.txt(TITLES[case]))
+        ax.set_title(plotstyle.emph(plotstyle.txt(TITLES[case])))
         ax.set_xlabel(plotstyle.txt(
             "forward solves" if args.x == "solves" else "iteration $k$"))
         ax.grid(True, which="both", alpha=0.25, lw=0.5)
+        if not ax.lines:                      # a panel whose jobs are queued
+            ax.text(0.5, 0.5, plotstyle.txt("not yet run"), ha="center",
+                    va="center", transform=ax.transAxes, color="0.55")
+            ax.set_xticks([])
     if not drawn:
         print("nothing to draw")
         return 1

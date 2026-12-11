@@ -136,6 +136,24 @@ def txt(s: str) -> str:
     return "".join(_TEX_SPECIAL.get(c, c) for c in s)
 
 
+def emph(s: str) -> str:
+    """``@...@`` spans to italics, after the rest of the string is escaped.
+
+    :func:`txt` escapes TeX specials, so the markup cannot be written as
+    \\textit directly -- the backslash would survive and the braces would be
+    escaped.  Under mathtext, where \\textit is not a thing, the markers are
+    simply dropped.
+    """
+    import matplotlib.pyplot as plt
+    if "@" not in s:
+        return s
+    parts = s.split("@")
+    if not plt.rcParams.get("text.usetex"):
+        return "".join(parts)
+    return "".join(p if i % 2 == 0 else r"\textit{" + p + "}"
+                   for i, p in enumerate(parts))
+
+
 def save(fig, path, png: bool = False, dpi: int = 300) -> Path:
     """Write ``path`` as PDF, and a PNG beside it only if asked.
 
