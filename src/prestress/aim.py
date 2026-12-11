@@ -226,6 +226,27 @@ def run_aim(
     right -- and the worse one when it does not, since ``omega = 1`` on a
     mode with ``dS/dX = -15`` amplifies it sixteenfold.
 
+    On the 3D mouse aorta it is the worse one, and by a factor of five.
+    Three runs of the same problem, same mesh, same seed, 30 iterations:
+
+        Anderson, beta pinned +0.10      3.95e-04 mm
+        Anderson, beta pinned -0.07      2.51e-04 mm
+        IQN-ILS, depth 8                 1.15e-03 mm, oscillating 1e-3..8e-3
+
+    So the synthetic check in ``tests/test_qn.py``, where IQN-ILS wins under
+    every beta policy, does not carry over: that map is linear with a fixed
+    spectrum, while the real one has ``dS/dX`` on the stalled mode moving
+    from -6.8 at the seed to -14.6 at the plateau.  A depth-8 window built
+    from a drifting operator does not span the stiff direction, ``omega = 1``
+    takes the leftover whole, and the iteration bounces.  ``anderson`` stays
+    the default for that reason.
+
+    Worth separating from the solver question: all three runs return the
+    same prestretch to a few tenths of a per cent -- circumferential 1.8670,
+    1.8610, 1.8652 against Table 1's 1.9000 -- while their residuals differ
+    by 4.6x.  The thick-wall correction is about -1.8 per cent and is a
+    property of the problem, not of how the iteration got there.
+
     ``qn_filter`` is the other half of IQN-ILS, and here it is insurance
     rather than a fix.  Degroote solves the least-squares model by QR,
     where one dependent column is fatal, so the filtering step is not
@@ -349,8 +370,12 @@ def run_aim(
 
         if verbose:
             tail = "" if scale is None else f"   rel = {r_rel:.3e}"
+            # with omega = 1 the multisecant step never reads beta, so
+            # printing a number that looks like a step size misleads
+            using_beta = not (qn == "iqn-ils" and anderson and len(hist_U) > 1)
+            shown = f"{betas[-1]:+.4f}" if using_beta else "  (unused)"
             print(f"  AIM {k:3d}:  max|U| = {r:.6e} mm   c = {c:.3e}"
-                  f"   beta = {betas[-1]:+.4f}{tail}")
+                  f"   beta = {shown}{tail}")
 
         # with a scale set, ``tol`` is a threshold on the scale-free residual
         if tol is not None and r_rel < tol:
