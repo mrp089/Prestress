@@ -63,6 +63,13 @@ def main() -> None:
     ap.add_argument("--opt-iter", type=int, default=30)
     ap.add_argument("--beta-max", type=float, default=8.0)
     ap.add_argument("--anderson", type=int, default=5)
+    ap.add_argument("--scale", choices=("prestretch", "geometry"),
+                    default=None,
+                    help="measure the AIM residual against a length of the "
+                         "problem rather than in mm, so one threshold means "
+                         "the same thing on all three geometries; omit for "
+                         "the absolute residual every stored run used")
+    ap.add_argument("--norm", choices=("max", "rms"), default="max")
     ap.add_argument("--max-stop-residual", type=float, default=float("inf"),
                     help="skip iterates looser than this [mm]; "
                          "the default keeps every one")
@@ -168,7 +175,8 @@ def main() -> None:
                 k for k in z.files if k.startswith("X"))[-1]]
             print(f"continuation: starting from {args.start_from}")
         aim = run_aim(model, solve, max_iter=args.max_iter, tol=tol,
-                      beta_max=args.beta_max, anderson=args.anderson, X0=X0)
+                      beta_max=args.beta_max, anderson=args.anderson, X0=X0,
+                      scale=args.scale, norm=args.norm)
         if not aim.converged:
             print(f"!! AIM did not reach {tol:.1e} mm "
                   f"(stopped at {aim.residual[-1]:.3e})")
