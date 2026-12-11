@@ -53,6 +53,7 @@ class AIMResult:
     displacements: list[np.ndarray] = field(default_factory=list)
     scale: float = 1.0            # the length ``residual_rel`` is measured in
     norm: str = "max"
+    solves: int = 0               # forward solves spent, not iterations
     converged: bool = True
 
     @property
@@ -114,6 +115,214 @@ def make_solver(
         return read_node_log(workdir / f"{stem}_pos.txt", mesh.n_node)
 
     return solve
+
+
+def _scale_fn(x_target: np.ndarray, scale, norm: str):
+    """``(scale_of, span)`` -- the length a residual is reported against.
+
+    Shared by both iterations so that a threshold means the same thing
+    whichever is running.  See ``run_aim`` for what the choices mean.
+    """
+    if norm not in ("max", "rms"):
+        raise ValueError(f"unknown residual norm {norm!r}")
+    if isinstance(scale, str) and scale not in ("geometry", "prestretch"):
+        raise ValueError(f"unknown residual scale {scale!r}")
+    span = float(np.linalg.norm(x_target.max(0) - x_target.min(0)))
+
+    def scale_of(Xk: np.ndarray) -> float:
+        if scale is None:
+            return 1.0
+        if scale == "geometry":
+            return span
+        if scale == "prestretch":
+            return max(float(np.abs(x_target - Xk).max()), 1e-12 * span)
+        return float(scale)
+
+    return scale_of, span
+
+
+def run_jfnk(
+    mesh,
+    solve: Callable[[np.ndarray, int], np.ndarray],
+    max_iter: int = 40,
+    tol: float | None = 1e-6,
+    scale: float | str | None = "prestretch",
+    norm: str = "max",
+    kmax: int = 12,
+    fd_eps: float = 1e-3,
+    max_backtrack: int = 10,
+    reset_steps: tuple = (-0.1, 0.1, -0.05, 0.05, -0.02, 0.02),
+    verbose: bool = True,
+    X0: np.ndarray | None = None,
+) -> AIMResult:
+    """Jacobian-free Newton-Krylov for ``S(X) = x_target``.
+
+    Algorithm 1 and its quasi-Newton descendants all approximate ``dS/dX``
+    from the iterates they happen to have taken.  On this problem that
+    approximation is the thing that fails: the spectrum is mixed-sign, so
+    no scalar relaxation contracts it; and the stiff eigenvalue moves from
+    -6.8 at the seed to -14.6 at the plateau, so a stored window is
+    describing an operator that has since changed.  Both were measured on
+    the 3D mouse DTA, not assumed.
+
+    This rebuilds the operator instead of remembering it.  Each outer step
+    solves ``J d = -U`` by GMRES with ``J v`` formed by one finite
+    difference of the forward solve, so the Jacobian is never older than
+    the current iterate and GMRES has no opinion about the sign of its
+    spectrum.
+
+    The cost is real: one solve per Krylov vector, so 10-20 solves per
+    outer step where Algorithm 1 spends one.  It buys about three orders
+    of magnitude on the proxy in ``scripts/robust_methods.py``, and --
+    the point of it -- the same relative residual on geometries a hundred
+    times apart in size with no value changed between them.
+
+    ``fd_eps`` sets the finite-difference step as
+    ``fd_eps * (1 + |X|_F) / |v|_2``, the usual Newton-Krylov scaling, so
+    it tracks the size of the problem rather than needing one value per
+    geometry.  It wants to sit above the forward solve's own accuracy and
+    below the scale on which the map curves; 1e-3 puts the nodal
+    perturbation near 2e-3 mm on the mouse aorta, where the directional
+    derivative was measured to be consistent to 10 per cent.
+
+    Globalisation is a ladder, and the last rung matters.  The Newton step
+    is placed by Armijo backtracking; if no backtrack is solvable and
+    improving, a plain damped step ``X - t U`` is tried over
+    ``reset_steps``, signed.  That rung is there because a plain damped
+    step was measured to act as a reset when a clever direction is stuck
+    -- it is what the old backtracking fallback was accidentally
+    providing, and removing it cost the depth-6 Anderson run 45 per cent.
+
+    ``AIMResult.beta`` records the accepted step length, which is the
+    closest analogue of a relaxation here; ``AIMResult.solves`` is the
+    forward-solve count, which is the honest cost.
+    """
+    x_target = mesh.nodes.copy()
+    X = x_target.copy() if X0 is None else np.asarray(X0, float).copy()
+    scale_of, span = _scale_fn(x_target, scale, norm)
+
+    res: list[float] = []
+    rel: list[float] = []
+    chg: list[float] = []
+    steps: list[float] = []
+    configs: list[np.ndarray] = []
+    disps: list[np.ndarray] = []
+    calls = 0
+    converged = False
+    eta, r_prev = 0.1, None
+
+    def forward(Xi):
+        """One forward solve.  ``k`` is a running count, so every solve --
+        Krylov probes included -- gets its own working directory."""
+        nonlocal calls
+        calls += 1
+        return solve(Xi, calls)
+
+    for k in range(1, max_iter + 1):
+        try:
+            U = forward(X) - x_target
+        except RuntimeError:
+            if verbose:
+                print(f"  JFNK {k:3d}:  no solvable configuration; stopping")
+            break
+        r = float(np.abs(U).max())
+        r_n = r if norm == "max" else float(np.sqrt((U * U).sum(1).mean()))
+        r_rel = r_n / scale_of(X)
+        configs.append(X.copy())
+        disps.append(U.copy())
+        res.append(r)
+        rel.append(r_rel)
+        chg.append(abs(rel[-1] - rel[-2]) / rel[-2] if k > 1 else np.nan)
+
+        if verbose:
+            print(f"  JFNK {k:3d}:  max|U| = {r:.6e} mm   "
+                  f"rel = {r_rel:.3e}   solves = {calls}")
+        if tol is not None and r_rel < tol:
+            converged = True
+            steps.append(float("nan"))
+            break
+
+        # Eisenstat-Walker: a loose inner solve early is not worth paying for
+        if r_prev is not None:
+            eta = float(np.clip(0.9 * (r / r_prev) ** 2, 1e-4, 0.9))
+        r_prev = r
+
+        xn = float(np.linalg.norm(X))
+
+        def matvec(v):
+            h = fd_eps * (1.0 + xn) / max(float(np.linalg.norm(v)), 1e-30)
+            for shrink in (1.0, 0.3, 0.1):
+                try:
+                    Up = forward(X + (h * shrink) * v.reshape(X.shape))
+                except RuntimeError:
+                    continue
+                return ((Up - x_target - U) / (h * shrink)).ravel()
+            return None
+
+        b = -U.ravel()
+        bn = float(np.linalg.norm(b))
+        basis = [b / bn]
+        H = np.zeros((kmax + 1, kmax))
+        d = None
+        for j in range(kmax):
+            w = matvec(basis[j])
+            if w is None:            # keep whatever space was built
+                break
+            for i in range(j + 1):
+                H[i, j] = basis[i] @ w
+                w = w - H[i, j] * basis[i]
+            H[j + 1, j] = float(np.linalg.norm(w))
+            if H[j + 1, j] < 1e-14:
+                break
+            basis.append(w / H[j + 1, j])
+            e1 = np.zeros(j + 2)
+            e1[0] = bn
+            y, *_ = np.linalg.lstsq(H[:j + 2, :j + 1], e1, rcond=None)
+            d = (np.column_stack(basis[:j + 1]) @ y).reshape(X.shape)
+            if float(np.linalg.norm(H[:j + 2, :j + 1] @ y - e1)) / bn < eta:
+                break
+
+        moved = 0.0
+        if d is not None:
+            t = 1.0
+            for _ in range(max_backtrack):
+                try:
+                    Ut = forward(X + t * d) - x_target
+                except RuntimeError:
+                    t *= 0.5
+                    continue
+                if float(np.abs(Ut).max()) < (1.0 - 1e-4 * t) * r:
+                    X = X + t * d
+                    moved = t
+                    break
+                t *= 0.5
+        if not moved:                      # the reset rung
+            for t in reset_steps:
+                try:
+                    Ut = forward(X - t * U) - x_target
+                except RuntimeError:
+                    continue
+                if float(np.abs(Ut).max()) < r:
+                    X = X - t * U
+                    moved = t
+                    if verbose:
+                        print(f"       Newton step stuck; reset with "
+                              f"t = {t:+.3f}")
+                    break
+        steps.append(moved)
+        if not moved:
+            if verbose:
+                print(f"       no step improves the residual; stopping at "
+                      f"max|U| = {r:.6e} mm")
+            break
+
+    return AIMResult(
+        X=configs[-1], x_target=x_target, iterations=len(res),
+        residual=res, residual_rel=rel, change=chg, beta=steps,
+        configs=configs, displacements=disps,
+        scale=scale_of(configs[-1]), norm=norm, solves=calls,
+        converged=converged,
+    )
 
 
 def _filter_columns(V: np.ndarray, W: np.ndarray, tol: float):
@@ -371,21 +580,7 @@ def run_aim(
 
     if qn not in ("anderson", "iqn-ils"):
         raise ValueError(f"unknown quasi-Newton variant {qn!r}")
-    if norm not in ("max", "rms"):
-        raise ValueError(f"unknown residual norm {norm!r}")
-    if isinstance(scale, str) and scale not in ("geometry", "prestretch"):
-        raise ValueError(f"unknown residual scale {scale!r}")
-    span = float(np.linalg.norm(x_target.max(0) - x_target.min(0)))
-
-    def scale_of(Xk: np.ndarray) -> float:
-        """The length the residual is divided by -- see ``scale`` above."""
-        if scale is None:
-            return 1.0
-        if scale == "geometry":
-            return span
-        if scale == "prestretch":
-            return max(float(np.abs(x_target - Xk).max()), 1e-12 * span)
-        return float(scale)
+    scale_of, span = _scale_fn(x_target, scale, norm)
 
     beta = beta0
     res: list[float] = []
@@ -518,7 +713,7 @@ def run_aim(
         X=configs[-1], x_target=x_target, iterations=len(res),
         residual=res, residual_rel=rel, change=chg, beta=betas,
         configs=configs, displacements=disps,
-        scale=scale_of(configs[-1]), norm=norm,
+        scale=scale_of(configs[-1]), norm=norm, solves=len(res),
         converged=converged and not stalled,
     )
 

@@ -628,7 +628,8 @@ def recover(angle_from: str, out: Path, n_theta: int, n_r: int, n_z: int,
             beta_min: float = 0.05, beta_max: float = 2.0,
             anderson: int = 0, qn: str = "anderson",
             qn_filter: float = 0.0, scale: str | None = None,
-            norm: str = "max") -> None:
+            norm: str = "max", jfnk: bool = False, kmax: int = 12,
+            fd_eps: float = 1e-3) -> None:
     """The 3D AIM run that recovers Table 1's deposition stretch.
 
     Two changes from the run that failed, and the first is the substantive
@@ -645,7 +646,7 @@ def recover(angle_from: str, out: Path, n_theta: int, n_r: int, n_z: int,
     the thick-wall answer it lands on is the quantity the thin-wall
     root-find could not give.
     """
-    from prestress.aim import make_mbe_solver, run_aim
+    from prestress.aim import make_mbe_solver, run_aim, run_jfnk
     from cylinder_axial import directed_stretches, sorted_principal
 
     c = closure(angle_from)
@@ -663,7 +664,12 @@ def recover(angle_from: str, out: Path, n_theta: int, n_r: int, n_z: int,
     solve = make_mbe_solver(model, mat, mat.pressure, out / "aim", fibers,
                             families=families, growth=growth,
                             n_steps=n_steps)
-    aim = run_aim(mesh, solve, max_iter=max_iter, tol=tol, X0=X0,
+    if jfnk:
+        aim = run_jfnk(mesh, solve, max_iter=max_iter, tol=tol, X0=X0,
+                       scale=scale, norm=norm, kmax=kmax, fd_eps=fd_eps,
+                       verbose=True)
+    else:
+        aim = run_aim(mesh, solve, max_iter=max_iter, tol=tol, X0=X0,
                   beta0=beta0, beta_min=beta_min, beta_max=beta_max,
                   anderson=anderson, qn=qn, qn_filter=qn_filter,
                   scale=scale, norm=norm,
@@ -780,6 +786,12 @@ def main() -> None:
                     help="divide the residual by a length of the problem's "
                          "own, so a threshold reads the same on any geometry")
     ap.add_argument("--norm", choices=("max", "rms"), default="max")
+    ap.add_argument("--jfnk", action="store_true",
+                    help="Jacobian-free Newton-Krylov instead of Algorithm 1 "
+                         "and its quasi-Newton variants")
+    ap.add_argument("--kmax", type=int, default=12,
+                    help="Krylov vectors per outer step; each costs a solve")
+    ap.add_argument("--fd-eps", type=float, default=1e-3)
     ap.add_argument("--no-seed", action="store_true",
                     help="with --recover, start from the imaged geometry "
                          "instead of the thin-wall inverse")
@@ -846,7 +858,8 @@ def main() -> None:
                 beta_max=args.beta_max,
                 anderson=args.anderson, qn=args.qn,
                 qn_filter=args.qn_filter, scale=args.scale,
-                norm=args.norm)
+                norm=args.norm, jfnk=args.jfnk, kmax=args.kmax,
+                fd_eps=args.fd_eps)
         return
 
     if args.seed_analytic:

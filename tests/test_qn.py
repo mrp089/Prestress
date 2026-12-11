@@ -17,7 +17,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from prestress.aim import _filter_columns, run_aim
+from prestress.aim import _filter_columns, run_aim, run_jfnk
 
 #: measured on the 3D mouse DTA (-14.6 at the stall, -6.8 at the seed) plus
 #: the mildly positive modes the 2-DOF reduction shows.
@@ -303,6 +303,77 @@ def test_backtracking_direction_differs_once_a_window_exists():
     u = res.displacements[3].ravel()
     cos = abs(float(d @ u / (np.linalg.norm(d) * np.linalg.norm(u))))
     assert cos < 0.99, cos
+
+
+def test_jfnk_converges_on_the_mixed_sign_map():
+    """What no scalar relaxation can do, and the window methods do slowly."""
+    mesh, solve, X_star = _problem()
+    res = run_jfnk(mesh, solve, max_iter=30, tol=1e-10, verbose=False,
+                   scale=None, X0=mesh.nodes.copy())
+    assert res.converged
+    assert np.abs(res.X - X_star).max() < 1e-8
+    assert res.solves > res.iterations        # many solves per outer step
+
+
+def test_jfnk_reads_the_same_on_geometries_100x_apart():
+    """The property the three examples need: one setting, any size.
+
+    Anderson's absolute residual scales with the organ, so an absolute
+    threshold asks far more of the mouse aorta than of the heart.  With
+    scale="prestretch" JFNK should take the same path and land on the
+    same relative residual whatever the units.
+    """
+    out = {}
+    for size in (1.0, 100.0):
+        mesh, solve, _ = _problem()
+        big = SimpleNamespace(nodes=mesh.nodes * size, n_node=mesh.n_node)
+
+        def scaled(X, k, _s=size, _solve=solve):
+            return _solve(X / _s, k) * _s
+
+        out[size] = run_jfnk(big, scaled, max_iter=30, tol=1e-8,
+                             scale="prestretch", verbose=False,
+                             X0=big.nodes.copy())
+    a, b = out[1.0], out[100.0]
+    assert a.converged and b.converged
+    assert a.iterations == b.iterations
+    assert a.solves == b.solves
+    assert np.allclose(a.residual_rel, b.residual_rel, rtol=1e-6)
+    # and the absolute residuals really are a hundred times apart
+    assert 50 < b.residual[0] / a.residual[0] < 200
+
+
+def test_jfnk_resets_when_the_newton_step_is_refused():
+    """The last rung of the ladder has to fire, or a refusal is a stall.
+
+    A plain damped step is what the old backtracking fallback was
+    providing by accident, and removing it cost the depth-6 Anderson run
+    45 per cent.  Here every configuration beyond a small ball is refused,
+    so the Newton step is unplaceable and only the reset can move.
+    """
+    mesh, solve, X_star = _problem()
+    target = mesh.nodes
+
+    def picky(X, k):
+        if np.abs(X - target).max() > 0.02:
+            raise RuntimeError("no solvable step")
+        return solve(X, k)
+
+    res = run_jfnk(mesh, picky, max_iter=12, tol=1e-12, verbose=False,
+                   scale=None, X0=target.copy())
+    assert res.iterations > 1                 # it did not stall immediately
+    assert res.residual[-1] < res.residual[0]
+    assert any(abs(b) < 0.2 for b in res.beta if b == b)
+
+
+def test_jfnk_rejects_nonsense():
+    mesh, solve, _ = _problem()
+    for kw in ({"norm": "l1"}, {"scale": "wall"}):
+        try:
+            run_jfnk(mesh, solve, max_iter=1, verbose=False, **kw)
+        except ValueError:
+            continue
+        raise AssertionError(f"{kw} should have been rejected")
 
 
 if __name__ == "__main__":
