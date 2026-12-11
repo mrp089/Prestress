@@ -802,7 +802,40 @@ def write_cmm_feb(
 # ---------------------------------------------------------------------------
 def run_febio(feb, quiet: bool = True, timeout: float = 7200,
               plugin: bool = False) -> Path:
-    """Run FEBio on ``feb``; raise if the solver does not terminate normally."""
+    """Run FEBio on ``feb``; raise if the solver does not terminate normally.
+
+    MEASURED, and not yet acted on.  Two things about this call are worth
+    knowing before trusting a refusal, both from re-running inputs the
+    archive had already refused.
+
+    ``max_ups``, the BFGS secant updates taken before the true tangent is
+    rebuilt, is the single biggest lever we have found, and it points the
+    opposite way to intuition.  Setting it to 0 -- full Newton -- is both
+    more robust and much faster:
+
+        input                 control    max_ups 0
+        jfnk/aim_001          25.2 s       4.5 s     both pass
+        jfnk/aim_024          26.9 s       5.0 s     both pass
+        jfnk/aim_036          30.5 s       5.4 s     both pass
+        rec3/aim_012          fail         PASS      t 0.165 -> 1.0
+        recover/aim_009       fail         fail      t 0.126 -> 0.948
+        rec2/aim_009          fail         fail      t 0.167 -> 0.989
+
+    Five to six times faster on solves that already pass, one refusal
+    converted outright, and the other two carried from a sixth of the
+    load ramp to within a few per cent of the end.  ``lstol`` does
+    nothing at all: 0.9, 0.5 and 0.2 fail at the same load to three
+    digits.  The default is left alone here only because changing it
+    changes every published run; it should be changed deliberately.
+
+    FEBio is also not deterministic, which bears on how much any single
+    refusal means.  ``output/mouse_dta_recover/aim/aim_008`` terminated
+    normally on 10 December and, from a byte-identical file with the same
+    binary and the same plugin, fails on every one of ten repeats now --
+    and those repeats stop at loads from t = 0.131 to t = 0.279, so they
+    are not even failing the same way.  Treat a lone refusal as weak
+    evidence, and never as a property of the configuration.
+    """
     feb = Path(feb)
     cmd = [febio_executable(), "-i", feb.name, "-nosplash"]
     if plugin:
