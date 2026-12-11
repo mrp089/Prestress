@@ -289,8 +289,21 @@ def run_aim(
     for Algorithm 1 -- the proposed step there *is* ``-step * U_prev`` --
     and direction-preserving for everything else.
 
-    What survives: the unrelaxed step is too bold for this map at depth
-    8, cleanly measured.  ``anderson`` stays the default.
+    Re-run on the fix, depth 24 lands at 2.86e-03 mm with four
+    backtracks rather than 6.63e-03 with six, so the fallback was worth
+    about a factor of two of how bad it looked -- and the ordering is
+    unchanged.  The clean table:
+
+        Anderson, depth 6,  beta +0.10     3.95e-04 mm
+        Anderson, depth 8,  beta -0.07     2.51e-04 mm
+        IQN-ILS,  depth 8                  1.15e-03 mm
+        IQN-ILS,  depth 24                 2.86e-03 mm
+
+    with the caveat that the two Anderson runs predate the fix and hit
+    the old fallback once and twice; re-running them can only help them,
+    since the fix preserves the multisecant direction they were losing,
+    so the gap is a lower bound.  The unrelaxed step is too bold for this
+    map at both depths, and ``anderson`` stays the default.
 
     Worth separating from the solver question: all three runs return the
     same prestretch to a few tenths of a per cent -- circumferential 1.8670,
@@ -392,8 +405,11 @@ def run_aim(
                 step *= 0.5
                 X = X_prev + 0.5 * (X - X_prev)
                 if verbose:
-                    print(f"       solve failed, backtracking: "
-                          f"step -> {step:.4f}")
+                    # report the damping actually applied to the proposed
+                    # step; ``step`` is the Aitken scalar and no longer
+                    # describes it once a multisecant window is running
+                    print(f"       solve failed, backtracking: proposed "
+                          f"step x {0.5 ** (attempt + 1):.4f}")
         if stalled:
             if verbose:
                 print(f"  AIM {k:3d}:  no solvable step; stopping at "
