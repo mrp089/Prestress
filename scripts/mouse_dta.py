@@ -626,7 +626,9 @@ def recover(angle_from: str, out: Path, n_theta: int, n_r: int, n_z: int,
             length: float, n_steps: int, max_iter: int, tol: float,
             seed: bool, growth: bool, beta0: float = 0.5,
             beta_min: float = 0.05, beta_max: float = 2.0,
-            anderson: int = 0) -> None:
+            anderson: int = 0, qn: str = "anderson",
+            qn_filter: float = 0.0, scale: str | None = None,
+            norm: str = "max") -> None:
     """The 3D AIM run that recovers Table 1's deposition stretch.
 
     Two changes from the run that failed, and the first is the substantive
@@ -663,7 +665,8 @@ def recover(angle_from: str, out: Path, n_theta: int, n_r: int, n_z: int,
                             n_steps=n_steps)
     aim = run_aim(mesh, solve, max_iter=max_iter, tol=tol, X0=X0,
                   beta0=beta0, beta_min=beta_min, beta_max=beta_max,
-                  anderson=anderson,
+                  anderson=anderson, qn=qn, qn_filter=qn_filter,
+                  scale=scale, norm=norm,
                   verbose=True)
     X = aim.configs[-1]
     ref, spa = directed_stretches(model, X, x, frame)
@@ -687,6 +690,9 @@ def recover(angle_from: str, out: Path, n_theta: int, n_r: int, n_z: int,
                          n_theta=n_theta, n_r=n_r, n_z=n_z),
                aim=dict(iterations=int(aim.iterations),
                         residual=float(aim.residual[-1]),
+                        residual_rel=float(aim.residual_rel[-1]),
+                        scale=float(aim.scale), norm=aim.norm,
+                        qn=qn, qn_filter=qn_filter, anderson=anderson,
                         G_e_referential=[float(v) for v in ref],
                         G_e_spatial=[float(v) for v in spa],
                         G_e_principal=[float(v) for v in prin],
@@ -761,7 +767,19 @@ def main() -> None:
     ap.add_argument("--beta0", type=float, default=0.5)
     ap.add_argument("--beta-min", type=float, default=0.05)
     ap.add_argument("--beta-max", type=float, default=2.0)
-    ap.add_argument("--anderson", type=int, default=0)
+    ap.add_argument("--anderson", type=int, default=0,
+                    help="multisecant depth; 0 is Algorithm 1 as written")
+    ap.add_argument("--qn", choices=("anderson", "iqn-ils"),
+                    default="anderson",
+                    help="relaxation on the residual the window cannot "
+                         "explain: the current step, or 1 (Degroote)")
+    ap.add_argument("--qn-filter", type=float, default=0.0,
+                    help="drop least-squares columns below this; 0 keeps all")
+    ap.add_argument("--scale", choices=("prestretch", "geometry"),
+                    default=None,
+                    help="divide the residual by a length of the problem's "
+                         "own, so a threshold reads the same on any geometry")
+    ap.add_argument("--norm", choices=("max", "rms"), default="max")
     ap.add_argument("--no-seed", action="store_true",
                     help="with --recover, start from the imaged geometry "
                          "instead of the thin-wall inverse")
@@ -826,7 +844,9 @@ def main() -> None:
                 seed=not args.no_seed, growth=args.eq3,
                 beta0=args.beta0, beta_min=args.beta_min,
                 beta_max=args.beta_max,
-                anderson=args.anderson)
+                anderson=args.anderson, qn=args.qn,
+                qn_filter=args.qn_filter, scale=args.scale,
+                norm=args.norm)
         return
 
     if args.seed_analytic:

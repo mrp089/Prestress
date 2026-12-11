@@ -45,11 +45,14 @@ class AIMResult:
     X: np.ndarray                 # stress-free elastin configuration at convergence
     x_target: np.ndarray          # in vivo configuration
     iterations: int
-    residual: list[float] = field(default_factory=list)   # r_k = max |U_k|
+    residual: list[float] = field(default_factory=list)   # r_k = max |U_k|, mm
+    residual_rel: list[float] = field(default_factory=list)  # r_k made scale-free
     change: list[float] = field(default_factory=list)     # c_k
     beta: list[float] = field(default_factory=list)
     configs: list[np.ndarray] = field(default_factory=list)
     displacements: list[np.ndarray] = field(default_factory=list)
+    scale: float = 1.0            # the length ``residual_rel`` is measured in
+    norm: str = "max"
     converged: bool = True
 
     @property
@@ -113,6 +116,33 @@ def make_solver(
     return solve
 
 
+def _filter_columns(V: np.ndarray, W: np.ndarray, tol: float):
+    """Drop columns of ``V`` that the newer columns already explain.
+
+    Degroote's filtering step for IQN-ILS.  The difference matrix is QR'd
+    newest column first, and any column whose diagonal entry of ``R`` has
+    fallen below ``tol`` times the largest is dropped, oldest offender
+    first, together with its partner in ``W``.
+
+    Without it the least-squares model keeps fitting directions the
+    iteration has stopped exploring: the columns go nearly dependent, the
+    coefficients blow up and the mix it returns is noise.  ``np.linalg
+    .lstsq(..., rcond=None)`` cuts at machine epsilon, which is far too
+    late -- it protects the solve, not the model.
+    """
+    V = V[:, ::-1].copy()
+    W = W[:, ::-1].copy()
+    while V.shape[1] > 1:
+        d = np.abs(np.diag(np.linalg.qr(V, mode="r")))
+        bad = np.nonzero(d < tol * d.max())[0]
+        if bad.size == 0:
+            break
+        j = int(bad[-1])
+        V = np.delete(V, j, axis=1)
+        W = np.delete(W, j, axis=1)
+    return V[:, ::-1].copy(), W[:, ::-1].copy()
+
+
 def run_aim(
     mesh: CylinderMesh,
     solve: Callable[[np.ndarray, int], np.ndarray],
@@ -125,6 +155,10 @@ def run_aim(
     max_backtrack: int = 4,
     tol: float | None = None,
     anderson: int = 0,
+    qn: str = "anderson",
+    qn_filter: float = 0.0,
+    scale: float | str | None = None,
+    norm: str = "max",
     X0: np.ndarray | None = None,
 ) -> AIMResult:
     """Run Algorithm 1 and return the stress-free elastin configuration.
@@ -169,6 +203,57 @@ def run_aim(
     Aitken estimate oscillates between 1 and 4 instead of settling.  Anderson
     builds the update from several past residual *vectors*, so it can take
     different effective steps in different parts of the mesh.
+
+    ``qn`` picks what that update does with the part of the residual the
+    stored window cannot explain.  Writing the mix as ``gamma``, both
+    variants take
+
+        X <- X - dX gamma - omega (U - dU gamma)
+
+    and differ only in ``omega``: ``"anderson"`` relaxes the leftover by the
+    current step, ``"iqn-ils"`` takes it whole, ``omega = 1``.  That second
+    choice is Degroote's IQN-ILS (Degroote, Bathe & Vierendeels, Comput
+    Struct 87:793-801, 2009) written in this notation -- the algorithm is
+    stated there on the fixed-point map ``x~ = G(x)`` with residual
+    ``r = x~ - x``, which here is ``r = -U`` and ``x~ = X - U``, and
+    substituting turns their update into the line above with ``omega = 1``.
+    They are one method with one knob, not two methods.
+
+    Which is right depends on where the awkward modes sit.  ``omega``
+    governs only the complement of the stored window, so IQN-ILS is the
+    better choice when the window captures the stiff directions -- it stops
+    an arbitrary relaxation from undoing what the least-squares model got
+    right -- and the worse one when it does not, since ``omega = 1`` on a
+    mode with ``dS/dX = -15`` amplifies it sixteenfold.
+
+    ``qn_filter`` is the other half of IQN-ILS, and here it is insurance
+    rather than a fix.  Degroote solves the least-squares model by QR,
+    where one dependent column is fatal, so the filtering step is not
+    optional.  ``np.linalg.lstsq`` goes through the SVD and returns the
+    minimum-norm solution instead, so a rank-deficient window is already
+    handled: on the synthetic spectrum in ``tests/test_qn.py`` a depth-12
+    window over six modes converges unfiltered in 9 iterations and takes 21
+    at ``qn_filter = 1e-6``, because filtering discards columns that were
+    still carrying information.  Turn it on when the window is long and the
+    map is drifting, not by default.  0 keeps every column.
+
+    ``scale`` and ``norm`` make the residual comparable between problems.
+    ``max|U|`` is a length, so it carries the size of the organ: a tenth of
+    a per cent of the wall is 4e-4 mm on a mouse aorta and 5e-2 mm on a
+    heart, and one absolute ``tol`` cannot mean the same thing on both.
+    ``scale="prestretch"`` divides by ``max|x_target - X|``, the
+    displacement the prestressing exists to recover, which is the
+    mechanically meaningful unit -- a relative residual of 1e-3 says the
+    reference is wrong by a thousandth of the prestretch whatever the
+    geometry.  ``scale="geometry"`` divides by the bounding-box diagonal
+    instead, and a float divides by that.  ``norm="rms"`` reports the
+    root-mean-square nodal displacement rather than the worst node, which
+    is the more stable choice under refinement: ``max`` is set by a single
+    node and drifts as the mesh changes, while on the mouse aorta the rms
+    is 1.6e-4 mm against a max of 3.9e-4.  ``residual`` stays the absolute
+    ``max|U|`` in millimetres whatever is chosen here, so nothing
+    downstream shifts under it; the scaled quantity is ``residual_rel``,
+    and it is what ``tol`` and ``eps_c`` test once ``scale`` is set.
     """
     x_target = mesh.nodes.copy()
     # X_1 <- x unless a starting reference is handed in.  Seeding from a
@@ -176,8 +261,28 @@ def run_aim(
     # exists at 130 mmHg but the iteration cannot reach it from the
     # imaged geometry, and starting at the 97 mmHg answer walks it in.
     X = x_target.copy() if X0 is None else np.asarray(X0, float).copy()
+
+    if qn not in ("anderson", "iqn-ils"):
+        raise ValueError(f"unknown quasi-Newton variant {qn!r}")
+    if norm not in ("max", "rms"):
+        raise ValueError(f"unknown residual norm {norm!r}")
+    if isinstance(scale, str) and scale not in ("geometry", "prestretch"):
+        raise ValueError(f"unknown residual scale {scale!r}")
+    span = float(np.linalg.norm(x_target.max(0) - x_target.min(0)))
+
+    def scale_of(Xk: np.ndarray) -> float:
+        """The length the residual is divided by -- see ``scale`` above."""
+        if scale is None:
+            return 1.0
+        if scale == "geometry":
+            return span
+        if scale == "prestretch":
+            return max(float(np.abs(x_target - Xk).max()), 1e-12 * span)
+        return float(scale)
+
     beta = beta0
     res: list[float] = []
+    rel: list[float] = []
     chg: list[float] = []
     betas: list[float] = []
     configs: list[np.ndarray] = []
@@ -215,12 +320,17 @@ def run_aim(
 
         U = x_k - x_target
         r = float(np.abs(U).max())
+        r_n = r if norm == "max" else float(np.sqrt((U * U).sum(1).mean()))
+        r_rel = r_n / scale_of(X)
         configs.append(X.copy())
         disps.append(U.copy())
         res.append(r)
+        rel.append(r_rel)
         betas.append(beta)
 
-        c = abs(r - res[-2]) / res[-2] if k > 1 else np.nan
+        # the change is measured on whatever the stopping test watches, so
+        # that eps_c means the same thing with and without a scale
+        c = abs(rel[-1] - rel[-2]) / rel[-2] if k > 1 else np.nan
         chg.append(c)
         if anderson:
             hist_X.append(X.copy())
@@ -238,10 +348,12 @@ def run_aim(
             beta = float(np.clip(beta, beta_min, beta_max))
 
         if verbose:
+            tail = "" if scale is None else f"   rel = {r_rel:.3e}"
             print(f"  AIM {k:3d}:  max|U| = {r:.6e} mm   c = {c:.3e}"
-                  f"   beta = {betas[-1]:+.4f}")
+                  f"   beta = {betas[-1]:+.4f}{tail}")
 
-        if tol is not None and r < tol:
+        # with a scale set, ``tol`` is a threshold on the scale-free residual
+        if tol is not None and r_rel < tol:
             converged = True
             break
         if k > 2 and chg[-2] < eps_c and chg[-1] < eps_c:
@@ -253,29 +365,36 @@ def run_aim(
                 if verbose:
                     print(f"       [Algorithm 1 would stop here: residual "
                           f"change below eps_c = {eps_c:g} at max|U| = "
-                          f"{r:.3e} mm, {r / tol:.0f}x above tol = {tol:g}]")
+                          f"{r:.3e} mm, {r_rel / tol:.0f}x above "
+                          f"tol = {tol:g}]")
 
         U_prev = U
         X_prev = X.copy()
         step = beta
 
         if anderson and len(hist_U) > 1:
-            # least-squares mix of the stored iterates that minimises the
-            # predicted residual, then one relaxed fixed-point step from it
+            # Multisecant: the least-squares mix of the stored iterates that
+            # minimises the predicted residual, then one relaxed step on the
+            # part of the residual the stored window cannot explain.  ``qn``
+            # sets the relaxation on that leftover -- see the docstring.
             dU = np.column_stack([(hist_U[i + 1] - hist_U[i]).ravel()
                                   for i in range(len(hist_U) - 1)])
             dX = np.column_stack([(hist_X[i + 1] - hist_X[i]).ravel()
                                   for i in range(len(hist_X) - 1)])
+            if qn_filter > 0.0:
+                dU, dX = _filter_columns(dU, dX, qn_filter)
             gamma, *_ = np.linalg.lstsq(dU, U.ravel(), rcond=None)
-            X = X - (dX @ gamma).reshape(X.shape) - step * (
+            omega = 1.0 if qn == "iqn-ils" else step
+            X = X - (dX @ gamma).reshape(X.shape) - omega * (
                 U - (dU @ gamma).reshape(U.shape))
         else:
             X = X - step * U
 
     return AIMResult(
         X=configs[-1], x_target=x_target, iterations=len(res),
-        residual=res, change=chg, beta=betas,
+        residual=res, residual_rel=rel, change=chg, beta=betas,
         configs=configs, displacements=disps,
+        scale=scale_of(configs[-1]), norm=norm,
         converged=converged and not stalled,
     )
 
