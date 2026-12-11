@@ -46,6 +46,45 @@ as noise rather than as information.
 Consequence for the table below: the "tight failure region" case, the
 one where JFNK shows no advantage over Anderson, is its least
 trustworthy row.  Do not weight it.
+
+WHAT HAPPENED IN 3D.  This proxy predicted three orders of magnitude
+for JFNK.  Run on the mouse DTA it delivered none.  Against forward
+solves, the only honest axis since JFNK spends 10-20 per outer step:
+
+   solves   Anderson d6   Anderson d8          JFNK
+        1     7.889e-03     7.889e-03     7.889e-03
+        7     3.020e-03     1.043e-03     5.387e-03
+       10     1.196e-03     1.665e-03     1.398e-03
+       22     5.650e-04     2.503e-04     2.844e-04
+       30     5.241e-04     2.145e-04             .
+       36            --            --     2.628e-04
+   best      4.273e-04     1.956e-04     2.628e-04
+
+The hand-tuned depth-8 Anderson is still ahead at fewer solves.  This
+is the fourth proxy built from this problem's own measurements to
+confirm the hypothesis that built it, and MEASURED FAILURES above shows
+why this one did: pathology 3 was measured wrong.
+
+The run is still worth what it cost, for two reasons.
+
+JFNK got within 35 per cent of the best hand-tuned Anderson with
+nothing tuned at all -- no beta, no depth, default flags -- which is
+the property that was actually being asked for.
+
+And every method lands in the same band: 1.96e-4, 2.63e-4, 4.27e-4, a
+factor of two apart from four very different iterations, while the
+forward solve reproduces to 4.8e-7, five hundred times below.  JFNK
+stopped because no step improved the residual -- ten Armijo backtracks
+on the Newton direction and six signed damped steps, none downhill.
+That is a local minimum of |U|, not a method out of ideas.
+
+So the question is no longer which iteration to use.  It is whether
+x_target lies in the range of S at all.  If it does not, S(X) =
+x_target has no exact solution, 2e-4 mm is the least-squares floor, and
+no iteration will go below it.  That would explain the plateau, the
+four-way agreement, and the residual direction freezing at cos 0.99
+from iteration 13 while X kept moving.  Settle that before any more
+solver work.
 """
 import sys
 from pathlib import Path
