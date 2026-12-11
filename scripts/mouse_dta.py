@@ -697,6 +697,12 @@ def recover(angle_from: str, out: Path, n_theta: int, n_r: int, n_z: int,
                aim=dict(iterations=int(aim.iterations),
                         residual=float(aim.residual[-1]),
                         residual_rel=float(aim.residual_rel[-1]),
+                        # the whole trajectory, not just where it stopped:
+                        # the convergence panel of Fig. 2 needs the curve,
+                        # and re-running to recover it costs a FEBio job
+                        history=[float(v) for v in aim.residual],
+                        history_rel=[float(v) for v in aim.residual_rel],
+                        solves=int(aim.solves),
                         scale=float(aim.scale), norm=aim.norm,
                         qn=qn, qn_filter=qn_filter, anderson=anderson,
                         G_e_referential=[float(v) for v in ref],
