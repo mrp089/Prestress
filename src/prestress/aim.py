@@ -289,6 +289,28 @@ def run_aim(
     for Algorithm 1 -- the proposed step there *is* ``-step * U_prev`` --
     and direction-preserving for everything else.
 
+    The fix is principled but not uniformly an improvement, which is
+    worth knowing before trusting it.  Re-running the two Anderson
+    baselines on it, over the final value, the minimum and the median of
+    the last ten iterates:
+
+                          final        min    last-10
+        d6 +0.10 old    3.95e-04   2.86e-04   4.56e-04
+        d6 +0.10 fixed  5.24e-04   4.27e-04   6.19e-04
+        d8 -0.07 old    2.51e-04   2.03e-04   2.52e-04
+        d8 -0.07 fixed  2.45e-04   1.96e-04   2.50e-04
+
+    The depth-8 run is unchanged and the depth-6 one is about 45 per cent
+    worse on every statistic, so it is not an artifact of where an
+    oscillation happened to land.  The reading: on a run that is
+    oscillating rather than converging, the old fallback's plain damped
+    step acted as a reset that broke the bad mode, and damping the bad
+    direction instead keeps the iteration in it.  Both behaviours are
+    defensible; what is not defensible is the old one silently changing
+    which method is running, so the fix stays.  A recovery that tries the
+    damped direction first and a plain damped step only if that keeps
+    failing would get both, and is worth doing if this path survives.
+
     Re-run on the fix, depth 24 lands at 2.86e-03 mm with four
     backtracks rather than 6.63e-03 with six, so the fallback was worth
     about a factor of two of how bad it looked -- and the ordering is
