@@ -79,12 +79,40 @@ on the Newton direction and six signed damped steps, none downhill.
 That is a local minimum of |U|, not a method out of ideas.
 
 So the question is no longer which iteration to use.  It is whether
-x_target lies in the range of S at all.  If it does not, S(X) =
-x_target has no exact solution, 2e-4 mm is the least-squares floor, and
-no iteration will go below it.  That would explain the plateau, the
-four-way agreement, and the residual direction freezing at cos 0.99
-from iteration 13 while X kept moving.  Settle that before any more
-solver work.
+x_target lies in the range of S at all.
+
+MEASURED, AND IT IS NOT THAT.  Built a 24-dimensional Krylov space of J
+at the stalled configuration and watched the GMRES residual.  A range
+deficiency shows up as a plateau: some part of U that no step removes,
+however many directions are added.  There is no plateau.
+
+   dim    1    4    8   12   16   20   24
+   rel  0.99 0.95 0.87 0.78 0.73 0.56 0.49
+
+Fitted log-linearly the last ten directions fall at -0.051 per
+direction against -0.029 over all 24, so the reduction is accelerating,
+not stopping.  U is reachable.  The hypothesis was wrong.
+
+What it is instead is conditioning, and the numbers are unforgiving.
+Extrapolating that rate:
+
+   90 per cent of U removed    45 directions   1.5 h per Newton step
+   99 per cent                 91 directions   3.0 h
+   99.9 per cent              136 directions   4.5 h
+
+at two minutes a solve.  And JFNK ran with kmax = 10, which buys a 21.8
+per cent reduction -- a "Newton" step that leaves 78 per cent of the
+residual in place.  That is why it stalled, and it is not a bug in the
+globalisation: the step it was placing was barely a descent direction.
+Anderson at depth 8 is building a rank-8 model of the same operator and
+lands in the same place for the same reason.
+
+So no outer iteration fixes this.  The spectrum has no clustering for a
+Krylov method to exploit, and buying directions costs a forward solve
+each.  The lever is a preconditioner -- something that approximates
+dS/dX cheaply and analytically, which the thin-wall inverse already in
+analytic_reference() is a candidate for.  Until there is one, the ~2e-4
+mm band is what any method costing tens of solves will reach.
 """
 import sys
 from pathlib import Path
