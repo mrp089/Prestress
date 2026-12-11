@@ -834,8 +834,24 @@ def run_febio(feb, quiet: bool = True, timeout: float = 7200,
     converted outright, and the other two carried from a sixth of the
     load ramp to within a few per cent of the end.  ``lstol`` does
     nothing at all: 0.9, 0.5 and 0.2 fail at the same load to three
-    digits.  The default is left alone here only because changing it
-    changes every published run; it should be changed deliberately.
+    digits.
+
+    Confirmed end to end on the 3D mouse aorta, depth-8 Anderson at
+    beta -0.07, the best baseline we have:
+
+                          final        min    last-10   backtracks   time
+        BFGS            2.451e-04  1.956e-04  2.499e-04      1      ~13 min
+        full Newton     2.243e-04  2.189e-04  2.409e-04      0        2 min
+
+    Six times faster, no refused solves, and the residual essentially
+    unchanged -- which is the right outcome rather than a letdown.  The
+    ~2e-4 mm band is set by the conditioning of dS/dX, measured in
+    scripts/robust_methods.py, so no inner-solver setting should move
+    it.  Full Newton reaches the same floor far faster and without
+    refusals; it does not raise the floor and nothing here claims to.
+
+    ``write_mbe_feb`` now defaults to ``max_ups=0`` on the strength of
+    this; pass 10 to reproduce a run made before that changed.
 
     FEBio is also not deterministic, which bears on how much any single
     refusal means.  ``output/mouse_dta_recover/aim/aim_008`` terminated
