@@ -63,6 +63,10 @@ def main() -> None:
     ap.add_argument("--opt-iter", type=int, default=30)
     ap.add_argument("--beta-max", type=float, default=8.0)
     ap.add_argument("--anderson", type=int, default=5)
+    ap.add_argument("--qn", choices=("anderson", "iqn-ils"),
+                    default="anderson",
+                    help="multisecant variant once a window exists; "
+                         "iqn-ils has no relaxation parameter")
     ap.add_argument("--scale", choices=("prestretch", "geometry"),
                     default=None,
                     help="measure the AIM residual against a length of the "
@@ -176,7 +180,7 @@ def main() -> None:
             print(f"continuation: starting from {args.start_from}")
         aim = run_aim(model, solve, max_iter=args.max_iter, tol=tol,
                       beta_max=args.beta_max, anderson=args.anderson, X0=X0,
-                      scale=args.scale, norm=args.norm)
+                      scale=args.scale, norm=args.norm, qn=args.qn)
         if not aim.converged:
             print(f"!! AIM did not reach {tol:.1e} mm "
                   f"(stopped at {aim.residual[-1]:.3e})")
