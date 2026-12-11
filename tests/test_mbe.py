@@ -296,7 +296,40 @@ def test_sigma_h_calibration_round_trips():
             f"calibrated family carries {s_got:.6g} kPa, not {s_want:.6g}")
 
 
-# ---------------------------------------------------------------------------
+def test_the_mbe_solver_runs_full_newton():
+    """max_ups 0, and overridable to reproduce the published runs.
+
+    BFGS secant updates were measured to be five to six times slower on
+    solves that pass and to refuse solves full Newton carries to the end
+    of the load ramp (run_febio's docstring has the table).  The other
+    two writers in febio.py already defaulted to full Newton; this one
+    did not, which is how a 10 survived unexamined.  Pinned here because
+    the cost of it silently going back is a week of confusing runs.
+    """
+    from prestress.febio import write_mbe_feb
+
+    mesh, model = _cylinder()
+    mat = dataclasses.replace(PRESETS["paper"], phi_ef=0.4, n_families=2)
+    fibers = _fiber_field(model, mat)
+    families = [dict(c2=4.08, lam_dep=1.08, phi=0.2, sigma_h=v)
+                for v in (3.7, 1.9)]
+    kw = dict(J_ref=np.ones((model.n_elem, 8)),
+              lam_o=[np.ones((model.n_elem, 8))] * 2,
+              fibers=fibers, families=families, growth=False)
+
+    with tempfile.TemporaryDirectory() as d:
+        feb = write_mbe_feb(Path(d) / "m.feb", model, mat, mat.pressure,
+                            model.nodes, **kw)
+        got = feb.read_text().split("<max_ups>")[1].split("</max_ups>")[0]
+        assert got.strip() == "0", f"default is BFGS with max_ups {got}"
+
+        feb = write_mbe_feb(Path(d) / "b.feb", model, mat, mat.pressure,
+                            model.nodes, max_ups=10, **kw)
+        got = feb.read_text().split("<max_ups>")[1].split("</max_ups>")[0]
+        assert got.strip() == "10", "the pre-change behaviour is unreachable"
+
+
+# --------------------------------------------------------------------------
 if __name__ == "__main__":
     only = None
     if "-k" in sys.argv:

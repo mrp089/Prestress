@@ -553,11 +553,20 @@ def write_mbe_feb(
     mass_balance: bool = True,
     n_steps: int = 10,
     etol: float = 1e-8, rtol: float = 1e-6, min_residual: float = 1e-10,
-    max_refs: int = 200, max_ups: int = 10, opt_iter: int = 30,
+    max_refs: int = 200, max_ups: int = 0, opt_iter: int = 30,
     adaptive: bool = True, plot: bool = False,
     auto_step: bool | None = None,
 ) -> Path:
     """Constrained mixture for all three geometries (``prestress_mbe``).
+
+    ``max_ups`` is 0, full Newton: the true tangent is rebuilt every
+    iteration rather than BFGS running on secant updates.  It was 10,
+    which made this the only writer here not already using full Newton,
+    and measurement says the 10 was costing us on every axis -- five to
+    six times slower on solves that pass, and refusing solves that full
+    Newton carries to the end of the load ramp.  :func:`run_febio`
+    carries the table.  Pass ``max_ups=10`` to reproduce a run made
+    before this changed, which includes the manuscript's figures.
 
     One monotone pressure ramp on ``coords``, the AIM iterate.  ``growth``
     picks which mixture: off, every family is carried constitutively and the
