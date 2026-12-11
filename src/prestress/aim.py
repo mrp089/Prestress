@@ -210,14 +210,22 @@ def run_aim(
 
         X <- X - dX gamma - omega (U - dU gamma)
 
-    and differ only in ``omega``: ``"anderson"`` relaxes the leftover by the
-    current step, ``"iqn-ils"`` takes it whole, ``omega = 1``.  That second
-    choice is Degroote's IQN-ILS (Degroote, Bathe & Vierendeels, Comput
-    Struct 87:793-801, 2009) written in this notation -- the algorithm is
-    stated there on the fixed-point map ``x~ = G(x)`` with residual
-    ``r = x~ - x``, which here is ``r = -U`` and ``x~ = X - U``, and
-    substituting turns their update into the line above with ``omega = 1``.
-    They are one method with one knob, not two methods.
+    and differ in ``omega``: ``"anderson"`` relaxes the leftover by the
+    current step, ``"iqn-ils"`` takes it whole.
+
+    Read that the right way round.  IQN-ILS has no relaxation parameter.
+    Degroote states it as ``x <- x~ + W c`` (Degroote, Bathe &
+    Vierendeels, Comput Struct 87:793-801, 2009) on the fixed-point map
+    ``x~ = G(x)`` with ``r = x~ - x``, and here ``r = -U``, ``x~ = X - U``,
+    so substituting gives the line above with no free coefficient at all.
+    ``omega = 1`` is not a setting of IQN-ILS, it is what you get when you
+    embed the unrelaxed method in the relaxed family in order to implement
+    both down one code path.  Anderson is the generalisation that adds the
+    parameter; IQN-ILS is the member that has none.  So a run of it that
+    behaves badly is not "IQN-ILS with a poor omega", it is the unrelaxed
+    multisecant step being too bold for this map -- and anything that
+    quietly reintroduces a relaxation, such as the old backtracking
+    fallback, stops it being IQN-ILS at all.
 
     Which is right depends on where the awkward modes sit.  ``omega``
     governs only the complement of the stored window, so IQN-ILS is the
@@ -268,17 +276,21 @@ def run_aim(
     what a different trajectory will do, and that distinction cost a
     four-hour experiment here.
 
-    So ``omega = 1`` is simply too aggressive against a -14.6 mode, at
-    both depths tried, and ``anderson`` stays the default on measurement.
-    That is two configurations and one value of ``omega``, not a verdict
-    on Degroote's method, which was built for FSI maps whose eigenvalues
-    do not behave like this one's.
+    That comparison was not clean, which is worth stating since it is the
+    second time a conclusion here has outrun its evidence.  The old
+    backtracking fallback rebuilt a failed iterate as
+    ``X_prev - step * U_prev``, discarding the multisecant correction and,
+    under ``qn = "iqn-ils"``, reintroducing a relaxation the method does
+    not have.  The depth-8 run never hit it, so 1.15e-03 is a true
+    IQN-ILS number; the depth-24 run hit it six times in forty
+    iterations, so 6.63e-03 was partly a measurement of the fallback.
+    The Anderson runs hit it once and twice.  Backtracking now damps the
+    step that was proposed instead of replacing it, which is identical
+    for Algorithm 1 -- the proposed step there *is* ``-step * U_prev`` --
+    and direction-preserving for everything else.
 
-    One wart to know about if a deep run is ever revisited: on a failed
-    solve the backtracking path falls back to ``X_prev - step * U_prev``,
-    a plain relaxed step, discarding the multisecant correction.  Under
-    ``qn = "iqn-ils"`` ``step`` is a beta the iteration otherwise never
-    reads, so the recovery path runs on a relaxation nothing has tuned.
+    What survives: the unrelaxed step is too bold for this map at depth
+    8, cleanly measured.  ``anderson`` stays the default.
 
     Worth separating from the solver question: all three runs return the
     same prestretch to a few tenths of a per cent -- circumferential 1.8670,
@@ -367,8 +379,18 @@ def run_aim(
                         raise
                     stalled = True
                     break
+                # Damp the step that was actually proposed, whatever
+                # built it, rather than replacing it with a plain relaxed
+                # one.  The old line rebuilt X from X_prev along -U_prev,
+                # which threw away the multisecant correction on every
+                # failed solve and, under ``qn = "iqn-ils"``, reintroduced
+                # a relaxation the method does not have.  In the plain
+                # Aitken case the two are identical -- the proposed step
+                # *is* -step * U_prev -- so Algorithm 1 as written is
+                # unaffected; ``step`` is halved alongside to keep the
+                # Aitken secant's record of the relaxation applied.
                 step *= 0.5
-                X = X_prev - step * U_prev
+                X = X_prev + 0.5 * (X - X_prev)
                 if verbose:
                     print(f"       solve failed, backtracking: "
                           f"step -> {step:.4f}")

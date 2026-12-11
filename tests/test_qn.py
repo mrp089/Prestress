@@ -119,12 +119,14 @@ def test_iqn_ils_does_not_care_how_beta_was_chosen():
     assert not slow.converged
 
 
-def test_iqn_ils_is_anderson_with_omega_one():
-    """The two differ only in the relaxation on the unexplained residual.
+def test_the_two_branches_agree_when_the_relaxation_is_one():
+    """An implementation check, not a claim that IQN-ILS has a knob.
 
-    Pinning beta to 1 makes ``omega`` identical in both branches, so the
-    iterates must agree to round-off.  That is the claim in the docstring,
-    checked rather than asserted.
+    IQN-ILS carries no relaxation parameter; ``omega = 1`` is what the
+    unrelaxed method looks like once it is embedded in the relaxed family
+    so both can share a code path.  Pinning beta to 1 makes the two
+    branches arithmetically identical, so their iterates must agree to
+    round-off -- which is what makes the embedding safe to rely on.
     """
     a, _ = _run(beta0=1.0, beta_min=1.0, beta_max=1.0, anderson=6,
                 qn="anderson", max_iter=40)
@@ -228,6 +230,79 @@ def test_rejects_nonsense():
         except ValueError:
             continue
         raise AssertionError(f"{kw} should have been rejected")
+
+
+def _failing_problem(fail_at_iter, n_fail, **kw):
+    """The synthetic problem, but ``solve`` refuses the first ``n_fail``
+    configurations offered at iteration ``fail_at_iter``, and records every
+    configuration it was asked for."""
+    mesh, solve, X_star = _problem(**kw)
+    seen = []
+
+    def recording(X, k):
+        seen.append((k, X.copy()))
+        if k == fail_at_iter and sum(1 for kk, _ in seen if kk == k) <= n_fail:
+            raise RuntimeError("synthetic solve failure")
+        return solve(X, k)
+
+    return mesh, recording, X_star, seen
+
+
+def test_backtracking_damps_the_step_it_proposed():
+    """A failed solve halves the proposed step, keeping its direction.
+
+    The old fallback rebuilt X from X_prev along -U_prev, discarding the
+    multisecant correction on every failure -- which under iqn-ils also
+    smuggled back a relaxation the method does not have.  Six of the
+    forty iterations of the depth-24 3D run went through that path, so
+    the direction has to be preserved for the run to be a test of the
+    method at all.
+    """
+    mesh, solve, _, seen = _failing_problem(4, 2)
+    run_aim(mesh, solve, beta0=0.1, anderson=6, qn="iqn-ils", max_iter=6,
+            tol=1e-10, verbose=False, X0=mesh.nodes.copy())
+
+    tries = [X for k, X in seen if k == 4]
+    assert len(tries) == 3, len(tries)
+    X_prev = [X for k, X in seen if k == 3][-1]
+    full = tries[0] - X_prev
+    for i, frac in enumerate((0.5, 0.25), start=1):
+        got = tries[i] - X_prev
+        assert np.allclose(got, frac * full, rtol=1e-12, atol=1e-15), i
+
+
+def test_backtracking_is_unchanged_for_algorithm_1():
+    """With no multisecant window the retry is the old formula exactly.
+
+    Algorithm 1 proposes X_prev - step * U_prev, so damping that step and
+    rebuilding it from U_prev give the same point.  This is what makes the
+    fix safe for every existing cylinder, aorta and heart run.
+    """
+    mesh, solve, _, seen = _failing_problem(4, 2)
+    res = run_aim(mesh, solve, beta0=0.3, anderson=0, max_iter=6,
+                  tol=1e-10, verbose=False, X0=mesh.nodes.copy())
+
+    tries = [X for k, X in seen if k == 4]
+    X_prev = [X for k, X in seen if k == 3][-1]
+    U_prev = res.displacements[2]
+    for X_try in tries:
+        d = (X_try - X_prev).ravel()
+        u = U_prev.ravel()
+        cos = float(d @ u / (np.linalg.norm(d) * np.linalg.norm(u)))
+        assert cos < -0.999999, cos          # exactly antiparallel to U_prev
+
+
+def test_backtracking_direction_differs_once_a_window_exists():
+    """The multisecant retry is not along -U_prev, which is the whole point."""
+    mesh, solve, _, seen = _failing_problem(5, 1)
+    res = run_aim(mesh, solve, beta0=0.1, anderson=6, qn="iqn-ils",
+                  max_iter=7, tol=1e-10, verbose=False, X0=mesh.nodes.copy())
+    tries = [X for k, X in seen if k == 5]
+    X_prev = [X for k, X in seen if k == 4][-1]
+    d = (tries[0] - X_prev).ravel()
+    u = res.displacements[3].ravel()
+    cos = abs(float(d @ u / (np.linalg.norm(d) * np.linalg.norm(u))))
+    assert cos < 0.99, cos
 
 
 if __name__ == "__main__":
