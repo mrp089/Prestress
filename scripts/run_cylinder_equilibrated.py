@@ -71,6 +71,9 @@ def main() -> None:
     ap.add_argument("--opt-iter", type=int, default=30)
     ap.add_argument("--beta-max", type=float, default=8.0)
     ap.add_argument("--anderson", type=int, default=5)
+    ap.add_argument("--qn", choices=("anderson", "iqn-ils"), default="anderson",
+                    help="the quasi-Newton update behind the Anderson "
+                         "columns; iqn-ils drops the relaxation parameter")
     ap.add_argument("--max-stop-residual", type=float, default=float("inf"),
                     help="skip iterates looser than this [mm]; "
                          "the default keeps every one")
@@ -147,7 +150,8 @@ def main() -> None:
         print(f"AIM to {tol:.1e} mm")
         print("=" * 72)
         aim = run_aim(model, solve, max_iter=args.max_iter, tol=tol,
-                      beta_max=args.beta_max, anderson=args.anderson)
+                      beta_max=args.beta_max, anderson=args.anderson,
+                      qn=args.qn)
         if not aim.converged:
             print(f"!! AIM did not reach {tol:.1e} mm "
                   f"(stopped at {aim.residual[-1]:.3e})")

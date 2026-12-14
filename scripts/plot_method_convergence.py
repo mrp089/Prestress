@@ -42,9 +42,14 @@ TITLES = {"cylinder": "Idealized aorta",
 # write.  A missing directory is skipped with a note, so this draws
 # whatever has finished rather than failing on a job still queued.
 DEFAULTS = {
-    "cylinder": [("Algorithm 1 + Anderson 5", "conv_cyl_anderson5"),
-                 ("Algorithm 1 + IQN-ILS 5", "conv_cyl_iqnils5"),
-                 ("JFNK, untuned", "conv_cyl_jfnk")],
+    # convp_cyl_*, not conv_cyl_*: the latter are the mouse-DTA inverse
+    # recovery, a different and much worse conditioned problem, and putting
+    # them beside the other two panels invited a comparison that is not
+    # there. Every panel here is the equilibrated AIM prestress, which is
+    # what figure 2 shows. JFNK is left out for the same reason -- it was
+    # only ever run on the recovery problem.
+    "cylinder": [("Algorithm 1 + Anderson 5", "convp_cyl_anderson"),
+                 ("Algorithm 1 + IQN-ILS 5", "convp_cyl_iqn-ils")],
     "aorta": [("Algorithm 1 + Anderson 5", "conv_aorta_anderson"),
               ("Algorithm 1 + IQN-ILS 5", "conv_aorta_iqn-ils")],
     "heart": [("Algorithm 1 + Anderson 5", "conv_heart_anderson"),
