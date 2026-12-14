@@ -59,10 +59,37 @@ heart() {
   done
 }
 
+# Algorithm 1 exactly as published: Aitken alone, no Anderson columns.
+# --anderson 0 is what removes them.  beta_max and the backtracking stay
+# at their defaults -- they only engage when a solve fails, so on a run
+# that never fails they change nothing, and without them a failed trial
+# configuration ends the run instead of being retried.
+plain() {
+  local NIT J
+  NIT=${AORTA_NIT:-40}
+  J=$(sbatch --parsable -p day -c $CPUS --mem=64G -t 24:00:00 \
+      -J ao_plain -o $S/conv_ao_plain_%j.log \
+      --wrap "$PRE; $PY scripts/run_aorta_equilibrated.py --phase aim \
+              --aim mbe --k-outer 1 --pressure-mmhg 130 $DEEP $TOL \
+              --max-iter $NIT --anderson 0 \
+              --outdir output/conv_aorta_plain")
+  echo "aorta plain Algorithm 1 ($NIT iterates): job $J -> output/conv_aorta_plain"
+
+  NIT=${HEART_NIT:-25}
+  J=$(sbatch --parsable -p day -c $CPUS --mem=120G -t 24:00:00 \
+      -J ht_plain -o $S/conv_ht_plain_%j.log \
+      --wrap "$PRE; $PY scripts/run_heart_equilibrated.py --phase aim \
+              --aim mbe --homeostasis diastasis $DEEP $TOL \
+              --max-iter $NIT --anderson 0 \
+              --outdir output/conv_heart_plain")
+  echo "heart plain Algorithm 1 ($NIT iterates): job $J -> output/conv_heart_plain"
+}
+
 for what in "$@"; do
   case "$what" in
     aorta) aorta ;;
     heart) heart ;;
+    plain) plain ;;
     *) echo "unknown target: $what" >&2; exit 1 ;;
   esac
 done
