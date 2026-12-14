@@ -48,14 +48,21 @@ DEFAULTS = {
     # there. Every panel here is the equilibrated AIM prestress, which is
     # what figure 2 shows. JFNK is left out for the same reason -- it was
     # only ever run on the recovery problem.
-    "cylinder": [("Algorithm 1 + Anderson 5", "convp_cyl_anderson"),
+    # The plain entry is Algorithm 1 as published -- Aitken alone, no
+    # Anderson columns -- so the figure shows what the acceleration buys
+    # over the baseline rather than only comparing two accelerations.
+    "cylinder": [("Algorithm 1, Aitken only", "convp_cyl_plain"),
+                 ("Algorithm 1 + Anderson 5", "convp_cyl_anderson"),
                  ("Algorithm 1 + IQN-ILS 5", "convp_cyl_iqn-ils")],
-    "aorta": [("Algorithm 1 + Anderson 5", "conv_aorta_anderson"),
+    "aorta": [("Algorithm 1, Aitken only", "conv_aorta_plain"),
+              ("Algorithm 1 + Anderson 5", "conv_aorta_anderson"),
               ("Algorithm 1 + IQN-ILS 5", "conv_aorta_iqn-ils")],
-    "heart": [("Algorithm 1 + Anderson 5", "conv_heart_anderson"),
+    "heart": [("Algorithm 1, Aitken only", "conv_heart_plain"),
+              ("Algorithm 1 + Anderson 5", "conv_heart_anderson"),
               ("Algorithm 1 + IQN-ILS 5", "conv_heart_iqn-ils")],
 }
-STYLE = {"Algorithm 1 + Anderson 5": dict(color="black", marker="o"),
+STYLE = {"Algorithm 1, Aitken only": dict(color="#888888", marker="d"),
+         "Algorithm 1 + Anderson 5": dict(color="black", marker="o"),
          "Algorithm 1 + IQN-ILS 5": dict(color="#1f77b4", marker="s"),
          "JFNK, untuned": dict(color="#d62728", marker="^")}
 
