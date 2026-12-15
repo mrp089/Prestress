@@ -128,9 +128,18 @@ def radial_profile(model, X, x, frame):
     which on this wall collapses a field spanning 34 per cent to one
     number.  That is the right statistic to quote but the wrong one to
     converge: it hides whether the mesh resolves the gradient at all.
-    Here each element contributes its own circumferential stretch and the
-    radius of its centroid in the imaged configuration, so the profile can
-    be laid over the analytic one.
+    Here each element contributes its own circumferential stretch, the
+    radius it sits at in the imaged configuration, and its axial station,
+    so the profile can be laid over the analytic one and the ends dropped.
+
+    The radius is the mean of the nodes' own radii, not the radius of the
+    mean node.  Averaging the node *positions* first puts the point inside
+    the true arc by ``cos(pi / n_theta)`` -- 0.21 per cent at the default
+    48 -- and ``lam_theta`` falls about 14 per mm across this wall, so that
+    small offset reads as a 0.015 error in stretch.  That is roughly the
+    whole discrepancy against the analytic profile, and it does not shrink
+    when the radial mesh is refined, so it looks like a floor rather than
+    the post-processing artifact it is.
     """
     from prestress.febio import _gp_directions
     from prestress.kinematics import deformation_gradients
@@ -139,9 +148,10 @@ def radial_profile(model, X, x, frame):
     M = _gp_directions(model, frame[0])              # circumferential
     lam = np.linalg.norm(np.einsum("egij,egj->egi", F, M), axis=-1)
 
-    cen = x[model.elements].mean(axis=1)             # imaged centroids
-    rad = np.hypot(cen[:, 0], cen[:, 1])
-    return rad, lam.mean(axis=1)
+    nodes = x[model.elements]                        # imaged, (e, n, 3)
+    rad = np.hypot(nodes[..., 0], nodes[..., 1]).mean(axis=1)
+    z = nodes[..., 2].mean(axis=1)
+    return rad, lam.mean(axis=1), z
 
 
 def sorted_principal(model, X, x):

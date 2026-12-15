@@ -692,11 +692,12 @@ def recover(angle_from: str, out: Path, n_theta: int, n_r: int, n_z: int,
           f"{geo.thickness / geo.r_inner:.3f}, so they should not agree "
           f"exactly)")
 
-    prof_r, prof_lam = radial_profile(model, X, x, frame)
+    prof_r, prof_lam, prof_z = radial_profile(model, X, x, frame)
     order = np.argsort(prof_r)
     res = dict(table1=TABLE1, closure=c, seeded=bool(seed), growth=bool(growth),
                profile=dict(radius=[float(v) for v in prof_r[order]],
-                            lam_theta=[float(v) for v in prof_lam[order]]),
+                            lam_theta=[float(v) for v in prof_lam[order]],
+                            z=[float(v) for v in prof_z[order]]),
                mesh=dict(n_elem=int(model.n_elem), length=length,
                          n_theta=n_theta, n_r=n_r, n_z=n_z),
                aim=dict(iterations=int(aim.iterations),

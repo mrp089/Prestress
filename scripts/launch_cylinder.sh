@@ -14,6 +14,7 @@
 #   ./launch_cylinder.sh noramp      Eq. 3 with the load in 1, 2, 4, 8 steps
 #   ./launch_cylinder.sh mesh        n_r convergence, constitutive
 #   ./launch_cylinder.sh basin       how far the no-ramp solve can start out
+#   ./launch_cylinder.sh uniform     n_r, n_theta and n_z refined together
 #
 set -eu
 REPO=/home/mp2685/repos/Prestress
@@ -70,11 +71,27 @@ basin () {
   submit "eq3_noseed"   --eq3 --n-steps 1 --no-seed
 }
 
+uniform () {
+  # Refine all three directions together.  The n_r sweep stalls at about
+  # 0.2 per cent because n_theta stays at 48 and the cylinder is short
+  # (L/a = 1.5), so neither the circumferential error nor the end effects
+  # move when only the radial mesh is refined -- the error looks like a
+  # floor when it is simply a different direction's.  Ratios are held at
+  # roughly n_theta/n_r = 16 and n_z/n_r = 2.7 so no direction pins it.
+  echo "uniform refinement (n_r, n_theta, n_z together):"
+  CPUS=16 MEM=32G TIME=12:00:00
+  for lvl in "2 32 6" "3 48 8" "4 64 11" "6 96 16" "8 128 21" "12 192 32"; do
+    set -- $lvl
+    submit "unif_r$(printf '%02d' $1)" --n-steps 40 --n-r $1 --n-theta $2 --n-z $3
+  done
+}
+
 for what in "$@"; do
   case "$what" in
     noramp) noramp ;;
     mesh)   mesh ;;
     basin)  basin ;;
+    uniform) uniform ;;
     *) echo "unknown target: $what" >&2; exit 1 ;;
   esac
 done
