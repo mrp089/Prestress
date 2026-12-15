@@ -121,6 +121,29 @@ def directed_stretches(model, X, x, frame):
     return np.array(ref), np.array(spa)
 
 
+def radial_profile(model, X, x, frame):
+    """``(radius, lam_theta)`` per element, for the thick-wall comparison.
+
+    :func:`directed_stretches` takes a median over every integration point,
+    which on this wall collapses a field spanning 34 per cent to one
+    number.  That is the right statistic to quote but the wrong one to
+    converge: it hides whether the mesh resolves the gradient at all.
+    Here each element contributes its own circumferential stretch and the
+    radius of its centroid in the imaged configuration, so the profile can
+    be laid over the analytic one.
+    """
+    from prestress.febio import _gp_directions
+    from prestress.kinematics import deformation_gradients
+
+    F = deformation_gradients(X, x, model.elements, model.elem_type)
+    M = _gp_directions(model, frame[0])              # circumferential
+    lam = np.linalg.norm(np.einsum("egij,egj->egi", F, M), axis=-1)
+
+    cen = x[model.elements].mean(axis=1)             # imaged centroids
+    rad = np.hypot(cen[:, 0], cen[:, 1])
+    return rad, lam.mean(axis=1)
+
+
 def sorted_principal(model, X, x):
     from prestress.kinematics import deformation_gradients
 
