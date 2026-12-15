@@ -218,9 +218,10 @@ def main() -> None:
         grid.point_data["|u| [mm]"] = mag
 
         view = CASE_VIEW.get(case, dict(view="iso", azimuth=0.0,
-                                        elevation=0.0, clip=False))
-        plane = None if args.no_clip else (
-            clip_plane(case, grid, extra) if view.get("clip") else None)
+                                        elevation=0.0))
+        # this figure draws the aorta whole, unlike the direction panels
+        plane = None if args.no_clip or case == "aorta" else (
+            clip_plane(case, grid, extra))
 
         warped = grid.warp_by_vector("u", factor=factor)
         shown, ghost = warped, grid

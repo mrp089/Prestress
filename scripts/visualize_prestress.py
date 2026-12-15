@@ -39,13 +39,14 @@ from prestress.kinematics import deformation_gradients, principal_stretches
 STRETCH_COLORS = ("#d62728", "#2ca02c", "#1f77b4")      # lam1, lam2, lam3
 STRETCH_LABELS = (r"$\lambda_1$", r"$\lambda_2$", r"$\lambda_3$")
 
-# One camera per geometry so the three cases render identically from --case
-# alone.  The aorta is turned 90 deg about the view-up axis: seen down x the
-# arch is edge-on and reads as a kink, seen down y it opens out.
+# The camera for --no-clip, one per geometry.  By default every case is drawn
+# the same way instead: cut in half parallel to the image (clip_plane and
+# cut_depth), the near half removed, the far half semi-transparent, and the
+# camera looking straight down the normal.  Only where the cut sits differs.
 CASE_VIEW = {
-    "cylinder": dict(view="iso", azimuth=0.0, elevation=0.0, clip=True),
-    "aorta": dict(view="xz", azimuth=90.0, elevation=0.0, clip=False),
-    "heart": dict(view="xz", azimuth=0.0, elevation=0.0, clip=True),
+    "cylinder": dict(view="iso", azimuth=0.0, elevation=0.0),
+    "aorta": dict(view="xz", azimuth=90.0, elevation=0.0),
+    "heart": dict(view="xz", azimuth=0.0, elevation=0.0),
 }
 
 # below this an element has no prestretch at all: six orders under the
@@ -122,7 +123,14 @@ def sparse_grid_pick(pts: np.ndarray, n_target: int) -> np.ndarray:
 
 
 def clip_plane(case: str, grid, extra: dict):
-    """(origin, normal) of the cut, or None for no cut.
+    """(origin, normal) of the cut that halves this geometry.
+
+    The normal points at the reader: the positive side is cut away and the
+    negative side is kept.
+
+    The aorta is seen down x: the arch lies in the y-z plane to within
+    1.5 deg (least-squares plane of the wall).  The plane passes through the
+    centroid of the wall, but ``cut_depth`` bends the cut away from it.
 
     The heart is cut on the **four-chamber plane**: the least-squares plane
     through the four chamber centroids, which is what opens LV, RV, LA and RA
@@ -138,7 +146,75 @@ def clip_plane(case: str, grid, extra: dict):
         b = np.asarray(grid.bounds).reshape(3, 2)
         return np.array([0.0, 0.5 * (b[1, 0] + b[1, 1]), 0.0]), \
             np.array([0.0, 1.0, 0.0])
+    if case == "aorta":
+        return grid.cell_centers().points.mean(axis=0).astype(float), \
+            np.array([1.0, 0.0, 0.0])
     return None
+
+
+# smoothing of the aorta's mid-surface, in mm: well under the median vessel
+# radius of 7.2 mm, so neighbouring branches keep their own depth
+MID_SMOOTH = 3.0
+
+
+def cut_depth(case: str, grid, plane):
+    """Function giving how far points sit in front of the cut, toward the eye.
+
+    Positive is cut away, negative is kept.  For the cylinder and the heart
+    this is the distance to the plane.
+
+    The aorta is not planar.  Its supra-aortic branches leave the plane of the
+    arch by up to 17 mm either way, so a flat cut removes one of them whole,
+    which reads as a piece missing from the model, and leaves the other two
+    closed.  No tilted plane does better without closing the arch.  The cut
+    therefore keeps facing the image but follows the vessel in depth: at each
+    point of the image it sits at the mean depth of the wall around it, which
+    for a tube is the depth of its centreline.
+    """
+    origin, normal = plane
+    if case != "aorta":
+        return lambda p: (p - origin) @ normal
+
+    from scipy.ndimage import gaussian_filter, map_coordinates
+
+    e1 = np.cross([0.0, 0.0, 1.0], normal)
+    e1 /= np.linalg.norm(e1)
+    axes = np.column_stack([e1, np.cross(normal, e1)])      # image x, y
+    c = grid.cell_centers().points - origin
+    w = np.abs(grid.compute_cell_sizes()["Volume"])
+    px, reach = 0.5, 8.0 * MID_SMOOTH
+    uv = c @ axes
+    lo = uv.min(axis=0) - reach
+    shape = np.ceil((uv.max(axis=0) + reach - lo) / px).astype(int) + 1
+    ij = tuple(np.round((uv - lo) / px).astype(int).T)
+    num, den = np.zeros(shape), np.zeros(shape)
+    np.add.at(num, ij, w * (c @ normal))
+    np.add.at(den, ij, w)
+    num, den = (gaussian_filter(a, MID_SMOOTH / px, truncate=8.0)
+                for a in (num, den))
+
+    def depth(p):
+        q = p - origin
+        at = ((q @ axes - lo) / px).T
+        mid = (map_coordinates(num, at, order=1)
+               / map_coordinates(den, at, order=1))
+        return q @ normal - mid
+
+    return depth
+
+
+def behind_cut(centres, directions, lengths, depth) -> np.ndarray:
+    """Which glyphs lie *entirely* on the kept side of the cut.
+
+    Testing the element centre alone is not enough.  The lines are longer
+    than the wall is thick, so one centred just behind the cut and pointing
+    across it sticks out into the half that was removed, and reads as a
+    direction belonging to tissue that is not drawn.  Such a line is left
+    out rather than trimmed, because its length carries the stretch.
+    """
+    half = 0.5 * lengths[:, None] * directions
+    return np.max([depth(centres), depth(centres - half),
+                   depth(centres + half)], axis=0) <= 0.0
 
 
 def four_chamber_frame(plane, extra):
@@ -353,8 +429,10 @@ def main() -> None:
     ap.add_argument("--amplify", type=float, default=None,
                     help="length amplification about lambda = 1; the default "
                          "fits the 1-99 %% spread and is printed on the figure")
-    ap.add_argument("--clip", dest="clip", action="store_true", default=None)
-    ap.add_argument("--no-clip", dest="clip", action="store_false")
+    ap.add_argument("--no-clip", dest="clip", action="store_false",
+                    help="draw the whole geometry with the CASE_VIEW camera; "
+                         "by default every case is cut in half parallel to "
+                         "the image, and --view/--azimuth/--elevation are unused")
     ap.add_argument("--view", default=None,
                     choices=["iso", "xy", "xz", "yz"])
     ap.add_argument("--azimuth", type=float, default=None)
@@ -377,7 +455,7 @@ def main() -> None:
     view = args.view or preset["view"]
     azim = preset["azimuth"] if args.azimuth is None else args.azimuth
     elev = preset["elevation"] if args.elevation is None else args.elevation
-    clip = preset["clip"] if args.clip is None else args.clip
+    clip = args.clip
 
     import matplotlib
     matplotlib.use("Agg")
@@ -401,15 +479,17 @@ def main() -> None:
         live = np.asarray(grid.cell_data["prestressed"]).astype(bool)
         flat = ~live
         title = str(grid.field_data["title"][0])
-        plane = None
-        if "clip_normal" in grid.field_data:
-            plane = (np.asarray(grid.field_data["clip_origin"], float),
-                     np.asarray(grid.field_data["clip_normal"], float))
         if "chambers" in grid.field_data:
             # the four-chamber camera is fixed from these, so they have to
             # travel with the archive or a replay loses the orientation
             extra["chambers"] = np.asarray(
                 grid.field_data["chambers"], float).reshape(4, 3)
+        if "clip_normal" in grid.field_data:
+            plane = (np.asarray(grid.field_data["clip_origin"], float),
+                     np.asarray(grid.field_data["clip_normal"], float))
+        else:
+            # an aorta archived before it had a cut: the mesh is enough
+            plane = clip_plane(args.case, grid, extra)
         plane, view_up = four_chamber_frame(plane, extra)
         print(f"  replaying {args.from_vtu} ({grid.n_cells} cells)")
         if flat.any():
@@ -468,12 +548,16 @@ def main() -> None:
         plane = clip_plane(args.case, grid, extra)
         # before the normal is archived, so a replay inherits the same view
         plane, view_up = four_chamber_frame(plane, extra)
-        if plane is not None:
-            grid.field_data["clip_origin"] = np.asarray(plane[0], float)
-            grid.field_data["clip_normal"] = np.asarray(plane[1], float)
         if "chambers" in extra:
             grid.field_data["chambers"] = np.asarray(
                 extra["chambers"], float).ravel()
+
+    if clip and plane is None:
+        raise SystemExit(f"no cut plane for {args.case}; pass --no-clip to "
+                         f"draw it whole")
+    if plane is not None:
+        grid.field_data["clip_origin"] = np.asarray(plane[0], float)
+        grid.field_data["clip_normal"] = np.asarray(plane[1], float)
 
     surf = grid.extract_surface()
     centres = grid.cell_centers().points
@@ -482,19 +566,18 @@ def main() -> None:
     diag = float(np.linalg.norm(b[:, 1] - b[:, 0]))
     base_len = 0.030 * diag * args.glyph_scale
 
-    # which elements may seed a glyph: prestressed, and on the shown side
-    seedable = live.copy()
-    if clip and plane is not None:
-        origin, normal = plane
-        seedable &= (centres - origin) @ normal <= 0.0
-        shown = grid.clip(normal=normal, origin=origin,
-                          invert=True).extract_surface()
+    if clip:
+        depth = cut_depth(args.case, grid, plane)
+        cut = grid.copy(deep=False)           # keep "depth" out of the archive
+        cut.point_data["depth"] = depth(np.asarray(grid.points, float))
+        shown = cut.clip_scalar(scalars="depth", value=0.0,
+                                invert=True).extract_surface()
+        kept = depth(centres) <= 0.0
+        vol = np.abs(grid.compute_cell_sizes()["Volume"])
+        print(f"  cut parallel to the image: {100 * vol[kept].sum() / vol.sum():.0f}"
+              f" % of the wall volume kept")
     else:
         shown = surf
-    seed_idx = np.flatnonzero(seedable)
-    pick = seed_idx[sparse_grid_pick(centres[seed_idx], args.glyphs)]
-    print(f"  {len(pick)} direction lines on a sparse grid "
-          f"({len(seed_idx)} candidate elements)")
 
     def set_cam(pl) -> None:
         """Camera for every panel of this case.
@@ -502,7 +585,7 @@ def main() -> None:
         With a cut, look straight down its normal: a four-chamber section is
         only worth cutting if the section itself faces the reader.
         """
-        if clip and plane is not None:
+        if clip:
             origin, normal = plane
             b = np.asarray(grid.bounds).reshape(3, 2)
             diag = float(np.linalg.norm(b[:, 1] - b[:, 0]))
@@ -575,7 +658,7 @@ def main() -> None:
     amp = args.amplify if args.amplify is not None else 0.55 / spread
 
     line = pv.Line((-0.5, 0.0, 0.0), (0.5, 0.0, 0.0))
-    dir_pngs = []
+    dir_pngs, n_lines = [], []
     for i in range(3):
         v = lam[:, i]
         # One figure per direction, and nothing in it but the model and the
@@ -589,9 +672,19 @@ def main() -> None:
         pl.add_mesh(shown, color="#d9d9d9", opacity=args.opacity,
                     smooth_shading=True, show_scalar_bar=False)
 
+        # which elements may seed a glyph: prestressed, and with the whole
+        # line in the half that is drawn
+        length = base_len * np.clip(1.0 + amp * (v - 1.0), 0.15, 4.0)
+        seedable = live.copy()
+        if clip:
+            seedable &= behind_cut(centres, dirs[:, :, i], length, depth)
+        seed_idx = np.flatnonzero(seedable)
+        pick = seed_idx[sparse_grid_pick(centres[seed_idx], args.glyphs)]
+        n_lines.append(len(pick))
+
         pts = pv.PolyData(centres[pick])
         pts["dir"] = dirs[pick, :, i]
-        pts["len"] = base_len * np.clip(1.0 + amp * (v[pick] - 1.0), 0.15, 4.0)
+        pts["len"] = length[pick]
         g = pts.glyph(orient="dir", scale="len", factor=1.0, geom=line)
         # line_width is in PIXELS, so it has to follow the render scale or
         # the tubes thin out as the resolution goes up
@@ -606,6 +699,7 @@ def main() -> None:
         _crop_png(p, margin=args.margin)
         dir_pngs.append(p)
     print(f"  directions: {len(dir_pngs)} figures, "
+          f"{'/'.join(map(str, n_lines))} lines on a sparse grid, "
           f"{win[0]}x{win[1]} px, glyph length x{amp:.0f} about 1, "
           f"medians " + "  ".join(f"lambda{i+1} {np.median(lam[live, i]):.4f}"
                                   for i in range(3)))
