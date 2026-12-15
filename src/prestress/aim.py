@@ -386,6 +386,15 @@ def run_aim(
     rather than raising, so a run that converged usefully before stalling
     still yields a result.
 
+    A later 40-iterate aorta run with ``anderson = 0`` -- Aitken alone,
+    the algorithm as published -- drove ``beta`` to 3.51 and never failed
+    a solve, so neither safeguard engaged.  That does not contradict the
+    run above: which configurations FEBio refuses is not reproducible
+    (see ``run_febio``), so the same beta can be survivable on one run and
+    fatal on the next.  The safeguards are insurance against a failure
+    that happens sometimes, not every time, and the cost of carrying them
+    on a run that never fails is zero.
+
     ``tol`` is an absolute target on ``max|U|``.  Algorithm 1 as written stops
     on ``eps_c``, the *relative change* between successive residuals, which
     declares success as soon as progress becomes slow however large the
