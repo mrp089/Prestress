@@ -15,6 +15,7 @@
 #   ./launch_cylinder.sh mesh        n_r convergence, constitutive
 #   ./launch_cylinder.sh basin       how far the no-ramp solve can start out
 #   ./launch_cylinder.sh uniform     n_r, n_theta and n_z refined together
+#   ./launch_cylinder.sh bulk        K/c_e at a fixed mesh
 #
 set -eu
 REPO=/home/mp2685/repos/Prestress
@@ -86,12 +87,29 @@ uniform () {
   done
 }
 
+bulk () {
+  # The analytic thick-wall inverse is exactly incompressible; the FEM is
+  # penalised, K = bulk_ratio * c_e.  At the default 1000 the wall gains
+  # 0.26 per cent of volume under the 250 kPa axial traction, and lam_theta
+  # sits about half a per cent high -- an offset that survives every mesh
+  # refinement because it is constitutive, not discrete.  If that reading is
+  # right the offset falls off like 1/K; if it does not, it is something
+  # else and the mesh study is chasing the wrong quantity.
+  echo "bulk modulus sweep at a fixed mesh:"
+  CPUS=16 MEM=32G TIME=4:00:00
+  for br in 1000 10000 100000; do
+    submit "bulk$(printf '%06d' $br)" --n-steps 40 --n-r 4 --n-theta 64 \
+           --n-z 11 --bulk-ratio $br
+  done
+}
+
 for what in "$@"; do
   case "$what" in
     noramp) noramp ;;
     mesh)   mesh ;;
     basin)  basin ;;
     uniform) uniform ;;
+    bulk)   bulk ;;
     *) echo "unknown target: $what" >&2; exit 1 ;;
   esac
 done

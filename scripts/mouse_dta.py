@@ -559,7 +559,8 @@ def report_limit_load(angle_from: str = "axial") -> None:
           f"which it does")
 
 
-def build(angle_from: str, n_theta: int, n_r: int, n_z: int, length: float):
+def build(angle_from: str, n_theta: int, n_r: int, n_z: int, length: float,
+          bulk_ratio: float | None = None):
     """Mesh, model, fiber fields and family dicts for the published mixture."""
     from cylinder_axial import wall_frame
     from prestress.febio import cylinder_model
@@ -579,6 +580,12 @@ def build(angle_from: str, n_theta: int, n_r: int, n_z: int, length: float):
         phi_ef=1.0 - t["mass_fractions"]["e"],
         c_e=t["elastic"]["c_e"] / 2.0,          # into Eq. 11's convention
         pressure_mmHg=c["pressure_mmHg"],
+        # The analytic thick-wall inverse is exactly incompressible; the FEM
+        # is only nearly so, and at the default K = 1000 c_e the wall gains
+        # about 0.26 per cent of volume under a 250 kPa axial traction.  That
+        # shows up as a half-per-cent offset in lam_theta that no amount of
+        # mesh refinement removes, so the comparison needs this adjustable.
+        **({} if bulk_ratio is None else dict(bulk_ratio=float(bulk_ratio))),
     )
     mesh = build_cylinder_mesh(geo)
     model = cylinder_model(mesh, axial_stress=c["axial_stress_kPa"])
@@ -627,6 +634,7 @@ def recover(angle_from: str, out: Path, n_theta: int, n_r: int, n_z: int,
             seed: bool, growth: bool, beta0: float = 0.5,
             beta_min: float = 0.05, beta_max: float = 2.0,
             anderson: int = 0, qn: str = "anderson",
+            bulk_ratio: float | None = None,
             qn_filter: float = 0.0, scale: str | None = None,
             norm: str = "max", jfnk: bool = False, kmax: int = 12,
             fd_eps: float = 1e-3) -> None:
@@ -652,7 +660,7 @@ def recover(angle_from: str, out: Path, n_theta: int, n_r: int, n_z: int,
 
     c = closure(angle_from)
     geo, mat, mesh, model, fibers, families, frame, _ = build(
-        angle_from, n_theta, n_r, n_z, length)
+        angle_from, n_theta, n_r, n_z, length, bulk_ratio)
     x = mesh.nodes
     X0 = analytic_reference(geo, x, c["G_e"]) if seed else None
 
@@ -700,6 +708,7 @@ def recover(angle_from: str, out: Path, n_theta: int, n_r: int, n_z: int,
                             z=[float(v) for v in prof_z[order]]),
                mesh=dict(n_elem=int(model.n_elem), length=length,
                          n_theta=n_theta, n_r=n_r, n_z=n_z),
+               bulk_ratio=float(mat.bulk_ratio),
                aim=dict(iterations=int(aim.iterations),
                         residual=float(aim.residual[-1]),
                         residual_rel=float(aim.residual_rel[-1]),
@@ -820,6 +829,8 @@ def main() -> None:
     ap.add_argument("--n-theta", type=int, default=48)
     ap.add_argument("--n-r", type=int, default=3)
     ap.add_argument("--n-z", type=int, default=8)
+    ap.add_argument("--bulk-ratio", type=float, default=None,
+                    help="K / c_e; default 1000 (see build)")
     ap.add_argument("--constitutive", action="store_true",
                     help="carry the families as Fung fibres at their "
                          "deposition stretch instead of at prescribed "
@@ -869,6 +880,7 @@ def main() -> None:
                 beta0=args.beta0, beta_min=args.beta_min,
                 beta_max=args.beta_max,
                 anderson=args.anderson, qn=args.qn,
+                bulk_ratio=args.bulk_ratio,
                 qn_filter=args.qn_filter, scale=args.scale,
                 norm=args.norm, jfnk=args.jfnk, kmax=args.kmax,
                 fd_eps=args.fd_eps)
