@@ -17,6 +17,7 @@
 #   ./launch_cylinder.sh uniform     n_r, n_theta and n_z refined together
 #   ./launch_cylinder.sh bulk        K/c_e at a fixed mesh
 #   ./launch_cylinder.sh pullback    homogenised vs exact fibre pull-back
+#   ./launch_cylinder.sh pbseq       the exact pull-back, refined like uniform
 #
 set -eu
 REPO=/home/mp2685/repos/Prestress
@@ -104,6 +105,22 @@ bulk () {
   done
 }
 
+pbseq () {
+  # The two-mesh comparison came out contradictory: at n_r = 4 the exact
+  # pull-back moved lam_theta 0.68 per cent and lam_z 0.89 per cent, at
+  # n_r = 8 it moved them 0.08 and 0.17, and iterate-to-iterate wander is
+  # only 0.01 to 0.03 per cent, so neither reading is noise.  Running the
+  # exact pull-back across the uniform sweep's own levels says which of
+  # the two the sequence agrees with.
+  echo "exact pull-back across the uniform sweep's levels:"
+  CPUS=16 MEM=32G TIME=12:00:00
+  for lvl in "3 48 8" "6 96 16" "12 192 32"; do
+    set -- $lvl
+    submit "pbseq_r$(printf '%02d' $1)" --n-steps 40 --n-r $1 --n-theta $2 \
+           --n-z $3 --exact-pullback
+  done
+}
+
 pullback () {
   # With one homogenised pull-back the in vivo angle the solve realises
   # spans 26.9 to 33.5 degrees instead of sitting at Table 1's 29.9, and
@@ -128,6 +145,7 @@ for what in "$@"; do
     uniform) uniform ;;
     bulk)   bulk ;;
     pullback) pullback ;;
+    pbseq) pbseq ;;
     *) echo "unknown target: $what" >&2; exit 1 ;;
   esac
 done
