@@ -18,6 +18,7 @@
 #   ./launch_cylinder.sh bulk        K/c_e at a fixed mesh
 #   ./launch_cylinder.sh pullback    homogenised vs exact fibre pull-back
 #   ./launch_cylinder.sh pbseq       the exact pull-back, refined like uniform
+#   ./launch_cylinder.sh both        the exact pull-back and a stiffer penalty
 #
 set -eu
 REPO=/home/mp2685/repos/Prestress
@@ -105,6 +106,22 @@ bulk () {
   done
 }
 
+both () {
+  # The exact pull-back took the finest mesh from 0.536 to 0.373 per cent
+  # and K/c_e = 10^4 took n_r = 4 from 0.583 to 0.335.  Neither reaches the
+  # floor alone.  If the two reductions add, the floor is the penalty plus
+  # the homogenised fibres and nothing else; if they do not, something is
+  # holding it up that neither touches.  Three meshes, because one point
+  # is what made the n_r = 4 pull-back look like a result.
+  echo "exact pull-back and a stiffer penalty together:"
+  CPUS=16 MEM=32G TIME=24:00:00
+  for lvl in "4 64 11" "8 128 21" "12 192 32"; do
+    set -- $lvl
+    submit "both_r$(printf '%02d' $1)" --n-steps 40 --n-r $1 --n-theta $2 \
+           --n-z $3 --exact-pullback --bulk-ratio 10000
+  done
+}
+
 pbseq () {
   # The two-mesh comparison came out contradictory: at n_r = 4 the exact
   # pull-back moved lam_theta 0.68 per cent and lam_z 0.89 per cent, at
@@ -146,6 +163,7 @@ for what in "$@"; do
     bulk)   bulk ;;
     pullback) pullback ;;
     pbseq) pbseq ;;
+    both) both ;;
     *) echo "unknown target: $what" >&2; exit 1 ;;
   esac
 done
