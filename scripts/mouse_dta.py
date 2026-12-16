@@ -560,7 +560,7 @@ def report_limit_load(angle_from: str = "axial") -> None:
 
 
 def build(angle_from: str, n_theta: int, n_r: int, n_z: int, length: float,
-          bulk_ratio: float | None = None):
+          bulk_ratio: float | None = None, end_load: str = "nodal"):
     """Mesh, model, fiber fields and family dicts for the published mixture."""
     from cylinder_axial import wall_frame
     from prestress.febio import cylinder_model
@@ -588,7 +588,8 @@ def build(angle_from: str, n_theta: int, n_r: int, n_z: int, length: float,
         **({} if bulk_ratio is None else dict(bulk_ratio=float(bulk_ratio))),
     )
     mesh = build_cylinder_mesh(geo)
-    model = cylinder_model(mesh, axial_stress=c["axial_stress_kPa"])
+    model = cylinder_model(mesh, axial_stress=c["axial_stress_kPa"],
+                           end_load=end_load)
     circ, axial, radial = wall_frame(mesh.nodes)
 
     # The material directions live on the AIM reference and the forward
@@ -675,7 +676,7 @@ def recover(angle_from: str, out: Path, n_theta: int, n_r: int, n_z: int,
             exact_pullback: bool = False,
             qn_filter: float = 0.0, scale: str | None = None,
             norm: str = "max", jfnk: bool = False, kmax: int = 12,
-            fd_eps: float = 1e-3) -> None:
+            fd_eps: float = 1e-3, end_load: str = "nodal") -> None:
     """The 3D AIM run that recovers Table 1's deposition stretch.
 
     Two changes from the run that failed, and the first is the substantive
@@ -698,7 +699,7 @@ def recover(angle_from: str, out: Path, n_theta: int, n_r: int, n_z: int,
 
     c = closure(angle_from)
     geo, mat, mesh, model, fibers, families, frame, _ = build(
-        angle_from, n_theta, n_r, n_z, length, bulk_ratio)
+        angle_from, n_theta, n_r, n_z, length, bulk_ratio, end_load)
     x = mesh.nodes
     X0 = analytic_reference(geo, x, c["G_e"]) if seed else None
 
@@ -750,6 +751,7 @@ def recover(angle_from: str, out: Path, n_theta: int, n_r: int, n_z: int,
                          n_theta=n_theta, n_r=n_r, n_z=n_z),
                bulk_ratio=float(mat.bulk_ratio),
                exact_pullback=bool(exact_pullback),
+               end_load=str(end_load),
                aim=dict(iterations=int(aim.iterations),
                         residual=float(aim.residual[-1]),
                         residual_rel=float(aim.residual_rel[-1]),
@@ -874,6 +876,11 @@ def main() -> None:
                     help="rebuild the fibre pull-back from each iterate")
     ap.add_argument("--bulk-ratio", type=float, default=None,
                     help="K / c_e; default 1000 (see build)")
+    ap.add_argument("--end-load", choices=("nodal", "pressure"),
+                    default="nodal",
+                    help="how the axial tether is applied; 'pressure' is the "
+                         "follower traction used before 2026-12-16, kept to "
+                         "reproduce those runs (see cylinder_model)")
     ap.add_argument("--constitutive", action="store_true",
                     help="carry the families as Fung fibres at their "
                          "deposition stretch instead of at prescribed "
@@ -927,7 +934,7 @@ def main() -> None:
                 exact_pullback=args.exact_pullback,
                 qn_filter=args.qn_filter, scale=args.scale,
                 norm=args.norm, jfnk=args.jfnk, kmax=args.kmax,
-                fd_eps=args.fd_eps)
+                fd_eps=args.fd_eps, end_load=args.end_load)
         return
 
     if args.seed_analytic:

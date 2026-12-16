@@ -19,6 +19,7 @@
 #   ./launch_cylinder.sh pullback    homogenised vs exact fibre pull-back
 #   ./launch_cylinder.sh pbseq       the exact pull-back, refined like uniform
 #   ./launch_cylinder.sh both        the exact pull-back and a stiffer penalty
+#   ./launch_cylinder.sh endfix      the same, with a fixed-resultant end load
 #
 set -eu
 REPO=/home/mp2685/repos/Prestress
@@ -154,6 +155,21 @@ pullback () {
   done
 }
 
+endfix () {
+  # The follower end traction acts on the deformed annulus, which the end
+  # bulges by 0.32 per cent, so the wall was carrying 41.999 mN against the
+  # thick wall's 41.866 and lam_z sat 0.39 per cent high.  Dead nodal forces
+  # carry the resultant exactly.  Same three meshes and the same exact
+  # pull-back as "both", so the only thing that changed is the end load.
+  echo "exact pull-back with a fixed-resultant end load:"
+  CPUS=16 MEM=32G TIME=24:00:00
+  for lvl in "4 64 11" "8 128 21" "12 192 32"; do
+    set -- $lvl
+    submit "endfix_r$(printf '%02d' $1)" --n-steps 40 --n-r $1 --n-theta $2 \
+           --n-z $3 --exact-pullback
+  done
+}
+
 for what in "$@"; do
   case "$what" in
     noramp) noramp ;;
@@ -164,6 +180,7 @@ for what in "$@"; do
     pullback) pullback ;;
     pbseq) pbseq ;;
     both) both ;;
+    endfix) endfix ;;
     *) echo "unknown target: $what" >&2; exit 1 ;;
   esac
 done

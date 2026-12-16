@@ -32,6 +32,7 @@ from .params import MaterialParams
 __all__ = [
     "FEModel",
     "cylinder_model",
+    "end_nodal_forces",
     "wall_model",
     "febio_executable",
     "plugin_path",
@@ -65,6 +66,12 @@ class FEModel:
     surfaces: dict = field(default_factory=dict)      # name -> facets
     pressures: tuple = ()                  # (surface, value [kPa]) pairs
     robin: tuple = ()                      # (name, surface, k_n, k_t) tuples
+    # A follower pressure's resultant is the traction times the *deformed*
+    # area, so an end that bulges under load carries more force than it was
+    # given.  Nodal forces carry exactly what they are handed, whatever the
+    # mesh does, which is what a comparison against an imposed resultant
+    # needs.
+    nodal_loads: np.ndarray | None = None  # (n_node, 3) dead forces [mN]
 
     @property
     def n_node(self) -> int:
@@ -98,27 +105,81 @@ def cylinder_top_facets(mesh: CylinderMesh) -> np.ndarray:
     return f
 
 
-def cylinder_model(mesh: CylinderMesh, axial_stress: float = 0.0) -> FEModel:
+def end_nodal_forces(mesh: CylinderMesh, axial_stress: float) -> np.ndarray:
+    """The end load as dead nodal forces totalling ``axial_stress * A``.
+
+    ``A`` is the exact in vivo annulus, ``pi((a+h)^2 - a^2)``, not the meshed
+    polygon.  The analytic thick-wall inverse this is measured against
+    imposes that resultant, and an ``n_theta``-gon falls short of it by
+    ``1 - (n/2pi) sin(2pi/n)`` -- 0.040 per cent at ``n_theta = 128``.
+
+    The share each node takes is the facets' own, a quarter of every facet it
+    belongs to; only the shape of that distribution matters, because the sum
+    is renormalised to the resultant afterwards.
+    """
+    a, h = mesh.geo.r_inner, mesh.geo.thickness
+    total = float(axial_stress) * np.pi * ((a + h) ** 2 - a ** 2)
+
+    quads = cylinder_top_facets(mesh)
+    q = mesh.nodes[quads]
+    area = 0.5 * np.linalg.norm(
+        np.cross(q[:, 2] - q[:, 0], q[:, 3] - q[:, 1]), axis=1)
+
+    w = np.zeros(len(mesh.nodes))
+    np.add.at(w, quads, 0.25 * area[:, None])
+
+    f = np.zeros((len(mesh.nodes), 3))
+    f[:, 2] = total * w / w.sum()
+    return f
+
+
+def cylinder_model(mesh: CylinderMesh, axial_stress: float = 0.0,
+                   end_load: str = "nodal") -> FEModel:
     """The idealised vessel: hexahedra, axis-aligned symmetry constraints.
 
     ``axial_stress`` is the mean axial Cauchy stress carried by the wall at
-    the open end, in kPa, applied as a follower traction on the end annulus.
-    Zero, the default, is the manuscript's cylinder: one end on an axial
-    symmetry plane and the other carrying nothing at all, so the wall is free
-    to shorten under pressure and the axial prestretch comes out below one.
-    A real vessel is held in tension by what it is attached to, and that
-    tether is the one thing that fixes the axial prestretch -- without it the
-    longitudinal component of ``G_e`` is not a prediction of the algorithm
-    but of the boundary condition.
+    the open end, in kPa.  Zero, the default, is the manuscript's cylinder:
+    one end on an axial symmetry plane and the other carrying nothing at all,
+    so the wall is free to shorten under pressure and the axial prestretch
+    comes out below one.  A real vessel is held in tension by what it is
+    attached to, and that tether is the one thing that fixes the axial
+    prestretch -- without it the longitudinal component of ``G_e`` is not a
+    prediction of the algorithm but of the boundary condition.
 
-    A positive value pulls, since the sign is taken care of here: FEBio's
-    pressure acts along the inward normal, so a tensile end traction is a
-    negative pressure on an outward-oriented surface.
+    ``end_load`` decides how that tether is applied.
+
+    ``nodal``, the default, hands the end ring dead forces summing to
+    ``axial_stress`` times the exact annulus.  ``pressure`` is what this did
+    first: a follower traction on the end facets, written as a negative
+    pressure because FEBio's pressure acts along the inward normal, so a
+    tensile end load is a suction on an outward-oriented surface.
+
+    The follower form is wrong for this comparison, and measurably so.  A
+    uniform end traction cannot reproduce the thick wall's ``sigma_zz(r)``,
+    so it raises a self-equilibrated end disturbance; the end bulges, and
+    because the traction then acts on a larger deformed annulus the
+    *resultant* grows with it.  At ``n_r = 8`` the end annulus came out 0.32
+    per cent large, the wall carried 41.999 mN instead of 41.866, and
+    ``lam_z`` -- which answers an end load about one and a half for one --
+    sat 0.39 per cent high.  Lengthening the segment does not help: the bulge
+    is local but the force error it causes is a resultant and does not decay.
+    A dead load carries what it is given however the end deforms.
+
+    Note that FEBio's ``linear`` flag is not this fix.  It integrates the
+    pressure over the *reference* surface, which here is the AIM iterate, and
+    that annulus is larger than the imaged one by ``1/(G_theta G_r)`` -- a
+    factor of about 1.6, not a correction of a third of a per cent.
     """
-    surfaces, pressures = {}, ()
+    if end_load not in ("nodal", "pressure"):
+        raise ValueError(
+            f"end_load must be 'nodal' or 'pressure', not {end_load!r}")
+    surfaces, pressures, nodal = {}, (), None
     if axial_stress:
-        surfaces = {"end": cylinder_top_facets(mesh)}
-        pressures = (("end", -float(axial_stress)),)
+        if end_load == "pressure":
+            surfaces = {"end": cylinder_top_facets(mesh)}
+            pressures = (("end", -float(axial_stress)),)
+        else:
+            nodal = end_nodal_forces(mesh, axial_stress)
     return FEModel(
         nodes=mesh.nodes, elements=mesh.hexes, facets=mesh.inner_facets,
         elem_type="hex8", facet_type="quad4",
@@ -126,7 +187,7 @@ def cylinder_model(mesh: CylinderMesh, axial_stress: float = 0.0) -> FEModel:
         bcs=(("bcx", "fix_x", (1, 0, 0)),
              ("bcy", "fix_y", (0, 1, 0)),
              ("bcz", "fix_z", (0, 0, 1))),
-        surfaces=surfaces, pressures=pressures,
+        surfaces=surfaces, pressures=pressures, nodal_loads=nodal,
     )
 
 
@@ -391,6 +452,18 @@ def _assemble(
     plot_vars: str = "",
 ) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
+    if model.nodal_loads is not None:
+        meshdata = ((meshdata + "\n") if meshdata else "") + _fmt_node_map(
+            "end_force", model.nodal_loads)
+        # one declaration only: write_shim_feb may already have emitted it
+        if '<NodeSet name="all">' not in extra_nodesets:
+            extra_nodesets += _fmt_all_nodeset(model)
+        extra_loads += (
+            '    <nodal_load name="end_force" type="nodal_force" '
+            'node_set="all">\n'
+            '      <value lc="1" type="map">end_force</value>\n'
+            "    </nodal_load>\n"
+        )
     plotfile = (
         f'    <plotfile type="vtk">\n{plot_vars}    </plotfile>\n' if plot else ""
     )
