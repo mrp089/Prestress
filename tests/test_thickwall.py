@@ -12,7 +12,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from thickwall import solve, state, wall  # noqa: E402
+from thickwall import (_dilatation, _volumetric, solve, state,  # noqa: E402
+                       state_penalised, wall)
 
 PASSED, FAILED = [], []
 
@@ -110,6 +111,91 @@ def _():
         mid = float(np.interp(r_mid, st["r"], st["lam_t"]))
         gaps.append(abs(mid / w0["G_thin"][0] - 1.0))
     assert gaps[0] < gaps[1] < gaps[2], gaps
+
+
+CE = 44.855      # Eq. 11's elastin constant on this wall, so K = ratio * CE
+
+
+@check("test_a_stiff_enough_penalty_is_incompressibility")
+def _():
+    """The penalised wall has to contain the incompressible one as a limit.
+
+    The tolerances are 1e-6, not machine zero, and both have a reason.  The
+    dilatation cannot be nearer to one than the penalty allows -- J - 1 runs
+    at 3.4e-3 for K/c_e = 10^3, so 3.4e-8 here, and asking for less would be
+    asking the 1/K law to break.  lam_z is bounded by the fsolve both solves
+    end at, whose own xtol is 1.5e-8.  Below either, the test measures
+    something other than the formulation.
+    """
+    w = wall("axial")
+    inc, pen = solve(w), solve(w, K=1e8 * CE)
+    assert abs(pen["lam_z"] - inc["lam_z"]) < 1e-6, (pen["lam_z"], inc["lam_z"])
+    assert np.max(np.abs(pen["J"] - 1.0)) < 1e-6, np.max(np.abs(pen["J"] - 1.0))
+    q = np.interp(pen["r"], inc["r"], inc["lam_t"])
+    assert np.max(np.abs(pen["lam_t"] - q)) < 1e-6, np.max(np.abs(pen["lam_t"] - q))
+
+
+@check("test_the_penalty_error_falls_as_one_over_k")
+def _():
+    """A penalty formulation's distance from incompressibility is O(1/K).
+
+    Anything else means the volumetric law is not being solved, which a
+    single run cannot tell you: it is the ratio between runs that carries
+    the information.
+    """
+    w = wall("axial")
+    inc = solve(w)
+    gaps = []
+    for ratio in (1e3, 1e4, 1e5):
+        st = solve(w, K=ratio * CE)
+        q = np.interp(st["r"], inc["r"], inc["lam_t"])
+        gaps.append(float(np.mean((st["lam_t"] - q) / q)))
+    for a, b in zip(gaps, gaps[1:]):
+        assert 9.0 < a / b < 11.0, gaps
+
+
+@check("test_the_penalised_wall_dilates_rather_than_shrinks")
+def _():
+    """Sign matters more than size here.
+
+    A wall that is allowed to change volume under a tensile axial load and
+    an internal pressure gains it, so every stretch sits above the
+    incompressible answer.  That is the whole claim about which way the
+    FEM's offset should go, and it is cheap to get backwards.
+    """
+    w = wall("axial")
+    inc, pen = solve(w), solve(w, K=1e3 * CE)
+    assert np.all(pen["J"] > 1.0), pen["J"].min()
+    q = np.interp(pen["r"], inc["r"], inc["lam_t"])
+    assert np.all(pen["lam_t"] > q), float(np.min(pen["lam_t"] - q))
+    assert pen["lam_z"] > inc["lam_z"], (pen["lam_z"], inc["lam_z"])
+
+
+@check("test_the_dilatation_solves_its_own_equation")
+def _():
+    """_dilatation is a Newton loop with a numerical derivative; check the
+    root it returns rather than trusting the loop."""
+    w = wall("axial")
+    fib_rr = -(w["fib_tt"] + w["fib_zz"]) / 3.0
+    for lam_t, lam_z, s_rr in ((1.9, 1.62, -13.9), (1.7, 1.62, -5.0),
+                               (2.2, 1.60, 0.0)):
+        K = 1e3 * CE
+        J = _dilatation(w, K, lam_t, lam_z, s_rr)
+        lam_r = J / (lam_t * lam_z)
+        I1 = lam_r ** 2 + lam_t ** 2 + lam_z ** 2
+        dev_rr = w["mu"] * J ** (-5.0 / 3.0) * (lam_r ** 2 - I1 / 3.0)
+        assert abs(_volumetric(K, J) + dev_rr + fib_rr - s_rr) < 1e-9 * K, J
+
+
+@check("test_the_penalised_march_hits_both_boundary_conditions")
+def _():
+    """The inverse imposes the pressure at the lumen and solves for a
+    traction-free outer wall; the march has to deliver both."""
+    w = wall("axial")
+    st = solve(w, K=1e3 * CE)
+    assert abs(st["s_rr"][0] + w["P"]) < 1e-10, st["s_rr"][0]
+    assert abs(st["s_rr"][-1]) < 1e-6 * w["P"], st["s_rr"][-1]
+    assert abs(st["F"] - w["F"]) < 1e-6 * abs(w["F"]), st["F"]
 
 
 if __name__ == "__main__":
