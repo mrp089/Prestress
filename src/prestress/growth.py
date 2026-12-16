@@ -189,6 +189,34 @@ def mbe_reference_maps(model, X, x, fibers):
     return J_ref, lam_o
 
 
+def pull_back_directions(model, X, x, n_gp):
+    """Reference directions whose push-forward by ``F_o`` is ``n_gp``.
+
+    The material directions live on the AIM reference and the forward model
+    convects them, ``n = F M / |F M|``.  What is known is the other end: the
+    in vivo angle, measured on the imaged geometry.  So what the solve needs
+    is the pull-back, ``M ~ F_o^-1 n``, and because ``F_o = dx/dX`` moves
+    with the iterate, so does ``M``.
+
+    Approximating ``F_o`` by one homogenised ``diag(G_t, G_z, G_r)`` is only
+    exact where the wall actually deforms by that amount.  On a thick wall
+    it does not: ``lam_theta`` runs from 2.19 at the lumen to 1.68 at the
+    adventitia against a thin-wall 1.90, so a single pull-back lands the in
+    vivo angle on its target at mid-wall and misses by three degrees either
+    side -- six and a half degrees across the wall for the mouse DTA.  That
+    is a modelling error, not a discretisation one, and refining the mesh
+    does not touch it.
+
+    ``n_gp`` is ``(n_elem, n_gp, 3)``, the wanted directions in the imaged
+    configuration, which does not move.  Returns the same shape.
+    """
+    from .kinematics import deformation_gradients
+
+    F = deformation_gradients(X, x, model.elements, model.elem_type)
+    M = np.linalg.solve(F, np.asarray(n_gp, dtype=float)[..., None])[..., 0]
+    return M / np.linalg.norm(M, axis=-1, keepdims=True)
+
+
 def mbe_residual(
     model, p, X: np.ndarray, x_target: np.ndarray, fibers, workdir,
     families=None, growth: bool = True, mass_balance: bool = True,

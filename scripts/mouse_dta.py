@@ -612,6 +612,43 @@ def build(angle_from: str, n_theta: int, n_r: int, n_z: int, length: float,
     return geo, mat, mesh, model, fibers, families, (circ, axial, radial), c
 
 
+def exact_fiber_field(model, x, frame, angle_from):
+    """``(X) -> reference directions per family``, pulled back exactly.
+
+    :func:`build` pulls the in vivo angle back once, with the single
+    thin-wall ``G_e``, and hands every element the same reference
+    direction.  That is right only where the wall deforms by the
+    homogenised amount; on this wall ``lam_theta`` runs 2.19 to 1.68
+    against a thin-wall 1.90, so the in vivo angle the solve actually
+    realises spans 26.9 to 33.5 degrees instead of sitting at 29.9.
+
+    Here the in vivo directions are fixed -- they live on the imaged
+    geometry, which does not move -- and the reference directions are
+    recomputed from each AIM iterate as ``M ~ F_o^-1 n``.
+    """
+    from prestress.febio import _gp_directions
+    from prestress.growth import pull_back_directions
+
+    # Combine at the integration points, from frame vectors that are each
+    # normalised there.  Interpolating the combination instead shortens the
+    # circumferential part against the axial one -- the interpolated hoop
+    # vector is a chord -- and the realised angle comes out a third of a
+    # degree shallow at n_theta = 48, uniformly, which is the right answer
+    # to the wrong question.
+    circ, axial, _ = frame
+    c_gp = _gp_directions(model, circ)
+    a_gp = _gp_directions(model, axial)
+    n_gp = []
+    for f in families_of(angle_from):
+        d = f["n_t"] * c_gp + f["n_z"] * a_gp           # in vivo, at the Gps
+        n_gp.append(d / np.linalg.norm(d, axis=-1, keepdims=True))
+
+    def fibers(X):
+        return [pull_back_directions(model, X, x, n) for n in n_gp]
+
+    return fibers
+
+
 def analytic_reference(geo, nodes, G):
     """Elastin's natural configuration from the thin-wall inverse.
 
@@ -635,6 +672,7 @@ def recover(angle_from: str, out: Path, n_theta: int, n_r: int, n_z: int,
             beta_min: float = 0.05, beta_max: float = 2.0,
             anderson: int = 0, qn: str = "anderson",
             bulk_ratio: float | None = None,
+            exact_pullback: bool = False,
             qn_filter: float = 0.0, scale: str | None = None,
             norm: str = "max", jfnk: bool = False, kmax: int = 12,
             fd_eps: float = 1e-3) -> None:
@@ -670,7 +708,9 @@ def recover(angle_from: str, out: Path, n_theta: int, n_r: int, n_z: int,
     print(f"  families {'carried constitutively' if not growth else 'at prescribed sigma_h (Eq. 3)'}"
           f", start {'the thin-wall inverse' if seed else 'the imaged geometry'}")
 
-    solve = make_mbe_solver(model, mat, mat.pressure, out / "aim", fibers,
+    field = (exact_fiber_field(model, x, frame, angle_from)
+             if exact_pullback else fibers)
+    solve = make_mbe_solver(model, mat, mat.pressure, out / "aim", field,
                             families=families, growth=growth,
                             n_steps=n_steps)
     if jfnk:
@@ -709,6 +749,7 @@ def recover(angle_from: str, out: Path, n_theta: int, n_r: int, n_z: int,
                mesh=dict(n_elem=int(model.n_elem), length=length,
                          n_theta=n_theta, n_r=n_r, n_z=n_z),
                bulk_ratio=float(mat.bulk_ratio),
+               exact_pullback=bool(exact_pullback),
                aim=dict(iterations=int(aim.iterations),
                         residual=float(aim.residual[-1]),
                         residual_rel=float(aim.residual_rel[-1]),
@@ -829,6 +870,8 @@ def main() -> None:
     ap.add_argument("--n-theta", type=int, default=48)
     ap.add_argument("--n-r", type=int, default=3)
     ap.add_argument("--n-z", type=int, default=8)
+    ap.add_argument("--exact-pullback", action="store_true",
+                    help="rebuild the fibre pull-back from each iterate")
     ap.add_argument("--bulk-ratio", type=float, default=None,
                     help="K / c_e; default 1000 (see build)")
     ap.add_argument("--constitutive", action="store_true",
@@ -881,6 +924,7 @@ def main() -> None:
                 beta_max=args.beta_max,
                 anderson=args.anderson, qn=args.qn,
                 bulk_ratio=args.bulk_ratio,
+                exact_pullback=args.exact_pullback,
                 qn_filter=args.qn_filter, scale=args.scale,
                 norm=args.norm, jfnk=args.jfnk, kmax=args.kmax,
                 fd_eps=args.fd_eps)

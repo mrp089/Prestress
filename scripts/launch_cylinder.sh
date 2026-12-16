@@ -16,6 +16,7 @@
 #   ./launch_cylinder.sh basin       how far the no-ramp solve can start out
 #   ./launch_cylinder.sh uniform     n_r, n_theta and n_z refined together
 #   ./launch_cylinder.sh bulk        K/c_e at a fixed mesh
+#   ./launch_cylinder.sh pullback    homogenised vs exact fibre pull-back
 #
 set -eu
 REPO=/home/mp2685/repos/Prestress
@@ -103,6 +104,22 @@ bulk () {
   done
 }
 
+pullback () {
+  # With one homogenised pull-back the in vivo angle the solve realises
+  # spans 26.9 to 33.5 degrees instead of sitting at Table 1's 29.9, and
+  # that is a modelling error the mesh cannot reach.  Two meshes each way,
+  # so the comparison says whether fixing it moves the answer toward the
+  # analytic inverse and whether what is left still refuses to refine.
+  echo "homogenised vs exact fibre pull-back:"
+  CPUS=16 MEM=32G TIME=8:00:00
+  for lvl in "4 64 11" "8 128 21"; do
+    set -- $lvl
+    submit "pbold_r$(printf '%02d' $1)" --n-steps 40 --n-r $1 --n-theta $2 --n-z $3
+    submit "pbnew_r$(printf '%02d' $1)" --n-steps 40 --n-r $1 --n-theta $2 \
+           --n-z $3 --exact-pullback
+  done
+}
+
 for what in "$@"; do
   case "$what" in
     noramp) noramp ;;
@@ -110,6 +127,7 @@ for what in "$@"; do
     basin)  basin ;;
     uniform) uniform ;;
     bulk)   bulk ;;
+    pullback) pullback ;;
     *) echo "unknown target: $what" >&2; exit 1 ;;
   esac
 done

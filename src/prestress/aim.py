@@ -823,8 +823,14 @@ def make_mbe_solver(
     workdir.mkdir(parents=True, exist_ok=True)
 
     def solve(X: np.ndarray, k: int) -> np.ndarray:
+        # A callable field is rebuilt from the iterate: the pull-back of a
+        # known in vivo direction depends on F_o = dx/dX, so it moves with
+        # X.  A fixed field is the older behaviour, one homogenised
+        # pull-back, exact only where the wall deforms by the amount it was
+        # built from.
+        f = fibers(X) if callable(fibers) else fibers
         _, x, _ = mbe_residual(
-            model, p, X, x_target, fibers, workdir / f"aim_{k:03d}",
+            model, p, X, x_target, f, workdir / f"aim_{k:03d}",
             families=families, growth=growth, mass_balance=mass_balance,
             n_steps=n_steps, **feb_kw)
         return x
