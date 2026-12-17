@@ -20,6 +20,8 @@
 #   ./launch_cylinder.sh pbseq       the exact pull-back, refined like uniform
 #   ./launch_cylinder.sh both        the exact pull-back and a stiffer penalty
 #   ./launch_cylinder.sh endfix      the same, with a fixed-resultant end load
+#   ./launch_cylinder.sh theta       n_theta alone, the other two held
+#   ./launch_cylinder.sh axial       n_z alone, the other two held
 #
 set -eu
 # Overridable, because several sessions sync into repos/Prestress and a Slurm
@@ -174,6 +176,35 @@ endfix () {
   done
 }
 
+theta () {
+  # The three endfix runs refined n_r, n_theta and n_z together, and their
+  # error tracks the inscribed-polygon deficit 1 - (n/2pi) sin(2pi/n) almost
+  # exactly: 0.161 / 0.040 / 0.018 per cent against a measured 0.158 / 0.044
+  # / 0.012.  So "second order in n_r" is equally well read as 1/n_theta^2.
+  # Hold the other two and find out which.
+  echo "circumferential refinement alone, n_r = 4, n_z = 11:"
+  CPUS=8 MEM=8G TIME=4:00:00
+  for nt in 32 64 128 192 256; do
+    submit "th$(printf '%03d' $nt)" --n-steps 40 --n-r 4 --n-theta $nt \
+           --n-z 11 --exact-pullback
+  done
+}
+
+axial () {
+  # A dead end load fixes the resultant, not the traction's distribution, so
+  # a self-equilibrated Saint-Venant layer survives: lam_theta is flat to
+  # 2e-6 out to z = 0.21, dips to -17e-4 by z = 0.79 and swings to +50e-4 at
+  # the face.  The window at z < L/4 is clear of it.  The question is how
+  # few elements the length can carry before the layer reaches the window,
+  # or before the last element swallows it whole and spills.
+  echo "axial refinement alone, n_r = 4, n_theta = 64:"
+  CPUS=8 MEM=8G TIME=4:00:00
+  for nz in 2 3 4 6 11 21; do
+    submit "nz$(printf '%02d' $nz)" --n-steps 40 --n-r 4 --n-theta 64 \
+           --n-z $nz --exact-pullback
+  done
+}
+
 for what in "$@"; do
   case "$what" in
     noramp) noramp ;;
@@ -185,6 +216,8 @@ for what in "$@"; do
     pbseq) pbseq ;;
     both) both ;;
     endfix) endfix ;;
+    theta)  theta ;;
+    axial)  axial ;;
     *) echo "unknown target: $what" >&2; exit 1 ;;
   esac
 done
