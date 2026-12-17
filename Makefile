@@ -23,8 +23,6 @@ MAXIT  ?= --max-iteration cylinder=15 heart=15 aorta=40
 # Publication type: these run the full text width, so the labels can carry
 # more than the one-column default plotstyle sets.
 FONTSC ?= --font-scale 2.0
-# the frame Fig. 5 is printed with; every integration point lies inside it
-XLIM  ?= --xlim 0.85 1.20
 URL    ?=
 
 CASES := cylinder aorta heart
@@ -54,7 +52,7 @@ figures:
 			  aorta=ladders/aorta_p130_aim_e.json \
 			  heart=ladders/heart_aim_e.json \
 		--out $(FIGDIR)/variants.pdf --png
-	$(PYTHON) scripts/prestretch_hist.py --root $(DATA) $(XLIM) \
+	$(PYTHON) scripts/prestretch_hist.py --root $(DATA) \
 		--out-fig $(FIGDIR)/prestretch.pdf --png
 	$(PYTHON) scripts/plot_convergence.py --root $(DATA) --bare \
 		$(MAXIT) $(FONTSC) \
