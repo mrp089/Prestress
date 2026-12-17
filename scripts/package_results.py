@@ -87,6 +87,9 @@ CONTENTS = {
     "aim/cylinder_aim_e.npz": "output/cyl_v3_aim_e/aim_e_final.npz",
     "aim/cylinder_aim.npz": "output/cylinder/aim_paper.npz",
     "aim/aorta_aim_e.npz": "output/aorta_k1_p130_tight/aim_e_final.npz",
+    # the surface that run's wall is built from; the runs from before the
+    # uniform remeshing have none and are listed as missing here
+    "aim/lumen_surface.npz": "output/aorta_k1_p130_tight/lumen_surface.npz",
     "aim/heart_aim_e.npz": "output/heart_tight/aim_e_final.npz",
     "aim/heart_aim.npz": "output/heart/aim_heart.npz",
 }

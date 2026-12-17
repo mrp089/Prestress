@@ -122,10 +122,11 @@ def main():
     else:
         from prestress.febio import wall_model
         from run_aorta import SRC, build_wall
-        _, mesh, *_ = build_wall(out / "p97" / "radius.npz", SRC, 0.10)
-        model = wall_model(mesh)
         d = Path(args.equil_dir or
                  out / "aorta_equil_thresholds/febio/thr_1em03_equil")
+        _, mesh, *_ = build_wall(out / "p97" / "radius.npz", SRC, 0.10,
+                                 run=d.parents[1])     # <run>/febio/<equil>
+        model = wall_model(mesh)
         x_eq = read_pos(sorted(d.glob("equil_*_pos.txt"))[-1], model.n_node)
         report("aorta", None, mesh.nodes, x_eq, model.elements,
                model.elem_type)

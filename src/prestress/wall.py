@@ -16,7 +16,7 @@ from pathlib import Path
 
 import numpy as np
 
-__all__ = ["WallMesh", "load_lumen_surface", "local_radius",
+__all__ = ["WallMesh", "load_lumen_surface", "remesh_surface", "local_radius",
            "smooth_normals", "extrude_wall"]
 
 
@@ -81,23 +81,24 @@ class WallMesh:
 
 
 def load_lumen_surface(path: str | Path, scale: float = 10.0,
-                       decimate: float = 0.85, taubin: int = 0):
-    """Read a VMR wall surface, scale it, decimate and smooth it.
+                       edge_length: float | None = 1.4,
+                       decimate: float = 0.0, taubin: int = 0):
+    """Read a VMR wall surface, scale it and bring it to a usable resolution.
 
     ``scale`` converts the model units to mm (VMR models are in cm).
-    ``decimate`` is the fraction of triangles to remove; boundary vertices are
-    kept so the inlet and outlet rings survive intact.  ``taubin`` iterations of
-    volume-preserving smoothing take the sharp creases out of branch junctions,
-    where the outward extrusion otherwise folds.
 
-    A VMR ``mesh-complete/walls_combined.vtp`` is already smooth and far finer
-    than it needs to be (0.5 mm edges on a 10 mm radius), so it needs no
-    smoothing and decimates well: at ``decimate=0.85`` the 167,750 triangles
-    become 25,161 with 1.5 mm edges, and only 0.036 % of the wedges fold, with
-    a 1st-percentile element quality of 0.944.  Decimating less is worse, not
-    better -- the folding rate climbs to 0.36 % on the undecimated surface,
-    because folding is set by the ratio of the wall thickness to the local
-    radius of curvature, and a finer surface resolves sharper creases.
+    ``edge_length`` [mm] remeshes the surface with uniform triangles of that
+    size, see :func:`remesh_surface`.  On VMR 0012_H_AO_H the default turns
+    167,750 triangles into about 24,400, and the extrusion to 10 % of the local
+    radius then folds nowhere, so no wedge has to be dropped.
+
+    ``decimate`` is the older route, kept because the runs archived before the
+    remesher existed can only be read on the mesh they were made with
+    (``edge_length=None, decimate=0.85``).  It removes that fraction of the
+    triangles and leaves slivers behind: 468 triangles of quality below 0.2
+    where the source has 2.  The wedges on them fold or stretch to 3.1 where
+    their neighbours stretch to 1.03, see docs/aorta.md.  ``taubin`` iterations
+    of volume-preserving smoothing follow it.
     """
     import pyvista as pv
 
@@ -109,10 +110,244 @@ def load_lumen_surface(path: str | Path, scale: float = 10.0,
     if taubin:
         surf = surf.smooth_taubin(n_iter=taubin, pass_band=0.1,
                                   boundary_smoothing=False)
-    surf = surf.compute_normals(cell_normals=False, point_normals=True,
+    if edge_length:
+        surf = remesh_surface(surf, edge_length)
+    return _with_normals(surf)
+
+
+def _with_normals(surf):
+    return surf.compute_normals(cell_normals=False, point_normals=True,
                                 consistent_normals=True,
                                 auto_orient_normals=True)
-    return surf
+
+
+# ---------------------------------------------------------------------------
+# uniform remeshing
+# ---------------------------------------------------------------------------
+class _Edges:
+    """Edges of a triangle mesh and the triangles on either side of each."""
+
+    def __init__(self, faces: np.ndarray):
+        half = np.sort(np.concatenate([faces[:, [0, 1]], faces[:, [1, 2]],
+                                       faces[:, [2, 0]]]), axis=1)
+        self.nodes, inv, self.count = np.unique(
+            half, axis=0, return_inverse=True, return_counts=True)
+        order = np.argsort(inv.ravel(), kind="stable")
+        self._start = np.concatenate([[0], np.cumsum(self.count)])
+        self._tri = np.tile(np.arange(len(faces)), 3)[order]
+        self._opp = np.concatenate([faces[:, 2], faces[:, 0],
+                                    faces[:, 1]])[order]
+
+    def triangles(self, k: int) -> np.ndarray:
+        return self._tri[self._start[k]: self._start[k + 1]]
+
+    def opposite(self, k: int) -> np.ndarray:
+        """The node facing edge ``k`` in each of its triangles."""
+        return self._opp[self._start[k]: self._start[k + 1]]
+
+    def lengths(self, pts: np.ndarray) -> np.ndarray:
+        return np.linalg.norm(pts[self.nodes[:, 0]] - pts[self.nodes[:, 1]],
+                              axis=1)
+
+
+def _boundary_nodes(faces: np.ndarray) -> np.ndarray:
+    """Nodes on an edge that belongs to one triangle only."""
+    e = _Edges(faces)
+    return np.unique(e.nodes[e.count == 1])
+
+
+def _cos(a: np.ndarray, b: np.ndarray) -> float:
+    return float(a @ b / (np.linalg.norm(a) * np.linalg.norm(b) + 1e-30))
+
+
+def _tri_normal(p: np.ndarray) -> np.ndarray:
+    return np.cross(p[1] - p[0], p[2] - p[0])
+
+
+# The three operations below each make one sweep over the edges and touch every
+# triangle at most once, so the edge table built at the start stays valid.
+# They return the new points, the new triangles and the number of changes.
+
+def _split_long_edges(pts, faces, longest):
+    edges = _Edges(faces)
+    length = edges.lengths(pts)
+    tris, dead = faces.tolist(), np.zeros(len(faces), bool)
+    mid, new = [], []
+    for k in np.argsort(-length, kind="stable"):
+        if length[k] <= longest:
+            break
+        around = edges.triangles(k)
+        if dead[around].any():
+            continue
+        a, b = edges.nodes[k]
+        m = len(pts) + len(mid)
+        mid.append(0.5 * (pts[a] + pts[b]))
+        for t in around:
+            new.append([m if v == a else v for v in tris[t]])
+            new.append([m if v == b else v for v in tris[t]])
+        dead[around] = True
+    if not mid:
+        return pts, faces, 0
+    return np.vstack([pts, mid]), np.vstack([faces[~dead], new]), len(mid)
+
+
+def _collapse_short_edges(pts, faces, shortest, longest):
+    edges = _Edges(faces)
+    length = edges.lengths(pts)
+    tris = faces.tolist()
+    fan = [[] for _ in pts]                      # triangles around each node
+    for t, tri in enumerate(tris):
+        for v in tri:
+            fan[v].append(t)
+    rim = np.zeros(len(pts), bool)
+    rim[edges.nodes[edges.count == 1]] = True
+
+    moved = pts.copy()
+    used, dead = np.zeros(len(tris), bool), np.zeros(len(tris), bool)
+    new, n = [], 0
+    for k in np.argsort(length, kind="stable"):
+        if length[k] >= shortest:
+            break
+        a, b = (int(v) for v in edges.nodes[k])
+        if rim[a] and rim[b] and edges.count[k] != 1:
+            continue                             # would pinch the surface
+        both = sorted({*fan[a], *fan[b]})
+        if used[both].any():
+            continue
+        ring_a = {v for t in fan[a] for v in tris[t]} - {a}
+        ring_b = {v for t in fan[b] for v in tris[t]} - {b}
+        # the link condition keeps the surface manifold
+        if len(ring_a & ring_b) != edges.count[k]:
+            continue
+        if len(fan[a]) + len(fan[b]) > 14:
+            continue
+        if rim[b] and not rim[a]:
+            a, b = b, a                          # the rim node stays put
+        q = pts[a] if rim[a] else 0.5 * (pts[a] + pts[b])
+        merged = []
+        for t in both:
+            if a in tris[t] and b in tris[t]:
+                continue                         # vanishes with the edge
+            tri = [a if v == b else v for v in tris[t]]
+            p = np.array([q if v == a else pts[v] for v in tri])
+            side = np.linalg.norm(p - np.roll(p, 1, axis=0), axis=1).max()
+            if side > longest or _cos(_tri_normal(pts[tris[t]]),
+                                      _tri_normal(p)) <= 0.5:
+                break
+            merged.append(tri)
+        else:
+            dead[both] = True
+            for v in ring_a | ring_b:
+                used[fan[v]] = True
+            moved[a] = q
+            new += merged
+            n += 1
+    if not n:
+        return pts, faces, 0
+    return moved, np.vstack([faces[~dead], new]), n
+
+
+def _flip_edges(pts, faces):
+    """Swap diagonals where that brings the valences closer to 6 (4 on a rim)."""
+    edges = _Edges(faces)
+    tris = faces.tolist()
+    valence = np.bincount(edges.nodes.ravel(), minlength=len(pts))
+    target = np.full(len(pts), 6)
+    target[edges.nodes[edges.count == 1]] = 4
+    known = set(map(tuple, edges.nodes.tolist()))
+    dead, new = np.zeros(len(tris), bool), []
+    for k in np.flatnonzero(edges.count == 2):
+        t0, t1 = edges.triangles(k)
+        if dead[t0] or dead[t1]:
+            continue
+        a, b = (int(v) for v in edges.nodes[k])
+        c, d = (int(v) for v in edges.opposite(k))
+        if c == d or (min(c, d), max(c, d)) in known:
+            continue
+        gain = sum((valence[v] - target[v]) ** 2
+                   - (valence[v] + s - target[v]) ** 2
+                   for v, s in ((a, -1), (b, -1), (c, 1), (d, 1)))
+        if gain <= 0:
+            continue
+        i = tris[t0].index(a)
+        if tris[t0][(i + 1) % 3] != b:
+            a, b = b, a                          # t0 now runs a -> b -> c
+        old = _tri_normal(pts[[a, b, c]])
+        if min(_cos(old, _tri_normal(pts[[a, d, c]])),
+               _cos(old, _tri_normal(pts[[d, b, c]]))) < 0.8:
+            continue                             # across a crease
+        dead[[t0, t1]] = True
+        new += [[a, d, c], [d, b, c]]
+        valence[[a, b]] -= 1
+        valence[[c, d]] += 1
+        known.add((min(c, d), max(c, d)))
+    if not new:
+        return pts, faces, 0
+    return pts, np.vstack([faces[~dead], new]), len(new) // 2
+
+
+def _relax_onto(source, pts, faces, sweeps: int = 5, step: float = 0.7):
+    """Even out the node spacing within the surface; rim nodes stay put."""
+    used, faces = np.unique(faces, return_inverse=True)
+    pts, faces = pts[used], faces.reshape(-1, 3)
+    edges = _Edges(faces)
+    i, j = edges.nodes.T
+    rim = np.zeros(len(pts), bool)
+    rim[edges.nodes[edges.count == 1]] = True
+    degree = np.bincount(edges.nodes.ravel(), minlength=len(pts))[:, None]
+    for _ in range(sweeps):
+        tn = np.cross(pts[faces[:, 1]] - pts[faces[:, 0]],
+                      pts[faces[:, 2]] - pts[faces[:, 0]])
+        nrm, mean = np.zeros_like(pts), np.zeros_like(pts)
+        for k in range(3):
+            np.add.at(nrm, faces[:, k], tn)
+        nrm /= np.linalg.norm(nrm, axis=1, keepdims=True)
+        np.add.at(mean, i, pts[j])
+        np.add.at(mean, j, pts[i])
+        shift = mean / degree - pts
+        shift -= nrm * np.einsum("ij,ij->i", shift, nrm)[:, None]
+        _, on_source = source.find_closest_cell(pts + step * shift,
+                                                return_closest_point=True)
+        pts = np.where(rim[:, None], pts, on_source)
+    return pts, faces
+
+
+def remesh_surface(surf, edge_length: float, iters: int = 8):
+    """Uniform triangles of side ``edge_length`` on the same surface.
+
+    The isotropic remeshing of Botsch and Kobbelt (2004).  Every iteration
+    splits edges longer than 4/3 of the target, collapses those shorter than
+    4/5, flips edges towards six neighbours per node, then relaxes the nodes
+    within the surface and projects them back onto ``surf``.  The open rims
+    survive, with their nodes redistributed along the original rim edges.
+
+    Decimation only removes triangles, so what it leaves has the shape that
+    happened to be left.  The wall is extruded from these triangles, so their
+    shape is the shape of the elements: on VMR 0012_H_AO_H at 1.4 mm the worst
+    triangle has quality 0.5 (1 is equilateral) against 0.01 after
+    ``decimate_pro``, at the same distance from the source (0.5 mm at most).
+
+    The result depends on many floating-point comparisons.  It is repeatable on
+    one machine, but another one may return a slightly different mesh, so store
+    the surface with whatever is computed on it.
+    """
+    import pyvista as pv
+
+    pts = np.asarray(surf.points, dtype=float)
+    faces = surf.faces.reshape(-1, 4)[:, 1:].astype(int)
+    longest, shortest = 4.0 / 3.0 * edge_length, 0.8 * edge_length
+    operations = ((6, lambda p, f: _split_long_edges(p, f, longest)),
+                  (6, lambda p, f: _collapse_short_edges(p, f, shortest,
+                                                         longest)),
+                  (3, _flip_edges))
+    for _ in range(iters):
+        for sweeps, operation in operations:
+            for _ in range(sweeps):
+                pts, faces, changed = operation(pts, faces)
+                if not changed:
+                    break
+        pts, faces = _relax_onto(surf, pts, faces)
+    return pv.PolyData(pts, np.column_stack([np.full(len(faces), 3), faces]))
 
 
 def _surface_neighbours(faces: np.ndarray, n_pts: int) -> list[np.ndarray]:
@@ -220,7 +455,8 @@ def extrude_wall(surf, thickness: np.ndarray, n_layers: int = 2,
                  # element reached J = 1.22 under the penalty formulation.
                  # 0.10 removes it and costs one element out of 50,251.
                  min_quality: float = 0.10,
-                 node_fields: dict | None = None) -> WallMesh:
+                 node_fields: dict | None = None,
+                 clamp_hole_rims: bool = False) -> WallMesh:
     """Extrude the lumen surface outwards into ``n_layers`` of wedge elements.
 
     ``node_fields`` maps a name to a per-*surface*-node array (fibre
@@ -233,6 +469,12 @@ def extrude_wall(surf, thickness: np.ndarray, n_layers: int = 2,
     Where the outward extrusion would fold -- concave patches at branch
     junctions, whose radius of curvature is smaller than the wall thickness --
     the thickness is relaxed locally until every wedge has positive volume.
+
+    ``ring_nodes`` are the open rims of ``surf`` itself.  Until December 2026
+    they were looked up after the folding wedges had been dropped, when the rim
+    of every hole looks like a vessel end too, and that clamped 162 nodes in
+    the middle of the aortic wall.  ``clamp_hole_rims=True`` brings this back,
+    for one purpose: continuing a run that was made with it.
     """
     pts = np.asarray(surf.points, dtype=float)
     nrm = smooth_normals(surf, smooth_normal_iters)
@@ -303,18 +545,17 @@ def extrude_wall(surf, thickness: np.ndarray, n_layers: int = 2,
     # the adventitial surface is the same triangles at the outermost layer,
     # keeping the original winding so the normal points away from the lumen
     outer = (faces[keep_top] + n_layers * n_surf).copy()
+    # the vessel ends are the rims of the whole surface, so find them before
+    # the dropped triangles open holes in it
+    ring = _boundary_nodes(faces)
     if len(lost_layer0):
         faces = np.delete(faces, lost_layer0, axis=0)
     # pressure acts on the lumen; FEBio applies t = -p n, so the facet winding
     # has to give a normal pointing *into* the lumen
     lumen = faces[:, [0, 2, 1]].copy()
 
-    edges = {}
-    for a, b, c in faces:
-        for e in ((a, b), (b, c), (c, a)):
-            k = (min(e), max(e))
-            edges[k] = edges.get(k, 0) + 1
-    ring = np.unique([i for e, n in edges.items() if n == 1 for i in e])
+    if clamp_hole_rims:
+        ring = _boundary_nodes(faces)
     ring_nodes = np.concatenate([ring + k * n_surf for k in range(n_layers + 1)])
 
     fields = {k: np.concatenate([np.asarray(v)] * (n_layers + 1))

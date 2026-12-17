@@ -52,9 +52,22 @@ by the scripts the root `Makefile` drives:
 
 | file | command |
 |---|---|
-| `figure2.pdf` | `scripts/plot_convergence.py --root data --no-suptitle --cases cylinder aorta heart --ladder cylinder=ladders/cylinder_aim_e.json aorta=ladders/aorta_p130_aim_e.json heart=ladders/heart_aim_e.json` |
+| `figure2.pdf` | `scripts/plot_convergence.py`, in full below |
 | `figure3{a,b,c}.pdf`, `figure4{a,b,c}{1,2,3}.png` | `scripts/visualize_prestress.py --from-vtu data/vtu/{cylinder,aorta,heart}.vtu` |
-| `figure5.pdf` | `scripts/prestretch_hist.py --root data --cases cylinder aorta heart --no-suptitle --font-scale 2.6 --xlim 0.85 1.20` |
+| `figure5.pdf` | `scripts/prestretch_hist.py --root data --cases cylinder aorta heart --no-suptitle --font-scale 2.6 --xlim 0.85 1.20 --title cylinder=Cylinder aorta=Aorta heart=Heart` |
+
+```bash
+python scripts/plot_convergence.py --root data --no-suptitle --font-scale 1.6 \
+    --cases cylinder aorta heart \
+    --ladder cylinder=ladders/cylinder_aim_e.json \
+             aorta=ladders/aorta_p130_aim_e.json heart=ladders/heart_aim_e.json \
+    --max-iteration cylinder=15 aorta=40 heart=20 \
+    --title cylinder=Cylinder aorta=Aorta heart=Heart \
+    --subtitle "cylinder=120 mmHg, one circumferential family" \
+               "aorta=130 mmHg, two diagonal families" \
+               "heart=8/6 mmHg, myocyte and four collagen families" \
+    --labels AIM AIM-E --out manuscript/figures/figure2.pdf
+```
 
 Figures 1, 2, 3 and 5 are vector; figures 3 and 4 carry a volume rendering
 inside them, which stays raster. The `figure4*` panels carry no text at all and are
@@ -70,5 +83,5 @@ asks for (2.5 in), or the type is scaled off its 9 pt on the page.
 All panels of one geometry come from one run: the cylinder from
 `output/cyl_v3_aim_e` (120 mmHg, `c_e = 260` kPa, see `docs/corrections.md`
 Sec. 1), the aorta from `output/aorta_k1_p130_tight` (130 mmHg, `k = 1`
-kPa/mm), the heart from `output/heart_tight` (diastatic pressures, `k = 2`
+kPa/mm, uniform 1.4 mm surface mesh), the heart from `output/heart_tight` (diastatic pressures, `k = 2`
 kPa/mm). `docs/data_release.md` lists what `data/` is unpacked from.

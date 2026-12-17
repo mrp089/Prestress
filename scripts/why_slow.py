@@ -48,7 +48,8 @@ def main() -> None:
     if args.case == "aorta":
         from prestress.febio import wall_model
         from run_aorta import SRC, build_wall
-        _, mesh, *_ = build_wall(out / "p97" / "radius.npz", SRC, 0.10)
+        _, mesh, *_ = build_wall(out / "p97" / "radius.npz", SRC, 0.10,
+                                 run=out / "aorta_equil")
         model = wall_model(mesh)
         target, n = mesh.nodes, model.n_node
         d = out / "aorta_equil/febio/aim"
