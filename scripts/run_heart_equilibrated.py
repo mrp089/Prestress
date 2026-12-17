@@ -129,7 +129,22 @@ def main() -> None:
                          "'elastin' is the manuscript's black box; 'mbe' "
                          "iterates on the mixture itself, which removes the "
                          "model gap that sets the equilibrated floor.")
+    ap.add_argument("--start-from", default=None,
+                    help="npz holding a reference configuration to start the "
+                         "AIM from, instead of the imaged geometry; the last "
+                         "X in it is taken")
+    ap.add_argument("--fiber-law", choices=("prescribed", "constitutive"),
+                    default="prescribed",
+                    help="with --aim mbe, how the forward solve carries the "
+                         "families: 'prescribed' holds each at sigma_h "
+                         "(Eq. 3), 'constitutive' lets it stiffen from its "
+                         "deposition stretch, as the Latorre cylinder needs. "
+                         "Same fixed point.  The equil phase is Eq. 3 "
+                         "either way")
     args = ap.parse_args()
+    if args.fiber_law == "constitutive" and args.aim != "mbe":
+        ap.error("--fiber-law constitutive needs --aim mbe: the elastin "
+                 "forward model has no families to stiffen")
 
     outdir = Path(args.outdir)
     outdir.mkdir(parents=True, exist_ok=True)
@@ -208,6 +223,7 @@ def main() -> None:
         if args.aim == "mbe":
             solve = make_mbe_solver(model, mat_mbe, mat.pressure, work,
                                     fibers, families=families,
+                                    growth=args.fiber_law == "prescribed",
                                     n_steps=args.n_steps, **feb_kw)
         else:
             def solve(X: np.ndarray, k: int) -> np.ndarray:
@@ -226,8 +242,13 @@ def main() -> None:
         else:
             print(f"AIM to {tol:.1e} mm")
         print("=" * 72)
+        X0 = None
+        if args.start_from:
+            z = np.load(args.start_from)
+            X0 = z[sorted(k for k in z.files if k.startswith("X"))[-1]]
+            print(f"starting from {args.start_from}")
         aim = run_aim(model, solve, max_iter=args.max_iter, tol=tol,
-                      beta_max=args.beta_max, anderson=args.anderson,
+                      beta_max=args.beta_max, anderson=args.anderson, X0=X0,
                       scale=args.scale, norm=args.norm, qn=args.qn)
         if not aim.converged:
             print(f"!! AIM did not reach {tol:.1e} mm "
