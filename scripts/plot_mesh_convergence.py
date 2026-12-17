@@ -4,10 +4,16 @@
 Three, because two of them were wrong for most of this study and the
 difference between them was larger than the error being measured.
 
-``Table 1``        ``G_e_theta = 1.90``, a thin-wall number.  The mesh
-                   cannot converge to it: the wall spans 34 per cent from
-                   lumen to adventitia and the thin-wall closure is not a
-                   resolution anything can buy.
+``Table 1``        ``G_e_theta = 1.90``, a thin-wall number.  No mesh can
+                   converge to a constant, because the wall's deposition
+                   stretch runs from 2.23 at the lumen to 1.66 at the
+                   adventitia.  What it can be held to is the mean, and
+                   there the thick wall gives 1.8934 -- Table 1 to 0.35
+                   per cent, with the gradient on top of it.  Latorre's
+                   pressure is kept as quoted; re-closing thick-walled to
+                   land on 1.90 exactly would need 105.02 mmHg against
+                   their 104.36, which is fitting the benchmark to the
+                   answer.
 ``incompressible`` ``scripts/thickwall.py`` without a volumetric penalty.
                    The FEM carries FEBio's ``U(J) = K/2 (ln J)^2``, so at
                    the default ``K/c_e = 1000`` this reference sits 0.27
@@ -22,9 +28,13 @@ left    ``lam_theta(r)`` against the analytic profile, as shell means over
         ``z < L/4``.  The far end carries the axial tether and its own
         boundary layer, so the comparison is made where the state is
         uniform.
-right   the error against ``n_r``, from each reference in turn.
-        Convergence shows as a falling line; the distance to Table 1 is
-        flat.
+right   the error against ``n_r``.  The two thick-wall references are
+        compared by RMS over the shells; Table 1 is compared by the
+        profile's annulus-weighted mean, because an RMS against a single
+        number would be measuring the wall's own gradient -- 8 per cent,
+        none of it something a mesh can remove.  Convergence shows as a
+        falling line; the distance to Table 1 is flat, and is 0.5 per
+        cent rather than 8.
 
 The runs this reads refine ``n_r``, ``n_theta`` and ``n_z`` together and
 carry the axial tether as a resultant rather than a follower traction
@@ -63,6 +73,8 @@ def analytic(bulk: float | None):
     return dict(
         r=pen["r"], lam=pen["lam_t"], lam_inc=inc["lam_t"],
         r_mid=r_mid,
+        mean=float(np.trapezoid(pen["lam_t"] * pen["r"], pen["r"])
+                   / np.trapezoid(pen["r"], pen["r"])),
         mid=float(np.interp(r_mid, pen["r"], pen["lam_t"])),
         mid_inc=float(np.interp(r_mid, inc["r"], inc["lam_t"])),
         thin=w["G_thin"][0], r_i=w["r_i"], r_o=w["r_o"], bulk=bulk,
@@ -147,6 +159,8 @@ def main() -> int:
              label=txt("thick wall, same penalty"))
     axL.axhline(a["thin"], ls="--", color="#d62728", lw=1.2, zorder=4,
                 label=txt("Table 1 (thin wall)"))
+    axL.axhline(a["mean"], ls=":", color="#7f3f3f", lw=1.2, zorder=4,
+                label=txt("thick-wall annulus mean"))
     cmap = plt.get_cmap("viridis")
     for i, run in enumerate(rs):
         c = cmap(0.1 + 0.75 * i / max(len(rs) - 1, 1))
@@ -159,6 +173,10 @@ def main() -> int:
 
     # ---- right: convergence -----------------------------------------
     n_r = np.array([r["n_r"] for r in rs], float)
+
+    def area_mean(r, lam) -> float:
+        """Annulus-weighted mean of a profile sampled at ``r``."""
+        return float(np.trapezoid(lam * r, r) / np.trapezoid(r, r))
 
     def rms(run, ref) -> float:
         """Per cent RMS over the shells.
@@ -173,14 +191,20 @@ def main() -> int:
     e_pen = np.array([rms(r, np.interp(r["r"], a["r"], a["lam"])) for r in rs])
     e_inc = np.array([rms(r, np.interp(r["r"], a["r"], a["lam_inc"]))
                       for r in rs])
-    e_thin = np.array([rms(r, a["thin"]) for r in rs])
+    # Not the RMS: Table 1 quotes one number for a wall whose deposition
+    # stretch runs from 2.23 at the lumen to 1.66 at the adventitia, so an
+    # RMS against it measures the gradient and calls it error -- 8 per cent,
+    # none of which any mesh can remove.  What the single number can be held
+    # to is the profile's annulus-weighted mean.
+    means = np.array([area_mean(r["r"], r["lam"]) for r in rs])
+    e_thin = np.abs(100 * (means / a["thin"] - 1.0))
 
     axR.loglog(n_r, e_pen, "o-", color="black", ms=4,
                label=txt("from the thick wall at the same ") + r"$K$")
     axR.loglog(n_r, e_inc, "^-.", color="#1f77b4", ms=4,
                label=txt("from the incompressible thick wall"))
     axR.loglog(n_r, e_thin, "s--", color="#d62728", ms=4,
-               label=txt("from Table 1 (thin wall)"))
+               label=txt("area mean, from Table 1"))
     if len(n_r) >= 2 and e_pen[0] > 0:
         # anchored on the coarsest mesh, so the data falling below the guide
         # is the sequence doing better than second order, not worse
@@ -194,6 +218,10 @@ def main() -> int:
     axR.set_xticks([], minor=True)
     axR.set_ylabel(txt("error in ") + LBL + txt("  [%]"))
     axR.grid(True, which="both", alpha=0.25, lw=0.5)
+    # headroom, or the two flat series sit on the frame
+    lo = min(e_pen.min(), e_inc.min(), e_thin.min())
+    hi = max(e_pen.max(), e_inc.max(), e_thin.max())
+    axR.set_ylim(lo / 2.0, hi * 2.5)
     axR.legend(fontsize=6, loc="lower left", framealpha=0.9)
 
     fig.tight_layout()
@@ -204,14 +232,23 @@ def main() -> int:
           f"{a['mid']:.5f}")
     print(f"             incompressible {a['mid_inc']:.5f}, "
           f"Table 1 thin-wall {a['thin']:.5f}")
-    print(f"\n  {'n_r':>4} {'elems':>7} {'end':>9} {'residual':>10} "
-          f"{'RMS%':>7} {'vs inc%':>8} {'vs thin%':>9} "
-          f"{'lam_z':>9} {'lam_z%':>8}")
-    for run, ep, ei, et in zip(rs, e_pen, e_inc, e_thin):
-        print(f"  {run['n_r']:4d} {run['n_elem']:7d} {run['end_load']:>9} "
-              f"{run['residual']:10.2e} {ep:7.3f} {ei:8.3f} {et:9.3f} "
-              f"{run['lam_z']:9.5f} "
+    print(f"\n  {'n_r':>4} {'elems':>7} {'residual':>10} {'RMS%':>7} "
+          f"{'vs inc%':>8} | {'mean':>8} {'vs T1%':>8} | "
+          f"{'lam_z':>8} {'vs ref%':>8}")
+    for run, ep, ei, et, m in zip(rs, e_pen, e_inc, e_thin, means):
+        print(f"  {run['n_r']:4d} {run['n_elem']:7d} {run['residual']:10.2e} "
+              f"{ep:7.3f} {ei:8.3f} | {m:8.4f} {et:8.3f} | "
+              f"{run['lam_z']:8.4f} "
               f"{100 * (run['lam_z'] / a['lam_z'] - 1):+8.3f}")
+    print(f"\n  Table 1 quotes G_e_theta = {a['thin']:.4f} for a wall whose "
+          f"thick-wall profile runs")
+    print(f"  {a['lam'][0]:.4f} at the lumen to {a['lam'][-1]:.4f} at the "
+          f"adventitia, annulus mean {a['mean']:.4f} "
+          f"({100 * (a['mean'] / a['thin'] - 1):+.3f}% of Table 1).")
+    print(f"  The runs' means approach that, not zero: shell centres stop "
+          f"half a shell short")
+    print(f"  of each face, where the profile is most extreme, so the "
+          f"remaining drift is the window.")
     if len(rs) >= 2:
         print("\n  observed order between successive meshes:")
         for i in range(1, len(rs)):
