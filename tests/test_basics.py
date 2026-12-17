@@ -306,7 +306,8 @@ def test_wall_facets_have_an_element_behind_them():
     from prestress.wall import (extrude_wall, fiber_directions, load_lumen_surface,
                                 local_radius, smooth_normals)
 
-    surf = load_lumen_surface(str(src))
+    # the old decimated surface: the uniform one drops no elements to test with
+    surf = load_lumen_surface(str(src), edge_length=None, decimate=0.85)
     h = np.clip(0.10 * local_radius(surf), 0.2, 2.0)
     f1, f2 = fiber_directions(surf, PRESETS["aorta"].fiber_angle_deg)
     mesh = extrude_wall(surf, h, n_layers=2,

@@ -18,7 +18,7 @@ from run_aorta import SRC, build_wall
 
 ap = argparse.ArgumentParser(description=__doc__)
 ap.add_argument("--npz", type=Path, default=Path("output/p97/aim_nodal.npz"),
-                help="AIM result; radius.npz is read from the same directory")
+                help="AIM result; its wall is read from the same directory")
 npz = ap.parse_args().npz
 surf, mesh, *_ = build_wall(npz.parent / "radius.npz", SRC, 0.10)
 m = wall_model(mesh)

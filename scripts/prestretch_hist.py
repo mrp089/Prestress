@@ -102,7 +102,7 @@ def _aorta(ladder: Path, src: str, thickness_frac: float, k_outer: float):
     from run_aorta import build_wall
 
     _, mesh, _, _, _ = build_wall(Path("output/aorta/radius.npz"), src,
-                                  thickness_frac)
+                                  thickness_frac, run=ladder)
     model = wall_model(mesh, k_outer=k_outer)
     configs, res = load_iterates(ladder)
     print(f"  aorta: {len(configs)} iterates, "
@@ -185,12 +185,9 @@ def draw(args) -> None:
     # One frame for all nine panels, so every stretch of every case is read
     # on the same scale, and one count axis per row, so the three components
     # of a case are read against each other.  The extent is the full data
-    # range -- nothing is trimmed.  The aorta's first principal stretch
-    # reaches 2.02 and its third 0.656 at a handful of the badly distorted
-    # wedges near the branch junctions (det G_e runs 0.85-1.94 there), so
-    # the frame is far wider than the bulk of any distribution; the count
-    # axis is logarithmic, which is what keeps a one-point bin and a
-    # half-million-point bin on the same panel.
+    # range -- nothing is trimmed.  The count axis is logarithmic, which is
+    # what keeps a one-point bin and a half-million-point bin on the same
+    # panel.
     bw = args.binw
     if args.xlim:
         lo, hi = args.xlim
@@ -331,12 +328,11 @@ def main() -> None:
     ap.add_argument("--font-scale", type=float, default=1.4)
     ap.add_argument("--xlim", type=float, nargs=2, metavar=("LO", "HI"),
                     default=None,
-                    help="clip the shared frame to this stretch range, so the "
-                         "bulk of the distributions is readable. A handful of "
-                         "badly shaped wedges at the aortic branch junctions "
-                         "otherwise stretch the frame to 3.1 and squeeze every "
-                         "panel into one bar. Each panel then reports its own "
-                         "full range and how many points the frame hides.")
+                    help="set the shared frame to this stretch range. Each "
+                         "panel reports its own full range and, if the frame "
+                         "hides any, how many points. Aorta runs on the old "
+                         "decimated mesh need it: folded wedges at the branch "
+                         "roots stretch their frame to 3.1.")
     ap.add_argument("--binw", type=float, default=0.001,
                     help="histogram bin width (the manuscript used 0.005)")
     args = ap.parse_args()

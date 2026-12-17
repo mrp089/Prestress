@@ -25,7 +25,12 @@
 # 130 mmHg only: that is the pressure PRESETS['aorta'] carries and the one
 # the manuscript states, and the figures draw nothing else.
 set -eu
-REPO=/home/mp2685/repos/Prestress
+# The jobs import whatever is in REPO when they START, which can be hours after
+# they were submitted, and every checkout syncs to the same default folder.  A
+# sync from another checkout in between swaps the code under a queued run: the
+# first uniform-mesh rerun waited 8 h and ran on the old mesh that way.  For
+# uncommitted code, sync to a folder of its own and point REPO at it.
+REPO=${REPO:-/home/mp2685/repos/Prestress}
 S=/nfs/roberts/scratch/pi_mp2685/mp2685/Prestress
 MKL=/apps/software/system/software/imkl/2024.2.0
 PRE="source /etc/profile.d/modules.sh; module load Python/3.12.3-GCCcore-13.3.0; \
