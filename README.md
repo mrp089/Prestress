@@ -28,6 +28,7 @@ remodelling (G&R) started from it stays put.
 | `src/prestress/vtk.py`        | legacy-VTK writer for ParaView |
 | `febio_plugin/`               | `prestress_cmm`, an FEBio material for the constrained mixture with G&R |
 | `tests/test_basics.py`        | checks that run without FEBio |
+| `tests/test_wall.py`          | the extruded vessel wall; needs pyvista |
 
 Defaults are the most accurate settings available: incompressibility through an
 augmented Lagrangian rather than the bulk penalty alone, and only the deviatoric

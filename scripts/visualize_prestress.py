@@ -64,8 +64,8 @@ def load_case(case: str, npz: Path | None):
     if case == "aorta":
         from prestress.febio import wall_model
         from run_aorta import SRC, build_wall
-        # radius.npz is written beside the AIM result by run_aorta.py, so the
-        # wall is always rebuilt from the cache belonging to *this* run.
+        # the lumen surface (radius.npz for the older runs) is stored beside
+        # the AIM result, so the wall is always the one of *this* run
         npz = Path(npz or "output/p97/aim_nodal.npz")
         _, mesh, *_ = build_wall(npz.parent / "radius.npz", SRC, 0.10)
         m = wall_model(mesh)

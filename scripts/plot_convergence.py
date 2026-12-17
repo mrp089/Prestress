@@ -402,7 +402,7 @@ def main() -> None:
                          "A bare N cuts every case there; CASE=N cuts one, "
                          "and the cases then get their own x axis -- they "
                          "settle at different iterates (the cylinder by 12, "
-                         "the heart by 11, the aorta not until 31) and a "
+                         "the heart by 11, the aorta not until 36) and a "
                          "shared axis has to carry the longest.  The y axis "
                          "stays shared either way, since that is the one the "
                          "three are compared on.")

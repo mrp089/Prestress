@@ -41,21 +41,78 @@ SRC = ("0012_H_AO_H/Simulations/0095_0001/mesh-complete/"
 VARIANTS = ("surface", "laplace", "nodal")
 
 
-def build_wall(cache: Path, src: str, thickness_frac: float):
-    """Extrude the wall, caching the expensive ray-cast radius."""
-    surf = load_lumen_surface(src)
+SURFACE = "lumen_surface.npz"   # stored in the run directory it belongs to
+
+
+def _decimated_surface(cache: Path, src: str):
+    """The surface and radius of every run made before the remesher."""
+    surf = load_lumen_surface(src, edge_length=None, decimate=0.85)
     if cache.is_file():
-        r = np.load(cache)["radius"]
+        return surf, np.load(cache)["radius"]
+    r = local_radius(surf)
+    cache.parent.mkdir(parents=True, exist_ok=True)
+    np.savez_compressed(cache, radius=r)
+    return surf, r
+
+
+def _uniform_surface(cache: Path, src: str):
+    """A uniformly remeshed surface and its radius, for a new run."""
+    from scipy.spatial import cKDTree
+
+    surf = load_lumen_surface(src)
+    if not cache.is_file():
+        return surf, local_radius(surf)
+    # Carry the cached radius over instead of casting the rays again.  The
+    # cache the paper's wall was built from is not reproducible: the same ray
+    # cast now gives up to 4.8 mm less in the arch (pyvista 0.48, VTK 9.6), and
+    # that would change the wall thickness along with the mesh.
+    old, r = _decimated_surface(cache, src)
+    d, i = cKDTree(np.asarray(old.points)).query(np.asarray(surf.points), k=3)
+    w = 1.0 / np.maximum(d, 1e-9)
+    return surf, (w * r[i]).sum(axis=1) / w.sum(axis=1)
+
+
+def build_wall(cache: Path, src: str, thickness_frac: float,
+               run: Path | None = None, new: bool = False):
+    """Extrude the wall of the run in directory ``run``.
+
+    A run can only be read on the mesh it was made with, so each one keeps its
+    lumen surface next to its results and this rebuilds the wall from there.  A
+    directory without a stored surface holds a run from before the remesher;
+    its wall is the decimated one, clamped at the rims of its holes as it was.
+
+    ``new=True`` starts a run: it makes a uniform surface and stores it.
+    ``cache`` holds the ray-cast radius on the decimated surface, and ``run``
+    defaults to its directory.
+    """
+    import pyvista as pv
+
+    run = Path(run) if run is not None else cache.parent
+    stored = run / SURFACE
+    old_mesh = not (stored.is_file() or new)
+    if old_mesh:
+        surf, r = _decimated_surface(cache, src)
     else:
-        r = local_radius(surf)
-        cache.parent.mkdir(parents=True, exist_ok=True)
-        np.savez_compressed(cache, radius=r)
+        if not stored.is_file():
+            old_results = [*run.glob("aim_*.npz"), *run.glob("iterates.npz")]
+            if old_results:
+                raise SystemExit(
+                    f"{run} holds results on the old decimated mesh "
+                    f"({old_results[0].name}); move it aside or choose "
+                    "another --outdir")
+            surf, r = _uniform_surface(cache, src)
+            run.mkdir(parents=True, exist_ok=True)
+            np.savez_compressed(stored, points=np.asarray(surf.points),
+                                faces=surf.faces, radius=r)
+        z = np.load(stored)
+        surf, r = pv.PolyData(z["points"], z["faces"]), z["radius"]
     h = np.clip(thickness_frac * r, 0.2, 2.0)
     f1, f2 = fiber_directions(surf, PRESETS["aorta"].fiber_angle_deg)
     nrm = smooth_normals(surf, 5)
     mesh = extrude_wall(surf, h, n_layers=2,
                         node_fields={"fib1": f1, "fib2": f2, "radius": r,
-                                     "thickness": h, "normal": nrm})
+                                     "thickness": h, "normal": nrm},
+                        clamp_hole_rims=old_mesh)
     return surf, mesh, r, f1, f2
 
 
@@ -110,7 +167,7 @@ def main() -> None:
         import dataclasses
         mat = dataclasses.replace(mat, pressure_mmHg=args.pressure_mmhg)
     surf, mesh, radius, f1, f2 = build_wall(outdir / "radius.npz", args.src,
-                                            args.thickness_frac)
+                                            args.thickness_frac, new=True)
     model = wall_model(mesh)
     print(f"wall: {model.n_elem} wedges, {model.n_node} nodes, "
           f"{len(mesh.lumen_facets)} lumen facets, {len(mesh.ring_nodes)} clamped")

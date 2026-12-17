@@ -126,7 +126,8 @@ def main() -> None:
 
     outdir = Path(args.outdir); outdir.mkdir(parents=True, exist_ok=True)
     surf, mesh, radius, _, _ = build_wall(
-        Path("output/aorta/radius.npz"), args.src, args.thickness_frac)
+        Path("output/aorta/radius.npz"), args.src, args.thickness_frac,
+        run=outdir, new=args.phase in ("aim", "all"))
     model = wall_model(mesh, k_outer=args.k_outer)
     nf = mesh.node_fields
     fibers = [nf["fib1"], nf["fib2"]]

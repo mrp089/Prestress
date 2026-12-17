@@ -138,7 +138,7 @@ def _aorta_case(args):
     import dataclasses
 
     _, mesh, _, _, _ = build_wall(Path("output/aorta/radius.npz"), args.src,
-                                  args.thickness_frac)
+                                  args.thickness_frac, run=Path(args.ladder))
     model = wall_model(mesh, k_outer=args.k_outer)
     nf = mesh.node_fields
     f1, f2 = nf["fib1"], nf["fib2"]

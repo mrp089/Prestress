@@ -115,6 +115,12 @@ their predecessors is packed beside them under its own name rather than
 dropped, because nothing else in the archive distinguishes them and the earlier
 figures were drawn from them.
 
+Since 17 December 2026 that aorta run is the one on the uniform surface mesh
+(`docs/aorta.md`, last section), and `aim/lumen_surface.npz` is the surface its
+reference configuration is read on. `ladders/aorta_p130_aim.json`,
+`ladders/loose/aorta_p130_aim_e.json` and `vtu/aorta_p97_aim.vtu` are older and
+stay on the decimated mesh.
+
 The older `ladders/cylinder_thresholds.json`, `aorta_equilibrated.json`,
 `heart_summary.json` and `heart_equilibrated.json` are still packed because
 `plot_convergence.py` names them as fallback candidates; the figures no

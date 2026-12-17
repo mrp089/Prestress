@@ -73,7 +73,8 @@ def aim_residual_field(out: Path, run: str, iterate: int | None = None):
     """
     from prestress.febio import wall_model
     from run_aorta import SRC, build_wall
-    _, mesh, *_ = build_wall(out / "p97" / "radius.npz", SRC, 0.10)
+    _, mesh, *_ = build_wall(out / "p97" / "radius.npz", SRC, 0.10,
+                             run=out / run)
     model = wall_model(mesh)
     d = out / run / "febio" / "aim"
     files = sorted(p for p in d.glob("aim_*_pos.txt") if p.stat().st_size)

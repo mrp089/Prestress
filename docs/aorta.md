@@ -18,6 +18,11 @@ scaled to mm on load.
 VMR models are fluid-domain meshes: `walls_combined.vtp` is the lumen boundary
 and there is no solid wall. `src/prestress/wall.py` makes one.
 
+> The steps and numbers in this section and in "Why the extrusion is hard" are
+> those of the first VMR model and of a decimated surface. Since December 2026
+> the surface is remeshed with uniform triangles instead, which drops no wedge
+> at all; see "The slivers came from decimation" at the end.
+
 | step | what and why |
 |---|---|
 | decimate 108k -> 13k triangles | boundary vertices preserved, so the 10 inlet/outlet rings survive |
@@ -60,6 +65,12 @@ The diagnostic that settles it is a sweep over decimation:
 The *best quality* surface folds the most. Triangle quality is not the driver
 and decimation is not the cause: a fine mesh resolves the creases faithfully and
 folds, a coarse one smooths them away implicitly. This is geometry.
+
+*Corrected December 2026:* that holds for the undecimated surface, and the
+sweep was read too broadly. On 0012_H_AO_H the source folds in four patches at
+the branch roots (24 of 21,709 mm²), but 19 of the 32 holes in the decimated
+wall lie more than 4 mm from any crease in the source. Those folds were made by
+the decimation.
 
 Four repair strategies were tried and three fail:
 
@@ -295,12 +306,13 @@ profile:
 | | these 7 | mesh median |
 |---|---|---|
 | quality | 0.234 | 0.981 |
-| distance to a clamped ring node | 5.8 mm | 16.7 mm |
+| distance to a clamped node | 5.8 mm | 16.7 mm |
 | lambda_1 | 1.303 | 1.025 |
 
-They are poor-shape wedges **next to the clamped inlet and outlet caps**, where
-the Dirichlet constraint fights the pressure and the local stretch reaches 1.30
-instead of 1.02. Raising the floor further does not reach them: the element at
+They are poor-shape wedges. This section used to place them next to the clamped
+inlet and outlet caps, and that was wrong: their median distance to a cap is
+38 mm. The clamped nodes 5.8 mm away were the rims of holes in the wall,
+clamped by mistake (see the last section). Raising the floor further does not reach them: the element at
 `J = 1.158` has quality 0.526, which is a perfectly ordinary wedge, so no
 defensible floor removes it.
 
@@ -333,7 +345,7 @@ same five elements, element for element, to three digits:
 
 Three of the five are marginally *worse*. So the drift on these elements is not
 a constraint being enforced too softly; it is what a 5:1 sliver reports when it
-is stretched 1.30 next to a clamp. Enforcing J = 1 harder cannot fix a
+is stretched 1.30. Enforcing J = 1 harder cannot fix a
 quadrature artifact of the element's own shape.
 
 It also reaches the same answer. The two AIM trajectories agree to about
@@ -375,8 +387,83 @@ no improvement at all in the one place it was wanted.
 
 The real lever is elsewhere: **a better wall mesh**. Extruding from a decimated
 lumen surface is the limitation; slivers appear where the surface is locally
-wrinkled, and no post-hoc filter or constraint formulation fixes that.
+wrinkled, and no post-hoc filter or constraint formulation fixes that. The last
+section does this.
 
 None of this moves a reported result: 7 elements out of 50,251 is 0.014 %, the
 medians and the 1-99 % ranges are untouched, and the figures are rendered from
 the mesh as it was run.
+
+## The slivers came from decimation, and hole rims were clamped
+
+The published 130 mmHg run has first principal stretches up to 3.11 where the
+median is 1.03. They are 31 of 50,250 elements above 1.2. Twenty sit within
+about 3 mm of the creases at the three arch-branch roots, the other eleven are
+scattered, and 21 touch a hole left by a dropped wedge. Two faults in
+`wall.py` were behind this, and both are fixed.
+
+**Decimation.** `decimate_pro` removes triangles and keeps whatever shapes are
+left. The source has 2 triangles of quality below 0.2, the decimated surface
+468. `load_lumen_surface` now remeshes to uniform 1.4 mm triangles
+(`remesh_surface`, after Botsch and Kobbelt 2004):
+
+| | decimated | uniform |
+|---|---|---|
+| triangles | 25,162 | 24,391 |
+| worst triangle quality | 0.01 | 0.51 |
+| largest distance from the source | 0.45 mm | 0.50 mm |
+| wedges dropped | 74 | **0** |
+| wedges, nodes | 50,250, 38,386 | 48,782, 36,843 |
+
+**Clamping.** `extrude_wall` looked for the vessel ends after dropping the
+folded wedges, as the edges used by one triangle only. The rims of the holes
+pass that test too, so 162 nodes in the middle of the wall were held fixed along
+with the 1,309 at the five ends. The ends are now found on the whole surface.
+
+The AIM-E at 130 mmHg, `k_outer = 1`, both runs on bouchet with
+`scripts/launch_tight.sh` and 48 iterations:
+
+| | published (decimated) | uniform |
+|---|---|---|
+| AIM residual | 2.7e-09 mm | 2.7e-09 mm |
+| iterations to 1e-3, 1e-6, 1e-8 mm | 11, 23, 30 | 12, 27, 35 |
+| equilibrated, largest displacement | 2.7e-09 mm | 2.8e-09 mm |
+| lambda_1, maximum | 3.105 | **1.171** |
+| elements with lambda_1 > 1.2 | 31 | **0** |
+| elements with lambda_1 > 1.1 | 215 | 114 |
+| lambda_1, median (1-99 %) | 1.033 (1.010-1.075) | 1.035 (1.010-1.078) |
+| lambda_2, median (1-99 %) | 0.998 (0.980-1.014) | 0.996 (0.977-1.015) |
+| lambda_3, median (1-99 %) | 0.970 (0.941-0.990) | 0.969 (0.939-0.988) |
+| J, range | 0.80-2.92 | 0.94-1.07 |
+| displacement, median / maximum | 0.42 / 3.05 mm | 0.59 / 3.64 mm |
+
+The medians and the 1-99 % ranges barely move. The largest stretches left sit at
+the root of one arch branch, where a real concentration is plausible, but only
+this one triangle size was tried, so 1.17 is not a converged peak.
+
+The displacements do change. Releasing the hole rims alone, on the decimated
+mesh, moves the reference configuration by up to 1.0 mm and the median
+displacement to 0.46 mm; the rest of the increase has not been traced. The
+convergence is a little slower as well, and nearly monotonic: the residual rises
+once before the floor, by 9 % at iteration 21, where the decimated run more than
+doubled at iteration 14. The paper uses the uniform run since 17 December 2026.
+
+On the cluster the uniform run is `output/aorta_k1_p130_tight`, and the
+published one was renamed to `output/aorta_k1_p130_tight_decimated`.
+
+### Old runs stay readable
+
+A result can only be read on the mesh it was made with. A new run therefore
+stores its lumen surface as `lumen_surface.npz` next to its results, and
+`build_wall(..., run=<directory>)` rebuilds the wall from it. Copy that file
+along with the results: the remesher is repeatable on one machine, but another
+one may return a slightly different mesh. A directory without it is taken for an
+older run and gets the decimated wall, clamped as it was; the published
+stretches come out of it unchanged. A new run refuses to start in a directory
+that holds old results.
+
+One more thing turned up here. The cached `output/aorta/radius.npz` cannot be
+reproduced: the same ray cast now gives a radius up to 4.8 mm smaller in the
+arch (median difference 0.16 mm), and the reason is not known. New runs carry
+the cached radius over to the new surface, so that the wall keeps the thickness
+it had.
