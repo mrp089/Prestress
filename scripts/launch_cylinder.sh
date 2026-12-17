@@ -22,6 +22,7 @@
 #   ./launch_cylinder.sh endfix      the same, with a fixed-resultant end load
 #   ./launch_cylinder.sh theta       n_theta alone, the other two held
 #   ./launch_cylinder.sh axial       n_z alone, the other two held
+#   ./launch_cylinder.sh radial      n_r alone, on the mesh those two justify
 #
 set -eu
 # Overridable, because several sessions sync into repos/Prestress and a Slurm
@@ -205,6 +206,24 @@ axial () {
   done
 }
 
+radial () {
+  # What the two directional sweeps bought.  Holding n_r at 4 and refining
+  # the circumference to 256 leaves lam_theta at 0.169 per cent and takes
+  # lam_z to 0.005, so lam_theta's error is radial and lam_z's is not.
+  # n_theta = 192 holds the lam_theta bias to 0.001 per cent, under the
+  # 0.0026 that n_r = 32 should reach, and n_z = 6 costs 0.004 against
+  # n_z = 21 while running three times faster.
+  #
+  # Refining all three together to n_r = 32 would be 1.4 million elements.
+  # This is 36,864 at the top, which is the whole point.
+  echo "radial refinement alone, n_theta = 192, n_z = 6:"
+  CPUS=16 MEM=16G TIME=8:00:00
+  for nr in 2 3 4 6 8 12 16 24 32; do
+    submit "rad$(printf '%02d' $nr)" --n-steps 40 --n-r $nr --n-theta 192 \
+           --n-z 6 --exact-pullback
+  done
+}
+
 for what in "$@"; do
   case "$what" in
     noramp) noramp ;;
@@ -218,6 +237,7 @@ for what in "$@"; do
     endfix) endfix ;;
     theta)  theta ;;
     axial)  axial ;;
+    radial) radial ;;
     *) echo "unknown target: $what" >&2; exit 1 ;;
   esac
 done
