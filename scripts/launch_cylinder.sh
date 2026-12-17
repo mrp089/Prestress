@@ -22,8 +22,12 @@
 #   ./launch_cylinder.sh endfix      the same, with a fixed-resultant end load
 #
 set -eu
-REPO=/home/mp2685/repos/Prestress
-S=/nfs/roberts/scratch/pi_mp2685/mp2685/Prestress
+# Overridable, because several sessions sync into repos/Prestress and a Slurm
+# job imports the code when it starts, not when it is submitted -- so a sync
+# from another checkout can swap the code under a queued run.  Branch or
+# uncommitted code goes to a tree of its own and is launched with REPO= set.
+REPO=${REPO:-/home/mp2685/repos/Prestress}
+S=${S:-/nfs/roberts/scratch/pi_mp2685/mp2685/Prestress}
 MKL=/apps/software/system/software/imkl/2024.2.0
 PRE="source /etc/profile.d/modules.sh; module load Python/3.12.3-GCCcore-13.3.0; \
 export LD_LIBRARY_PATH=$MKL/compiler/2024.2/lib:$MKL/mkl/2024.2/lib/intel64:\$LD_LIBRARY_PATH; \
