@@ -54,7 +54,7 @@ by the scripts the root `Makefile` drives:
 |---|---|
 | `figure2.pdf` | `scripts/plot_convergence.py`, in full below |
 | `figure3{a,b,c}.pdf`, `figure4{a,b,c}{1,2,3}.png` | `scripts/visualize_prestress.py --from-vtu data/vtu/{cylinder,aorta,heart}.vtu` |
-| `figure5.pdf` | `scripts/prestretch_hist.py --root data --cases cylinder aorta heart --no-suptitle --font-scale 2.6 --xlim 0.85 1.20 --title cylinder=Cylinder aorta=Aorta heart=Heart` |
+| `figure5.pdf` | `scripts/prestretch_hist.py --root data --cases cylinder aorta heart --no-suptitle --font-scale 2.6 --title cylinder=Cylinder aorta=Aorta heart=Heart` |
 
 ```bash
 python scripts/plot_convergence.py --root data --no-suptitle --font-scale 1.6 \

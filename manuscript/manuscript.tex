@@ -775,13 +775,14 @@ carry a stiff elastic support (Fig.~\ref{fig:3}C).
 
 \bmhead{Elastin prestretches}
 
-In the cylinder, the elastin prestretch $\tens{G}_{e}$ was nearly uniform
-(Fig.~\ref{fig:4}, top). The first principal stretch ($G_{e,principal1}$) was
-oriented circumferentially, with a median of $1.107$ (lowest to highest
-stretch range: $1.098-1.117$). The second principal stretch
-($G_{e,principal2}$) was oriented axially, with a median of $0.956$
-$(0.955-0.957)$, and the third ($G_{e,principal3}$) radially, with a median of
-$0.945$ $(0.938-0.951)$. In the aorta and in the heart, the principal
+We denote the principal stretches of the elastin prestretch $\tens{G}_{e}$ by
+$\lambda_{1}^{e} \ge \lambda_{2}^{e} \ge \lambda_{3}^{e}$. In the cylinder,
+the elastin prestretch was nearly uniform (Fig.~\ref{fig:4}, top). The first
+principal stretch $\lambda_{1}^{e}$ was oriented circumferentially, with a
+median of $1.107$ (lowest to highest stretch range: $1.098-1.117$). The second
+principal stretch $\lambda_{2}^{e}$ was oriented axially, with a median of
+$0.956$ $(0.955-0.957)$, and the third $\lambda_{3}^{e}$ radially, with a
+median of $0.945$ $(0.938-0.951)$. In the aorta and in the heart, the principal
 prestretches varied regionally and the principal directions were less regular
 than in the cylinder (Fig.~\ref{fig:4}, middle and bottom row). The histograms
 of the three principal stretches give a qualitative overview of their spread
@@ -809,7 +810,7 @@ stretches is unchanged.
   \centering
   \setlength{\tabcolsep}{10pt}
   \begin{tabular}{@{}cccc@{}}
-    & $G_{e,\,principal1}$ & $G_{e,\,principal2}$ & $G_{e,\,principal3}$ \\
+    & $\lambda_{1}^{e}$ & $\lambda_{2}^{e}$ & $\lambda_{3}^{e}$ \\
     \parbox[b][2.1in][c]{1.6em}{\centering\rotatebox{90}{Cylinder}}
       & \includegraphics[height=2.1in]{figures/figure4a1.png}
       & \includegraphics[height=2.1in]{figures/figure4a2.png}
@@ -825,9 +826,9 @@ stretches is unchanged.
   \end{tabular}
   \caption{Principal directions of the elastin prestretch $\tens{G}_{e}$ at
   the integration points of the cylinder (top), the aorta (middle) and the
-  heart (bottom). The columns from left to right show the first, second and
-  third principal stretches ($G_{e,\,principal1}$, $G_{e,\,principal2}$, and
-  $G_{e,\,principal3}$, respectively). Each glyph is a line along the
+  heart (bottom). The columns from left to right show the directions of the
+  first, second and third principal stretch ($\lambda_{1}^{e}$,
+  $\lambda_{2}^{e}$ and $\lambda_{3}^{e}$, respectively). Each glyph is a line along the
   principal direction at one element, drawn on a sparse spatial sample of the
   mesh so that the field stays readable; elements on the clamped boundaries,
   whose stretch is imposed rather than computed, are omitted, as are the great
@@ -845,13 +846,14 @@ stretches is unchanged.
   \centering
   \includegraphics[width=\textwidth]{figures/figure5.pdf}
   \caption{Histograms of the first (left), second (middle) and third (right)
-  principal stretch of the elastin prestretch ($\tens{G}_{e}$) at all
-  integration points of the cylinder (top), the aortic geometry (middle) and
-  the myocardium (bottom); bin width $0.001$, counts on a logarithmic scale,
-  and one frame for all nine panels, $0.85 \le \lambda \le 1.20$, which
-  contains all $1\,262\,884$ integration points. The red line marks $\lambda = 1$, the stretch of
-  a constituent that is neither stretched nor compressed, and the dashed
-  line the median; each panel prints its own median and its full range.}
+  principal stretch ($\lambda_{1}^{e}$, $\lambda_{2}^{e}$ and
+  $\lambda_{3}^{e}$) of the elastin prestretch $\tens{G}_{e}$ at all
+  $1\,262\,884$ integration points of the cylinder (top), the aortic geometry
+  (middle) and the myocardium (bottom); bin width $0.002$, counts on a
+  logarithmic scale. The stretch axes of the three columns cover different
+  ranges of the same width. The solid red line marks a stretch of $1$, at
+  which elastin is neither stretched nor compressed, and the dotted blue line
+  the median.}
   \label{fig:5}
 \end{figure}
 
