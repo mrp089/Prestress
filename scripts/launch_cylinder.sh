@@ -23,6 +23,8 @@
 #   ./launch_cylinder.sh theta       n_theta alone, the other two held
 #   ./launch_cylinder.sh axial       n_z alone, the other two held
 #   ./launch_cylinder.sh radial      n_r alone, on the mesh those two justify
+#   ./launch_cylinder.sh l2solver    which quasi-Newton step a fine mesh needs
+#   ./launch_cylinder.sh l2          the levels l2_convergence.py reads
 #
 set -eu
 # Overridable, because several sessions sync into repos/Prestress and a Slurm
@@ -224,6 +226,54 @@ radial () {
   done
 }
 
+l2solver () {
+  # After 30 iterations the endfix meshes are at 2e-7, 3e-6 and 9e-6 mm as
+  # they get finer.  The first two were still falling.  The finest was flat
+  # for its last seven, with the relaxation pinned at its lower bound of 0.05,
+  # where an Anderson step hardly moves, and its L2 error in X_e is a fifth
+  # above its interpolant's.  Continue the n_r = 8 iterate, at a quarter of
+  # the cost, and see which change brings it down fastest: the same
+  # method with its window emptied, a deeper window, or the IQN-ILS step,
+  # which takes the leftover residual whole instead of at that relaxation.
+  # XE holds the X_e.npz files pulled out of the finished runs.
+  #
+  # Result, 25 iterations on from 3.0e-6 mm: 3.7e-8 at depth 5, 5.4e-8 at
+  # depth 15, 4.8e-9 with IQN-ILS.  The L2 errors agree to 1e-4 percentage
+  # points, so the choice buys iterations and not accuracy.
+  echo "continuing the n_r = 8 iterate three ways:"
+  CPUS=16 MEM=32G TIME=3:00:00
+  XE=${XE:-/nfs/roberts/scratch/pi_mp2685/mp2685/Prestress-l2/xe}
+  local M="--n-steps 40 --n-r 8 --n-theta 128 --n-z 21 --exact-pullback
+           --max-iter 25 --restart $XE/cyl_endfix_r08.npz"
+  submit "l2s_a05"   $M
+  submit "l2s_a15"   $M --anderson 15
+  submit "l2s_ils15" $M --anderson 15 --qn iqn-ils
+}
+
+l2 () {
+  # The L2 study: endfix's three meshes carried further, and n_r = 3 and 6
+  # between them so that an order does not rest on three points.  n_r = 8 is
+  # l2solver's own.  The finest level costs about 10 min an iteration and
+  # writes X_e only when it ends, hence the generous limit.
+  #
+  # Keep the 40 load steps with a deep window.  On 4 x 32 x 11 with 10 steps,
+  # 45 iterations left depth 15 at 8e-7 mm and depth 5 at 4e-8; with 40 steps
+  # depth 15 was at 6e-9 on n_r = 3 after 35.  The forward solve moves by
+  # 1e-7 mm between 10 steps and 40, which may be what the window is fitting.
+  echo "L2 convergence levels:"
+  XE=${XE:-/nfs/roberts/scratch/pi_mp2685/mp2685/Prestress-l2/xe}
+  local F="--n-steps 40 --exact-pullback --anderson 15"
+  CPUS=8 MEM=8G TIME=2:00:00
+  submit "l2_r03" $F --n-r 3 --n-theta 48 --n-z 8  --max-iter 45
+  submit "l2_r04" $F --n-r 4 --n-theta 64 --n-z 11 --max-iter 30 \
+         --restart $XE/cyl_endfix_r04.npz
+  CPUS=16 MEM=32G TIME=6:00:00
+  submit "l2_r06" $F --n-r 6 --n-theta 96 --n-z 16 --max-iter 45
+  TIME=16:00:00
+  submit "l2_r12" $F --n-r 12 --n-theta 192 --n-z 32 --max-iter 30 \
+         --restart $XE/cyl_endfix_r12.npz
+}
+
 for what in "$@"; do
   case "$what" in
     noramp) noramp ;;
@@ -238,6 +288,8 @@ for what in "$@"; do
     theta)  theta ;;
     axial)  axial ;;
     radial) radial ;;
+    l2solver) l2solver ;;
+    l2) l2 ;;
     *) echo "unknown target: $what" >&2; exit 1 ;;
   esac
 done

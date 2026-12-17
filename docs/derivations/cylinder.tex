@@ -1,0 +1,486 @@
+\documentclass[11pt]{article}
+\usepackage[margin=2.4cm]{geometry}
+\usepackage{amsmath,amssymb,booktabs,microtype}
+\usepackage[colorlinks=true,urlcolor=blue,linkcolor=black]{hyperref}
+\setlength{\parindent}{0pt}\setlength{\parskip}{6pt}
+\newcommand{\dd}{\mathrm{d}}
+\newcommand{\Gt}{G_\theta}\newcommand{\Gz}{G_z}\newcommand{\Gr}{G_r}
+\newcommand{\St}{S_\theta}\newcommand{\Sz}{S_z}
+\newcommand{\srr}{\sigma_{rr}}\newcommand{\stt}{\sigma_{\theta\theta}}\newcommand{\szz}{\sigma_{zz}}
+
+\title{\vspace{-1.5cm}Analytical reference solutions for the prestressed cylinder}
+\author{Working note, draft 4: one cylinder, Latorre's vessel. The Introduction and Methods of the manuscript follow it; the Results do not yet.}
+\date{}
+
+\begin{document}
+\maketitle
+\vspace{-1cm}
+
+\section{The problem both solutions share}
+
+\textbf{Vessel:} the mouse descending thoracic aorta of Latorre and Humphrey,
+Table~1, with $a=0.647$ mm, $h=0.040$ mm, elastin, smooth muscle and four
+collagen families. It replaces the one-family cylinder for both comparisons.
+
+\textbf{Known:} the \textit{in vivo} geometry (inner radius $a$, thickness $h$,
+outer radius $b=a+h$, mid-wall radius $r_m=a+h/2$), the pressure $P$, the axial
+force $f$, and the fiber stresses. \textbf{Unknown:} the stress-free geometry of
+elastin.
+
+In vivo, each fiber family $k$ sits at its deposition stretch and carries its
+homeostatic stress $\sigma_h^k$ at the angle $\alpha_k$ from the axial
+direction. The fiber part of the stress is therefore known and uniform through
+the wall:
+\begin{equation}
+  \St=\sum_k\varphi_k\,\sigma_h^k\sin^2\alpha_k,\qquad
+  \Sz=\sum_k\varphi_k\,\sigma_h^k\cos^2\alpha_k ,\qquad
+  \sigma_h^k=c_1^k\lambda_k^2(\lambda_k^2-1)\,e^{c_2^k(\lambda_k^2-1)^2}.
+\end{equation}
+For this vessel:
+\begin{center}
+\begin{tabular}{lcccccc}
+\toprule
+family & $\varphi_k$ & $c_1$ [kPa] & $c_2$ & $\lambda_k$ & $\alpha_k$ & $\varphi_k\sigma_h^k$ [kPa]\\
+\midrule
+smooth muscle & $0.330$ & $261.4$ & $0.24$ & $1.20$ & $90^\circ$ & $57.3$\\
+collagen, circumferential & $0.018$ & $234.9$ & $4.08$ & $1.25$ & $90^\circ$ & $13.9$\\
+collagen, axial & $0.022$ & $234.9$ & $4.08$ & $1.25$ & $0^\circ$ & $16.6$\\
+collagen, diagonal (each of two) & $0.145$ & $234.9$ & $4.08$ & $1.25$ & $\pm29.9^\circ$ & $108.6$\\
+\bottomrule
+\end{tabular}
+\end{center}
+so $\St=125.1$ and $\Sz=179.9$ kPa. Elastin is neo-Hookean with
+$\mu=\varphi_e c^e=0.34\times89.71=30.5$ kPa. Their $c^e$ is a shear modulus;
+in manuscript Eq.~11, $\mu=2\varphi_ec_e$, so the same wall has $c_e=44.86$ kPa. Its prestretch is $\mathrm{diag}(\Gr,\Gt,\Gz)$ with
+\begin{equation}
+  \Gt(r)=\frac{r}{R(r)},\qquad \Gr(r)=\frac{\dd r}{\dd R},\qquad
+  \Gz=\frac{l}{L}=\text{const}.
+\end{equation}
+For an incompressible wall the two stress differences follow without a pressure
+multiplier:
+\begin{equation}\label{eq:diff}
+  \stt-\srr=\mu\left(\Gt^2-\Gr^2\right)+\St,\qquad
+  \szz-\srr=\mu\left(\Gz^2-\Gr^2\right)+\Sz .
+\end{equation}
+Equilibrium is
+$\;r\,\srr'=\stt-\srr\;$ with $\;\srr(a)=-P,\ \srr(b)=0$. Two averages of it
+hold \emph{exactly, for any wall thickness}:
+\begin{equation}\label{eq:exact}
+  \frac1h\int_a^b\stt\,\dd r=\frac{Pa}{h},\qquad
+  \frac{2}{b^2-a^2}\int_a^b\szz\,r\,\dd r=\frac{f}{\pi h(2a+h)} ,
+\end{equation}
+the first because $(r\srr)'=\stt$. The two solutions below differ only in what
+they do between $a$ and $b$.
+
+\section{Thin wall, for the comparison with Latorre}
+
+Take one stretch for the whole wall and replace the mean radial stress by
+$-P/2$. These are the only two approximations, since Eq.~\eqref{eq:exact} is
+exact. This is Appendix~E of Latorre and Humphrey
+(\href{https://doi.org/10.1016/j.cma.2020.113156}{CMAME 2020}), their
+Eqs.~88--90:
+\begin{equation}\label{eq:latorre}
+  \srr=-\frac P2,\qquad \stt=\frac{Pa}{h},\qquad
+  \szz=\frac{f}{\pi h(2a+h)} .
+\end{equation}
+Inserting Eq.~\eqref{eq:latorre} into Eq.~\eqref{eq:diff} gives
+$\Gt^2=\Gr^2+A$ and $\Gz^2=\Gr^2+B$ with the known numbers
+\begin{equation}\label{eq:AB}
+  A=\frac1\mu\left(\frac{P\,r_m}{h}-\St\right),\qquad
+  B=\frac1\mu\left(\frac{f}{\pi h(2a+h)}+\frac P2-\Sz\right).
+\end{equation}
+The inner radius plus $P/2$ has become the mid-wall radius:
+$Pa/h+P/2=P\,r_m/h$. Incompressibility, $\Gr^2\Gt^2\Gz^2=1$, then leaves one
+cubic for $x=\Gr^2$:
+\begin{equation}\label{eq:cubic}
+  \boxed{\;x\,(x+A)\,(x+B)=1\;}
+\end{equation}
+
+\textbf{There is exactly one solution, for any load.} All stretches are real
+only for $x>\max(0,-A,-B)$. There, all three factors are positive and
+increasing, and the product runs from $0$ to $\infty$, so it passes $1$ once.
+No minimization is needed.
+
+The unloaded dimensions are $R_m=r_m/\Gt$, $H=h/\Gr$, $L=l/\Gz$, and
+$R_i=R_m-H/2$. Mid-wall radii conserve the wall volume exactly
+($2\pi R_mHL=2\pi r_mhl$); inner radii do not.
+
+\textbf{What changed from Eqs.~12--14 of the previous draft.} (i) That text
+sets $\srr=0$, which with no axial force forces $\Gz=\Gr$. Equation
+\eqref{eq:latorre} gives $\Gz^2-\Gr^2=P/(2\mu)$ instead. (ii) Laplace uses the
+mid-wall radius. The text writes $r_{ivo}$, the inner radius, but the printed
+numbers were already computed with the mid-wall one. (iii) The cubic replaces \textit{lsqnonlin}.
+(iv) Incompressibility is exact, so $K$ drops out. (v) The fiber stress in
+Eq.~1 above has no $1/J^\alpha$ and one factor $\varphi_k$. The old
+Eq.~13 divided by $J^{\alpha}=\det\mathbf G_{ef}=\lambda$, which lowered the
+fiber stress by $17$ to $20\%$ here ($9\%$ at the present $\lambda=1.1$) and is not
+what the code does. The old Eqs.~3 and 10 together
+counted $\varphi_{ef}$ twice.
+
+\section{Thick wall, for the mesh convergence}
+
+\subsection{Incompressible wall: closed form}
+
+Volume conservation fixes the radial map up to two constants, $R_i$ and $\Gz$:
+\begin{equation}\label{eq:map}
+  R^2(r)=R_i^2+\Gz\,(r^2-a^2),\qquad
+  \Gt=\frac{r}{R},\qquad \Gr=\frac{1}{\Gt\Gz}.
+\end{equation}
+Write $G_a=\Gt(a)=a/R_i$ and $G_b=\Gt(b)$. Integrating
+$\srr'=(\stt-\srr)/r$ across the wall gives
+\begin{equation}\label{eq:P}
+  \boxed{\;P=\St\ln\frac ba+\frac{\mu}{\Gz}\left[\ln\frac{G_a}{G_b}
+  +\frac{1}{2\Gz}\left(\frac1{G_b^2}-\frac1{G_a^2}\right)\right]\;}
+\end{equation}
+For the axial force, integrate $\srr r$ by parts, which leaves
+$f=\pi a^2P+\pi\int_a^b\left[2(\szz-\srr)-(\stt-\srr)\right]r\,\dd r$, and then
+\begin{equation}\label{eq:F}
+  \boxed{\;f=\pi a^2P+\pi(b^2-a^2)\left[\mu\left(\Gz^2-\frac1{\Gz}\right)
+  +\Sz-\frac{\St}2\right]
+  +\frac{\pi\mu a^2}{\Gz^2}\left(\frac1{G_a^2}-\Gz\right)\ln\frac{G_a}{G_b}\;}
+\end{equation}
+These are two algebraic equations for $(R_i,\Gz)$. The whole field follows from
+Eq.~\eqref{eq:map}, including the exact nodal positions
+$R(r)$ and $Z=z/\Gz$ that the AIM should return.
+
+\subsection{Nearly incompressible wall: what the FEM solves}
+
+The finite element wall carries $U(J)=\frac K2(\ln J)^2$ and the deviatoric part
+of every stress, so Eq.~\eqref{eq:map} no longer holds. With
+$\Gr=J/(\Gt\Gz)$, the state is two ordinary differential equations in $r$ and
+one scalar equation for $J$:
+\begin{gather}
+  \frac{\dd R}{\dd r}=\frac{\Gt\Gz}{J},\qquad
+  \frac{\dd\srr}{\dd r}=\frac1r\left[\mu J^{-5/3}\left(\Gt^2-\Gr^2\right)+\St\right],
+  \label{eq:ode}\\
+  K\,\frac{\ln J}{J}=\srr-\frac{\mu J^{-5/3}}{3}\left(2\Gr^2-\Gt^2-\Gz^2\right)
+  +\frac{\St+\Sz}{3}. \label{eq:J}
+\end{gather}
+Start from $R(a)=R_i$, $\srr(a)=-P$ and find $(R_i,\Gz)$ such that $\srr(b)=0$
+and the axial force is $f$. Equations \eqref{eq:P}--\eqref{eq:F} are the limit
+$K\to\infty$. The distance between the two falls as $1/K$:
+
+\begin{center}
+\begin{tabular}{lccc}
+\toprule
+$K/c_e$ & $10^3$ (used) & $10^4$ & $10^5$\\
+\midrule
+shift of mean $\Gt$ & $+0.272\%$ & $+0.027\%$ & $+0.003\%$\\
+shift of $\Gz$      & $+0.271\%$ & $+0.027\%$ & $+0.003\%$\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Fiber directions in the stress-free wall}
+
+The angles $\alpha_k$ are given in vivo, but the FEM needs them in the
+stress-free configuration. Pulling them back gives
+\begin{equation}\label{eq:pull}
+  \tan\alpha_k^{0}(r)=\frac{\Gz}{\Gt(r)}\tan\alpha_k .
+\end{equation}
+Circumferential and axial families do not change, so the one-family cylinder
+never showed this. Here $29.9^\circ$ in vivo becomes $22.7^\circ$ at the lumen
+and $29.3^\circ$ at the adventitia. One thin-wall angle for the whole wall
+($26.1^\circ$) would put the in vivo fibers at $33.9^\circ$ and $26.7^\circ$
+instead, and Eqs.~\eqref{eq:P}--\eqref{eq:J} would no longer describe the FEM.
+The AIM therefore has to repeat Eq.~\eqref{eq:pull} at every iterate, which the
+latest runs do.
+
+\section{How the two solutions relate}
+
+From Eq.~\eqref{eq:map}, the prestretch falls through the wall at the rate
+\begin{equation}
+  \frac{\dd\ln\Gt}{\dd\ln r}=1-\frac{\Gt}{\Gr}=1-\Gt^2\Gz .
+\end{equation}
+The parameter that has to be small is therefore not $h/r_m$ but
+\begin{equation}
+  \varepsilon=\frac{h}{r_m}\,\Gt^2\Gz\;\approx\;\frac{H}{R_m},
+\end{equation}
+the thickness ratio of the \emph{stress-free} wall. For Latorre's vessel
+$h/r_m=0.06$ but $\varepsilon=0.35$: the aorta is thin in vivo and thick when
+unloaded. $\Gt$ falls from $2.219$ at the lumen to $1.660$ at the adventitia
+around the thin-wall value $1.90$.
+
+The thin-wall pressure relation is the midpoint rule for
+$P=\int_a^b(\stt-\srr)\,\dd r/r$, so it is second-order accurate. Thinning
+the wall at fixed $r_m$ and fixed thin-wall answer confirms it, with a factor of
+four per halving:
+
+\begin{center}
+\begin{tabular}{lcccc}
+\toprule
+$h/r_m$ & $0.120$ & $0.060$ (vessel) & $0.030$ & $0.015$\\
+\midrule
+$\Gt$, lumen over adventitia & $+78\%$ & $+34\%$ & $+16\%$ & $+7.5\%$\\
+area mean of $\Gt$, thick vs.\ thin & $-2.38\%$ & $-0.62\%$ & $-0.16\%$ & $-0.04\%$\\
+$\Gt$ at mid-wall, thick vs.\ thin  & $-6.07\%$ & $-1.69\%$ & $-0.43\%$ & $-0.11\%$\\
+$\Gz$, thick vs.\ thin              & $-0.84\%$ & $-0.21\%$ & $-0.05\%$ & $-0.01\%$\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{Results for the vessel}
+
+The table gives stretches but no axial force, so the loads follow from the
+published stretches through Eqs.~\eqref{eq:diff} and \eqref{eq:latorre}:
+$P=13.91$ kPa and $f=41.87$ mN. Recovering $1.90$ and $1.62$ from them is a
+consistency check and not independent evidence. All rows carry these loads.
+
+\begin{center}
+\small\begin{tabular}{@{}lccccccc@{}}
+\toprule
+ & $\Gt$ mean & lumen & adventitia & $\Gz$ & $R_i$ [mm] & $H$ [mm] & $L/l$\\
+\midrule
+Latorre, printed              & $1.90$  &         &         & $1.62$  & & & \\
+thin wall, Eq.~\eqref{eq:cubic} & $1.900$ &         &         & $1.620$ & $0.290$ & $0.1231$ & $0.617$\\
+thick, incompressible         & $1.888$ & $2.219$ & $1.660$ & $1.617$ & $0.292$ & $0.1223$ & $0.619$\\
+thick, $K=10^3c_e$            & $1.893$ & $2.227$ & $1.663$ & $1.621$ & $0.291$ & $0.1225$ & $0.617$\\
+AIM, $12\times192\times32$    & $1.893$ & & & $1.621$ & \multicolumn{3}{c}{not stored}\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{Thin wall against Latorre.} They print $P=13.98$ kPa ($104.9$ mmHg); the
+thin wall gives $13.91$ kPa ($104.4$ mmHg), $0.5\%$ lower. That is within the
+rounding of their table: half a digit in the collagen deposition stretch
+($1.25\pm0.005$) alone moves $P$ by $2.8$ mmHg. They also print the multiplier
+$\mu\Gr^2+P/2=10.21$ kPa, which we reproduce at their $P$, and only with
+$\srr=-P/2$.
+
+\textbf{AIM against Latorre.} The AIM is $0.35\%$ below $1.90$. That is two
+effects of opposite sign: $-0.62\%$ from the wall thickness and $+0.27\%$ from
+the finite $K$.
+
+\textbf{Why $-P/2$ matters.} On the one-family cylinder of the previous draft,
+$\srr=0$ gives $\Gz=\Gr=0.949$. With $-P/2$ the thin wall gives $0.956$ and
+$0.944$, the thick wall $0.956$ and $0.945$, and the AIM had returned $0.956$ and
+$0.945$. The difference the Results still attribute to the finite element model was
+the missing $-P/2$.
+
+\section{Which fiber law the forward solve can carry}
+
+The inverse solutions above only need the fiber stress in vivo. The forward
+solve inside the AIM also needs to know how that stress changes when the wall
+moves, and on this vessel that decides whether a solution can be held at all.
+
+Inflate the thin wall at fixed length. Since $P=(h/r_m)(\stt-\srr)$ and
+$h/r_m\propto\Gt^{-2}$, the pressure rises with the radius only if
+$\dd(\stt-\srr)/\dd\ln\Gt>2(\stt-\srr)$. Elastin contributes
+$2\mu(\Gt^2+\Gr^2)$. Each family contributes its stiffening,
+$E_k\sin^4\alpha_k$ with $E_k=\varphi_k\,\dd\sigma^k/\dd\ln\lambda_k$, and its
+rotation toward the circumference,
+$2\varphi_k\sigma_h^k\sin^2\alpha_k\cos^2\alpha_k$. Collecting terms, the state
+is stable if
+\begin{equation}\label{eq:stab}
+  \boxed{\;4\mu\Gr^2+\sum_k\left(E_k-2\varphi_k\sigma_h^k\right)\sin^4\alpha_k>0\;}
+\end{equation}
+\begin{itemize}\setlength{\itemsep}{2pt}
+\item \textbf{Constant stress, $\sigma_h^k$ in place of $\sigma^k$ in manuscript Eq.~9:} $E_k=0$. Every family in tension
+  destabilizes the wall, and only elastin resists. Here $12.9-169.1=-156$ kPa:
+  unstable.
+\item \textbf{Constitutive fibers, manuscript Eq.~9:}
+  $E_k-2\varphi_k\sigma_h^k=\varphi_k\sigma_h^k\left[\dfrac{2\lambda_k^2}{\lambda_k^2-1}
+  +4c_2\lambda_k^2(\lambda_k^2-1)\right]$, which is positive for every
+  $\lambda_k>1$. Every family stabilizes the wall. Here $+965$ kPa: stable.
+\end{itemize}
+Both values agree with numerical differentiation. The thick wall gives $-147$ and
+$+910$ kPa. Letting the length change under constant axial force does not alter the
+verdict: the two eigenvalues are $-242$ and $93$ kPa for constant stress, $764$
+and $3233$ kPa for constitutive fibers.
+
+\textbf{The AIM finds the same answer with either law.} At a fixed point the solved
+geometry is the imaged one, so every family is at its deposition stretch and both
+laws return $\sigma_h^k$. The equation for $\mathbf X_e$ is identical; only the path
+to it differs.
+
+This holds on the other two geometries as well. Starting from the $\mathbf X_e$
+that the AIM found under constant stress, one forward solve with constitutive fibers returns
+the imaged geometry to the same residual: $2.7\times10^{-9}$ mm on the aorta and
+$1.0\times10^{-10}$ mm on the heart. On the aorta the two solves are up to $0.014$
+mm apart on the way, at $40\%$ of the load, and within $10^{-9}$ mm at full load.
+
+\section{How to measure the mesh error}
+RMS over the shells of $\Gt$, against Eqs.~\eqref{eq:ode}--\eqref{eq:J} at the
+same $K$. The stored value is a mean over the Gauss points of an element. It has
+been compared with the exact value \emph{at the element center}, which adds an
+error the finite element solution does not have:
+
+\begin{center}
+\begin{tabular}{lccc}
+\toprule
+$n_r\times n_\theta\times n_z$ & $4\times64\times11$ & $8\times128\times21$ & $12\times192\times32$\\
+\midrule
+exact value at the center (as plotted now) & $0.158\%$ & $0.044\%$ & $0.012\%$\\
+exact value averaged over the same Gauss radii & $0.070\%$ & $0.022\%$ & $0.004\%$\\
+the averaging alone, no FEM involved & $0.089\%$ & $0.023\%$ & $0.010\%$\\
+$\Gz$ & $0.227\%$ & $0.056\%$ & $0.017\%$\\
+\midrule
+AIM residual over radial element size & $2\times10^{-5}$ & $6\times10^{-4}$ & $3\times10^{-3}$\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The averaging is second order by itself and is more than half of the plotted
+error, so the slope of the present plot says little about the finite elements.
+On the finest mesh the AIM residual divided by the element size, the scale of the
+strain error it can cause, is $0.3\%$ and exceeds the mesh error being measured.
+That point is not converged in the AIM and its order should not be quoted.
+
+\textbf{Measure used from here on.} The AIM returns nodal positions $\mathbf X^h_e$, and
+Eq.~\eqref{eq:ode} gives the exact ones, $\mathbf X_e$. Over $z<l/4$, away from
+the end load,
+\begin{equation}
+  e_X=\frac{\lVert\mathbf X^h_e-\mathbf X_e\rVert_{L^2}}
+           {\lVert\mathbf x-\mathbf X_e\rVert_{L^2}},\qquad
+  e_G=\frac{\lVert\mathbf G^h_e-\mathbf G_e\rVert_{L^2}}
+           {\lVert\mathbf G_e-\mathbf I\rVert_{L^2}},
+  \label{eq:L2}
+\end{equation}
+with expected orders 2 and 1. Both are evaluated by quadrature, with nothing
+averaged first.
+
+\begin{center}
+\begin{tabular}{lccccc}
+\toprule
+$n_r$ & $3$ & $4$ & $6$ & $8$ & $12$\\
+$n_\theta\times n_z$ & $48\times8$ & $64\times11$ & $96\times16$ & $128\times21$ & $192\times32$\\
+\midrule
+$e_X$ & $0.795\%$ & $0.446\%$ & $0.197\%$ & $0.110\%$ & $(0.056\%)$\\
+\quad exact positions at the nodes & $0.738\%$ & $0.414\%$ & $0.184\%$ & $0.104\%$ & $0.046\%$\\
+\quad order & & $2.01$ & $2.01$ & $2.03$ & $(1.65)$\\
+$e_G$ & $4.777\%$ & $3.549\%$ & $2.350\%$ & $1.758\%$ & $(1.171\%)$\\
+\quad exact positions at the nodes & $4.740\%$ & $3.533\%$ & $2.345\%$ & $1.756\%$ & $1.170\%$\\
+\quad order & & $1.03$ & $1.02$ & $1.01$ & $(1.00)$\\
+\midrule
+AIM residual, mm & $3\times10^{-10}$ & $1\times10^{-10}$ & $2\times10^{-8}$ & $5\times10^{-9}$ & $9\times10^{-6}$\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+With the AIM converged, the positions converge at second order and the stretch
+$\mathbf G_e$ at first order. Both errors stay within $8\%$ of what the exact
+positions sampled at the nodes give.
+
+\emph{The $n_r=12$ column is provisional.} There $e_X$ is a fifth above the sampled
+solution, and the AIM was flat over the last seven of its $30$ iterations, with the
+relaxation at its lower bound. The end load is not the cause: widening the window
+to $z<0.35\,l$ changes $e_X$ by less than $0.001$ percentage points. The run is being
+continued from where it ended. At second order from $n_r=8$, $e_X$ would be
+$0.049\%$.
+
+How far the AIM must go: stopping at $3\times10^{-6}$ mm on $n_r=8$ gave
+$e_X=0.107\%$ instead of $0.110\%$, and an order of $2.06$ from $n_r=4$ instead of
+$2.02$. Anderson with a window of $5$ or $15$ and IQN-ILS with $15$ give the same
+$e_X$ to $0.0001$ percentage points. From that point, $25$ more iterations
+reach $4\times10^{-8}$, $5\times10^{-8}$ and $5\times10^{-9}$ mm.
+
+\section{Status of the decisions}
+
+\begin{enumerate}\setlength{\itemsep}{2pt}
+\item \textbf{Cases in the manuscript:} the cylinder with Latorre's parameters, the
+  human aorta, and the heart. The one-family cylinder is removed everywhere.
+  \emph{Decided.}
+\item \textbf{Cylinder:} Latorre's vessel, for both comparisons. \emph{Decided.}
+\item \textbf{Thick-wall reference:} Eqs.~\eqref{eq:ode}--\eqref{eq:J} at the FEM's
+  $K$, with Eqs.~\eqref{eq:P}--\eqref{eq:F} as the incompressible limit.
+  \emph{Decided.}
+\item \textbf{Error measure:} $L^2$ norms of $\mathbf X_e$ and $\mathbf G_e$,
+  Eq.~\eqref{eq:L2}. \emph{Decided; the finest mesh is still running.}
+\item \textbf{Forward solve on the cylinder:} constitutive fibers, since
+  Eq.~\eqref{eq:stab} rules out constant stress. \emph{Follows from 2.}
+\item \textbf{Manuscript Fig.~2, bottom:} no cylinder panel. It loads each iterate
+  with constant fiber stress and lets it settle, which is unstable on this vessel.
+  \emph{Follows from 1 and 5.}
+\item \textbf{Forward solve on the aorta and the heart:} constitutive fibers as well,
+  so the paper has one method. The bottom row of Fig.~2 still equilibrates under
+  constant fiber stress. \emph{Decided. The aorta has converged, to a geometry within
+  $3\times10^{-9}$ mm of the one found under constant stress; the heart is running.}
+\item \textbf{Heart parameters:} the set derived for diastasis, which every heart
+  simulation behind the figures used, and not Gebauer's. \emph{Decided.} Values are
+  in Section~\ref{sec:heart}.
+\end{enumerate}
+
+\section{What changes in the manuscript}
+
+The Introduction and the Methods (Secs.~2.1--2.5, Table~1 and the analytical
+solutions) have been rewritten. The Results, Discussion, Conclusion and figures still rest
+on the old cylinder and on constant fiber stress in the forward solve.
+
+\begin{center}
+\small
+\begin{tabular}{@{}p{0.23\textwidth}p{0.49\textwidth}p{0.2\textwidth}@{}}
+\toprule
+Where & Change & Needs\\
+\midrule
+Introduction (done) & The paragraph that holds every family at its homeostatic stress during the
+  iteration & text\\
+Sec.~2.4, Algorithm~1 (done) & Forward solve with constitutive fibers for all three cases;
+  why its fixed point is the homeostatic state, Eq.~3 & text\\
+Sec.~2.5, mouse aorta (done) & Geometry, mesh, five families, axial end load, start of the
+  iteration & text\\
+Sec.~2.5, heart (done) & The diastasis parameters, Section~\ref{sec:heart} & text\\
+Table~1 (done) & Latorre's parameters for the cylinder; $c_e=260$ kPa goes & text\\
+Old Eqs.~12--14, now 13--19 (done) & Thin wall with $\srr=-P/2$ and axial force; add the thick wall & this
+  note\\
+Fig.~2, top & Convergence of the AIM on the new cylinder & a run from the imaged
+  geometry\\
+Fig.~2, aorta and heart & Convergence with constitutive fibers; equilibration of
+  the new iterates & one AIM run each, then the equilibrations\\
+Fig.~2, bottom & Cylinder panel removed & replot\\
+Figs.~3A, 4 (top row) & New cylinder & finest converged mesh\\
+Fig.~5, top row & New cylinder. $\mathbf G_e$ spans $0.28$ to $2.23$, so the common
+  frame $0.85$--$1.20$ cannot hold it & its own axis\\
+Analytical verification & Thin wall against Latorre, thick wall against the FEM; add
+  the $L^2$ convergence & one figure or table\\
+Discussion, Conclusion & Iteration counts, residuals, ``below $1\%$'', ``single
+  circumferential family'' & text\\
+\texttt{data/} archive & Cylinder ladders, \texttt{.vtu} and \texttt{.npz} files &
+  repackage\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Three statements in the present text will no longer hold:
+\begin{itemize}\setlength{\itemsep}{2pt}
+\item \emph{The prestretch of the cylinder is nearly uniform.} $\Gt$ now falls from
+  $2.23$ to $1.66$ through the wall. The Discussion contrasts a uniform cylinder
+  with a heterogeneous aorta, and the caption of Fig.~3 says the same.
+\item \emph{The cylinder needs far fewer iterations than the aorta,} $11$ against
+  $30$, in line with Yousefi and Avril. This vessel needs about $45$ from the
+  thin-wall solution, to $3\times10^{-10}$ mm with $n_r=3$.
+\item \emph{The iteration starts from the imaged geometry.} On this vessel the
+  converged runs start from the thin-wall solution. From the imaged geometry,
+  Algorithm~1 as written has reached $3\times10^{-4}$ mm in $40$ iterations.
+\end{itemize}
+
+\section{Heart parameters for the manuscript}\label{sec:heart}
+
+Read from the FEBio input of the runs, in the manuscript's definitions: $c_1$, $c_2$
+of Eq.~10, $c_e$ of Eq.~11, and $\sigma_h$ of Eq.~3, which multiplies it by
+$\varphi$. The bulk modulus is $K=150$ kPa.
+
+\begin{center}
+\begin{tabular}{lccccc}
+\toprule
+& $\varphi$ & stiffness & $c_2$ & $\lambda$ & $\sigma_h$\\
+\midrule
+elastin & $0.27$ & $c_e=84.0$ kPa & & & computed\\
+myocytes, one family & $0.70$ & $c_1=15.96$ kPa & $11.4$ & $1.05$ & $2.03$ kPa\\
+collagen, four families & $0.03$ in total & $c_1=1192.8$ kPa & $11.2$ & $1.01$ & $24.6$ kPa\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{Stresses.} The previous text gave $4.02$ and $5.16$ kPa as homeostatic
+stresses. Those are Gebauer's values already multiplied by $\varphi$, which Eq.~3
+would multiply a second time. The products $\varphi\sigma_h$ in our runs are
+$1.42$ kPa for the myocytes and $0.18$ kPa for each collagen family, $2.16$ kPa in
+total.
+
+\textbf{Elastin.} The previous text gave $c_e=22.68$ kPa, which is $\varphi_e c_e$.
+In the runs $\varphi_e c_e$ kept Gebauer's $22.68$ kPa when $\varphi_e$ went from
+$0.30$ to $0.27$, so $c_e$ is $84.0$ kPa where Gebauer's constant gives $75.6$ kPa.
+The elastin is $11\%$ stiffer than the derivation intended. The table states what was
+run. Fibers keep Gebauer's constants exactly.
+
+\end{document}
