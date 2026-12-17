@@ -34,13 +34,30 @@ right   the error against ``n_r``.  The two thick-wall references are
         number would be measuring the wall's own gradient -- 8 per cent,
         none of it something a mesh can remove.  Convergence shows as a
         falling line; the distance to Table 1 is flat, and is 0.5 per
-        cent rather than 8.
+        cent rather than 8.  That series is a distance, not a
+        convergence, and it is not monotone: at ``n_r = 2`` the two
+        shells' mean crosses 1.90 on its way past and the curve dips to
+        0.014 per cent.  Coarse agreement by accident, not a mesh doing
+        better -- from ``n_r = 4`` on it settles towards the thick
+        wall's own 0.35 per cent.
 
-The runs this reads refine ``n_r``, ``n_theta`` and ``n_z`` together and
-carry the axial tether as a resultant rather than a follower traction
-(see ``cylinder_model``).  With the follower form the sequence plateaued
-near a quarter of a per cent and the AIM residual stalled at 2-8e-4 mm;
-both were the end load, not the mesh.
+The runs this reads refine ``n_r`` alone, on a mesh the other two
+directions justify: ``n_theta = 192`` and ``n_z = 6``, picked from sweeps
+that varied each on its own.  Those sweeps separated the two errors.
+``lam_theta``'s is radial -- refine the circumference eightfold and it
+does not fall, it settles at 0.169 per cent -- while ``lam_z``'s is
+circumferential, tracking the inscribed polygon's chord deficit at about
+1.3 times it.  So this sequence is a radial study and nothing else, and
+``lam_z`` bears that out: it sits at +0.023 per cent at every level and
+sixteenfold radial refinement does not move it.
+
+The axial tether is carried as a resultant rather than a follower
+traction (see ``cylinder_model``).  With the follower form the sequence
+plateaued near a quarter of a per cent and the AIM residual stalled at
+2-8e-4 mm; both were the end load, not the mesh.
+
+Nine profiles is more than the left panel can carry legibly, so it draws
+``PROFILES``; the right panel carries all of them.
 
     python scripts/plot_mesh_convergence.py [--png] [--runs GLOB]
 """
@@ -58,7 +75,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
-RUNS = "output/cyl_endfix_r*"
+RUNS = "output/cyl_rad*"
+PROFILES = (2, 4, 8, 16, 32)   # which ones the left panel draws
 LBL = r"$G_{e,\theta}$"
 
 
@@ -162,8 +180,9 @@ def main() -> int:
     axL.axhline(a["mean"], ls=":", color="#7f3f3f", lw=1.2, zorder=4,
                 label=txt("thick-wall annulus mean"))
     cmap = plt.get_cmap("viridis")
-    for i, run in enumerate(rs):
-        c = cmap(0.1 + 0.75 * i / max(len(rs) - 1, 1))
+    shown = [r for r in rs if r["n_r"] in PROFILES] or rs
+    for i, run in enumerate(shown):
+        c = cmap(0.1 + 0.75 * i / max(len(shown) - 1, 1))
         axL.plot(run["r"], run["lam"], "o-", ms=3.2, lw=0.9, color=c,
                  alpha=0.9, label=rf"$n_r = {run['n_r']}$")
     axL.set_xlabel(txt("radius in the imaged wall  ") + r"$[\mathrm{mm}]$")
@@ -212,9 +231,9 @@ def main() -> int:
         axR.loglog(n_r, ref, ":", color="0.55", lw=1.0,
                    label=txt("second order"))
     axR.set_xlabel(txt("elements through the wall  ") + r"$n_r$")
-    # the meshes themselves, not decades: there are three of them
+    # the meshes themselves, not decades
     axR.set_xticks(n_r)
-    axR.set_xticklabels([f"{int(v)}" for v in n_r])
+    axR.set_xticklabels([f"{int(v)}" for v in n_r], fontsize=7)
     axR.set_xticks([], minor=True)
     axR.set_ylabel(txt("error in ") + LBL + txt("  [%]"))
     axR.grid(True, which="both", alpha=0.25, lw=0.5)
