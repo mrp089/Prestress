@@ -125,10 +125,65 @@ heart() {
   echo "heart tight: aim $A -> equil $B -> collect $C  ($O)"
 }
 
+# The same two AIMs with the families stiffening instead of held at sigma_h.
+# The cylinder with Latorre's parameters cannot be solved under Eq. 3, and the
+# paper is to run one method on all three cases.  The fixed point does not
+# depend on the choice, so "check" starts each AIM at the stored answer of the
+# Eq. 3 run and takes one step: the residual has to come back at that run's own
+# floor, 2.7e-9 mm on the aorta and 1.0e-10 on the heart.  "aim" then runs from
+# the image, for Fig. 2.  REF is where the Eq. 3 runs are.
+stiff () {                      # $1 = check | aim
+  local REF=${REF:-/nfs/roberts/scratch/pi_mp2685/mp2685/Prestress/output}
+  local L=${L:-$S} N T J
+  local Q="-p ${PART:-priority} -A ${ACCT:-prio_mp2685} -q ${ACCT:-prio_mp2685}"
+  local FL="--phase aim --aim mbe --fiber-law constitutive --thresholds 1e-12"
+  for c in aorta heart; do
+    local X="" M=64G D="scripts/run_aorta_equilibrated.py --k-outer 1 --pressure-mmhg 130"
+    local R=$REF/aorta_k1_p130_tight
+    N=48; T=8:00:00
+    if [ $c = heart ]; then
+      M=120G; N=24; T=16:00:00; R=$REF/heart_tight
+      D="scripts/run_heart_equilibrated.py --homeostasis diastasis"
+    fi
+    if [ "$1" = check ]; then
+      N=1; T=1:00:00; X="--start-from $R/iterates.npz"
+    fi
+    J=$(sbatch --parsable $Q -c $AIM_CPUS --mem=$M -t $T -J st_${c}_$1 \
+        -o $L/stiff_${c}_$1_%j.log \
+        --wrap "$PRE; $PY $D $FL --max-iter $N $TOL $X \
+                --outdir output/${c}_stiff_$1")
+    echo "stiffening fibers, $c $1: $J -> output/${c}_stiff_$1"
+  done
+}
+
+# Fig. 2's bottom row for those iterates: each one loaded under Eq. 3 and left
+# to settle, as in aorta() and heart(), then the rows collected.  Fig. 2 stops
+# at iteration 40 on the aorta and 15 on the heart.  At most 16 at a time.
+stiffequil () {                 # $1 = aorta | heart
+  local L=${L:-$S} O=output/${1}_stiff_aim N=40 M=64G B C D
+  local Q="-p ${PART:-priority} -A ${ACCT:-prio_mp2685} -q ${ACCT:-prio_mp2685}"
+  D="scripts/run_aorta_equilibrated.py --k-outer 1 --pressure-mmhg 130"
+  if [ $1 = heart ]; then
+    N=15; M=120G; D="scripts/run_heart_equilibrated.py --homeostasis diastasis"
+  fi
+  B=$(sbatch --parsable $Q --array=1-$N%16 -c $EQ_CPUS --mem=$M -t 8:00:00 \
+      -J se_$1 -o $L/stiff_$1_eq_%A_%a.log \
+      --wrap "$PRE; $PY $D --phase equil --iterate \$SLURM_ARRAY_TASK_ID \
+              $TOL --outdir $O")
+  C=$(sbatch --parsable $Q --dependency=afterany:$B -c 2 --mem=32G -t 0:30:00 \
+      -J sc_$1 -o $L/stiff_$1_collect_%j.log \
+      --wrap "$PRE; $PY $D --phase collect $TOL --outdir $O")
+  echo "stiffening fibers, $1: equil $B (1-$N) -> collect $C  ($O)"
+}
+
 for what in "$@"; do
   case "$what" in
     aorta130) aorta 130 ;;
     heart)    heart     ;;
+    stiffcheck) stiff check ;;
+    stiffaim)   stiff aim   ;;
+    stiffequil-aorta) stiffequil aorta ;;
+    stiffequil-heart) stiffequil heart ;;
     *) echo "unknown target: $what" >&2; exit 1 ;;
   esac
 done

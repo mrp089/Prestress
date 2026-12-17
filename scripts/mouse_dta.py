@@ -676,7 +676,8 @@ def recover(angle_from: str, out: Path, n_theta: int, n_r: int, n_z: int,
             exact_pullback: bool = False,
             qn_filter: float = 0.0, scale: str | None = None,
             norm: str = "max", jfnk: bool = False, kmax: int = 12,
-            fd_eps: float = 1e-3, end_load: str = "nodal") -> None:
+            fd_eps: float = 1e-3, end_load: str = "nodal",
+            restart: Path | None = None) -> None:
     """The 3D AIM run that recovers Table 1's deposition stretch.
 
     Two changes from the run that failed, and the first is the substantive
@@ -702,12 +703,17 @@ def recover(angle_from: str, out: Path, n_theta: int, n_r: int, n_z: int,
         angle_from, n_theta, n_r, n_z, length, bulk_ratio, end_load)
     x = mesh.nodes
     X0 = analytic_reference(geo, x, c["G_e"]) if seed else None
+    if restart is not None:
+        X0 = last_iterate(restart)
+        if X0.shape != x.shape:
+            raise ValueError(f"{restart} holds {len(X0)} nodes, this mesh "
+                             f"has {len(x)}")
 
     print()
     print(f"3D AIM: {model.n_elem} elements, {len(fibers)} families, "
           f"p = {mat.pressure:.4f} kPa, axial {c['axial_stress_kPa']:.2f} kPa")
     print(f"  families {'carried constitutively' if not growth else 'at prescribed sigma_h (Eq. 3)'}"
-          f", start {'the thin-wall inverse' if seed else 'the imaged geometry'}")
+          f", start {restart if restart is not None else 'the thin-wall inverse' if seed else 'the imaged geometry'}")
 
     field = (exact_fiber_field(model, x, frame, angle_from)
              if exact_pullback else fibers)
@@ -752,6 +758,7 @@ def recover(angle_from: str, out: Path, n_theta: int, n_r: int, n_z: int,
                bulk_ratio=float(mat.bulk_ratio),
                exact_pullback=bool(exact_pullback),
                end_load=str(end_load),
+               restart=None if restart is None else str(restart),
                aim=dict(iterations=int(aim.iterations),
                         residual=float(aim.residual[-1]),
                         residual_rel=float(aim.residual_rel[-1]),
@@ -769,6 +776,32 @@ def recover(angle_from: str, out: Path, n_theta: int, n_r: int, n_z: int,
                         error_percent=[float(v) for v in err]))
     (out / "recover.json").write_text(json.dumps(res, indent=1))
     print(f"  wrote {out / 'recover.json'}")
+    save_iterates(out / "X_e.npz", res, aim.configs)
+    print(f"  wrote {out / 'X_e.npz'}")
+
+
+def save_iterates(path: Path, res: dict, configs) -> None:
+    """The stress-free configuration itself, for ``l2_convergence.py``.
+
+    ``recover.json`` keeps a stretch profile, from which the error of the
+    nodal positions cannot be had.  Two earlier iterates go with the last
+    one, because the AIM residual is a displacement of the *loaded* wall and
+    does not bound the error left in ``X``.  A drift between iterates says
+    the run is not done; no drift says nothing on its own, since an
+    iteration that has stalled does not move either.
+    """
+    meta = {k: v for k, v in res.items() if k != "profile"}
+    n = len(configs)
+    keep = sorted({k for k in (n - 10, n - 5, n) if k >= 1})
+    np.savez_compressed(path, meta=json.dumps(meta),
+                        **{f"X{k:03d}": configs[k - 1] for k in keep})
+
+
+def last_iterate(path) -> np.ndarray:
+    """``X_e`` of an earlier run: its folder, or the .npz itself."""
+    path = Path(path)
+    z = np.load(path / "X_e.npz" if path.is_dir() else path)
+    return z[max(k for k in z.files if k != "meta")]
 
 
 def seed_analytic(angle_from: str, out: Path, n_theta: int, n_r: int,
@@ -885,6 +918,9 @@ def main() -> None:
                     help="carry the families as Fung fibres at their "
                          "deposition stretch instead of at prescribed "
                          "sigma_h; same fixed point, stable forward solve")
+    ap.add_argument("--restart", type=Path, default=None,
+                    help="with --recover, start from the last X_e of this "
+                         "run folder or .npz, on the same mesh")
     ap.add_argument("--max-iter", type=int, default=20)
     ap.add_argument("--tol", type=float, default=None,
                     help="absolute target on max|U|; without it Algorithm 1 "
@@ -934,7 +970,8 @@ def main() -> None:
                 exact_pullback=args.exact_pullback,
                 qn_filter=args.qn_filter, scale=args.scale,
                 norm=args.norm, jfnk=args.jfnk, kmax=args.kmax,
-                fd_eps=args.fd_eps, end_load=args.end_load)
+                fd_eps=args.fd_eps, end_load=args.end_load,
+                restart=args.restart)
         return
 
     if args.seed_analytic:

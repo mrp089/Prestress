@@ -122,7 +122,18 @@ def main() -> None:
                          "a black box: the solver needs the fibre "
                          "architecture and rebuilds J_ref and lam_o every "
                          "iteration.")
+    ap.add_argument("--fiber-law", choices=("prescribed", "constitutive"),
+                    default="prescribed",
+                    help="with --aim mbe, how the forward solve carries the "
+                         "families: 'prescribed' holds each at sigma_h "
+                         "(Eq. 3), 'constitutive' lets it stiffen from its "
+                         "deposition stretch, as the Latorre cylinder needs. "
+                         "Same fixed point.  The equil phase is Eq. 3 "
+                         "either way")
     args = ap.parse_args()
+    if args.fiber_law == "constitutive" and args.aim != "mbe":
+        ap.error("--fiber-law constitutive needs --aim mbe: the elastin "
+                 "forward model has no families to stiffen")
 
     outdir = Path(args.outdir); outdir.mkdir(parents=True, exist_ok=True)
     surf, mesh, radius, _, _ = build_wall(
@@ -164,6 +175,7 @@ def main() -> None:
             solve = make_mbe_solver(model, mat, mat.pressure,
                                     outdir / "febio" / "aim", fibers,
                                     families=families,
+                                    growth=args.fiber_law == "prescribed",
                                     n_steps=args.n_steps, **feb_kw)
         else:
             solve = make_force_solver(model, mat, mat.pressure,
