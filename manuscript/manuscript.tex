@@ -517,9 +517,10 @@ direction only.
 
 The geometry of a human thoracic aorta was obtained from the Vascular Model
 Repository (model \texttt{0012\_H\_AO\_H}) \cite{ref30}, which supplies the
-lumen surface only. A wall was extruded outwards from it in two layers at a
-local thickness of $10\%$ of the local radius, giving $50250$ six-node wedge
-elements and $38386$ nodes. The wall consisted of
+lumen surface only. We remeshed this surface with uniform triangles of
+$1.4\unit{mm}$ edge length and extruded a wall outwards from it in two layers
+at a local thickness of $10\%$ of the local radius, giving $48782$ six-node
+wedge elements and $36843$ nodes. The wall consisted of
 elastin ($\varphi_{e} = 0.60$) and two families of embedded fibers
 ($\varphi_{ef} = 1 - \varphi_{e}$), oriented at $\pm 30^{\circ}$ with respect to
 the axial direction, in line with the diagonal fiber families used for aortic
@@ -679,10 +680,10 @@ cylindrical geometry, the maximum residual displacement
 $\max\left\|\tens{U}^{k}\right\|$ decreased monotonically from
 $0.112\unit{mm}$ with no prestress to $7.1 \times 10^{-12}\unit{mm}$ after
 $11$ iterations, and stayed there. For the aortic geometry, the initial
-residual was larger ($1.19\unit{mm}$) and the convergence was not monotonic:
-the residual temporarily increased around iterations $12$ to $14$ before
-decreasing further. It settled at about $3 \times 10^{-9}\unit{mm}$ after $30$
-iterations. The heart began at $1.34\unit{mm}$ and decreased monotonically to
+residual was larger ($1.21\unit{mm}$) and the decrease was slower. It was
+interrupted once, at iteration $20$, where the residual rose by $9\%$. The
+residual settled at about $3 \times 10^{-9}\unit{mm}$ after $36$ iterations.
+The heart began at $1.34\unit{mm}$ and decreased monotonically to
 $1.0 \times 10^{-10}\unit{mm}$ after $11$ iterations.
 
 These three floors are a property of the measurement rather than of the
@@ -722,7 +723,7 @@ it does not decrease as the iteration converges. In the cylinder it had a
 median of $0.057\unit{mm}$ and a maximum of $0.098\unit{mm}$, and was uniform
 around the circumference, growing along the axis from the end held in the
 axial direction (Fig.~\ref{fig:3}A). In the aorta it had a median of
-$0.424\unit{mm}$ and a maximum of $3.05\unit{mm}$, was largest along the
+$0.586\unit{mm}$ and a maximum of $3.64\unit{mm}$, was largest along the
 descending aorta, and fell to zero at the inlet, outlet and branch ends, which
 were fixed (Fig.~\ref{fig:3}B). In the heart it had a median of
 $0.272\unit{mm}$ and a maximum of $1.40\unit{mm}$, was largest over the
@@ -762,7 +763,7 @@ carry a stiff elastic support (Fig.~\ref{fig:3}C).
   $\tens{x}$ for (\textbf{A}) the cylinder, (\textbf{B}) the aorta and
   (\textbf{C}) the heart, each with its own scale. The scale is clipped just
   above the $99$th percentile and the arrow marks where it is clipped; the
-  maxima are $0.098\unit{mm}$, $3.05\unit{mm}$ and $1.40\unit{mm}$. This
+  maxima are $0.098\unit{mm}$, $3.64\unit{mm}$ and $1.40\unit{mm}$. This
   is the prestress, not the residual of Fig.~\ref{fig:2}, and it does not go
   to zero with the iteration. The gradient along the cylinder is not a
   gradient of prestretch: its prestretch is uniform, and
@@ -786,16 +787,15 @@ than in the cylinder (Fig.~\ref{fig:4}, middle and bottom row). The histograms
 of the three principal stretches give a qualitative overview of their spread
 (Fig.~\ref{fig:5}).
 
-Over the $301500$ integration points of the aortic wall, the first principal
-stretch had a median of $1.033$, with $98\%$ of the integration points between
-$1.010$ and $1.075$. The second was centered on unity, with a median of
-$0.998$ ($0.980-1.014$), and the third had a median of $0.970$
-($0.941-0.990$). Elastin was thus mainly stretched along the first principal
+Over the $292692$ integration points of the aortic wall, the first principal
+stretch had a median of $1.035$, with $98\%$ of the integration points between
+$1.010$ and $1.078$. The second was centered close to unity, with a median of
+$0.996$ ($0.977-1.015$), and the third had a median of $0.969$
+($0.939-0.988$). Elastin was thus mainly stretched along the first principal
 direction, remained unstretched along the second principal direction, and
-compressed along the third. The full range of the aortic distributions is much
-wider ($1.000-3.105$, $0.940-1.068$ and $0.578-1.007$), but those tails are a
-handful of badly shaped wedges at the branch junctions, where the extrusion
-folds.
+compressed along the third. The full ranges were $1.000-1.171$,
+$0.932-1.046$ and $0.863-0.999$. The ten elements with the largest first
+principal stretch all lay at the origin of one supra-aortic branch.
 
 The myocardium showed the same pattern an order of magnitude smaller. Over its
 $937936$ integration points the medians were $1.009$ ($1.002-1.025$), $1.000$
@@ -848,13 +848,10 @@ stretches is unchanged.
   principal stretch of the elastin prestretch ($\tens{G}_{e}$) at all
   integration points of the cylinder (top), the aortic geometry (middle) and
   the myocardium (bottom); bin width $0.001$, counts on a logarithmic scale,
-  and one frame for all nine panels. The frame is clipped to
-  $0.85 \le \lambda \le 1.20$ so that the bulk of each distribution stays
-  readable; $141$ of the $1\,271\,692$ integration points fall outside it,
-  all of them in the aorta. The red line marks $\lambda = 1$, the stretch of
+  and one frame for all nine panels, $0.85 \le \lambda \le 1.20$, which
+  contains all $1\,262\,884$ integration points. The red line marks $\lambda = 1$, the stretch of
   a constituent that is neither stretched nor compressed, and the dashed
-  line the median; each panel prints its own median, its full range, and the
-  number of integration points that fall outside the frame where any do.}
+  line the median; each panel prints its own median and its full range.}
   \label{fig:5}
 \end{figure}
 
@@ -896,14 +893,14 @@ differed between them. For the cylinder, the residual decreased steeply from
 the order of $\mathcal{O}\left(10^{-1}\right)\unit{mm}$ to
 $\mathcal{O}\left(10^{-12}\right)\unit{mm}$, and the heart behaved likewise,
 from $\mathcal{O}\left(10^{0}\right)\unit{mm}$ to
-$\mathcal{O}\left(10^{-10}\right)\unit{mm}$, whereas the aorta required more
-iterations and showed a non-monotonic decrease from the order of
+$\mathcal{O}\left(10^{-10}\right)\unit{mm}$, whereas the aorta required about
+three times as many iterations to decrease from the order of
 $\mathcal{O}\left(10^{0}\right)\unit{mm}$ to
 $\mathcal{O}\left(10^{-9}\right)\unit{mm}$. This difference could be explained
 by the geometry. In the cylinder, the deformation between the stress-free and
 the \textit{in vivo} configuration is nearly uniform, whereas, in the aorta, the
 curvature of the arch and the supra-aortic branches lead to a non-uniform
-deformation and possible overshoots in the residuals. Each of the three
+deformation, which takes more iterations to correct. Each of the three
 settled at the precision of the reported nodal positions, so the floor is not
 a property of the iteration and the three values are not comparable with one
 another.
@@ -928,11 +925,12 @@ algorithm recently proposed by Yousefi and Avril \cite{ref15}, which was also
 applied to an idealized cylinder and a patient-specific aorta. For their
 cylinder, the residual reached a minimum within $20$ iterations, compared with
 $11$ iterations for our cylinder. For their patient-specific aorta, $80$
-iterations were performed, compared with $30$ iterations for our aorta; the
+iterations were performed, compared with $36$ iterations for our aorta; the
 heart, which is not part of their study, took $11$. In both studies, the patient-specific geometry thus required considerably more
-iterations than the idealized cylinder. Yousefi and Avril also observed a
+iterations than the idealized cylinder. Yousefi and Avril observed a
 non-monotonic decrease of the residual in the aorta, which they attributed to
-the curvature of the inner arch.
+the curvature of the inner arch. In our aorta, the single rise of $9\%$ was the
+only departure from a monotonic decrease before the residual settled.
 
 The residual such an algorithm reports is only as informative as the operator
 that produced it. Because the fiber stresses here are carried along the
