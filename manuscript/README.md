@@ -59,13 +59,14 @@ by the scripts the root `Makefile` drives:
 ```bash
 python scripts/plot_convergence.py --root data --no-suptitle --font-scale 1.6 \
     --cases cylinder aorta heart \
-    --ladder cylinder=ladders/cylinder_aim_e.json \
+    --ladder cylinder=ladders/cylinder_fig2_ft.json \
              aorta=ladders/aorta_stiff_aim_e.json heart=ladders/heart_stiff_aim_e.json \
-    --max-iteration cylinder=15 aorta=39 heart=14 \
+    --max-iteration cylinder=44 aorta=39 heart=14 \
     --title cylinder=Cylinder aorta=Aorta heart=Heart \
-    --subtitle "cylinder=120 mmHg, one circumferential family" \
+    --subtitle "cylinder=104 mmHg, smooth muscle and four collagen families" \
                "aorta=130 mmHg, two diagonal families" \
                "heart=8/6 mmHg, myocyte and four collagen families" \
+    --xlabel "cylinder=AIM iteration   (0 = thin-wall estimate)" \
     --labels AIM AIM-E --out manuscript/figures/figure2.pdf
 ```
 
@@ -89,6 +90,11 @@ kPa/mm). `docs/data_release.md` lists what `data/` is unpacked from.
 Fig. 2 has moved ahead of that. Its aorta and heart columns come from the runs
 with stiffening fibers, `output/aorta_stiff_aim` and `output/heart_stiff_aim`
 (the same geometries and loads; the stress-free configurations agree with the
-runs above to within 3e-9 and 2e-10 mm). Its cylinder column is still the old
-one-family cylinder, until Latorre's vessel has an AIM run that stores every
-iterate and an equilibration of each.
+runs above to within 3e-9 and 2e-10 mm). Its cylinder column is Latorre's
+vessel on the 96x6x16 mesh: the AIM is `output/cyl_fig2_r06`
+(`scripts/launch_cylinder.sh fig2`, every iterate stored), and
+`cylinder_fig2_ft.json` is `output/cyl_fig2_ft/summary.json`, each iterate
+held at its forward solution and released with the plugin's full tangent
+(`O=output/cyl_fig2_ft EQX="--full-tangent --release-rtol 1e-15"
+scripts/launch_cylinder.sh fig2equil`). A load ramp collapses this cylinder
+at sigma_h, so its column cannot be made the aorta's and heart's way.
