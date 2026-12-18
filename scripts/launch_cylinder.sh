@@ -275,13 +275,32 @@ l2 () {
 }
 
 fig2 () {
-  # Fig. 2's cylinder: l2_r06 again, keeping every iterate so the bottom row
-  # can equilibrate each (mouse_dta.py --equil K).  The AIM is deterministic,
-  # so this repeats l2_r06's 45 iterations exactly.
-  echo "Fig. 2 cylinder, every iterate kept:"
-  local F="--n-steps 40 --exact-pullback --anderson 15"
-  CPUS=16 MEM=32G TIME=8:00:00
-  submit "fig2_r06" $F --n-r 6 --n-theta 96 --n-z 16 --max-iter 45 --store-all
+  # Fig. 2's cylinder (data/ladders/cylinder_planar.json, first run as
+  # output/cyl_planar_deep).  The settings all three columns share:
+  # Anderson 15, beta_max 2, 10 load steps, launch_tight.sh's FEBio
+  # tolerances; the planar end (the default); every iterate kept, then each
+  # equilibrated by hold and release with the full tangent, then collected.
+  # Not COMMON: no prestretch scaling and no Anderson 5.  Before 2026-12-18
+  # this was l2_r06 again with a free end (output/cyl_fig2_r06).
+  echo "Fig. 2 cylinder, every iterate kept and equilibrated:"
+  local TOL="--etol 1e-16 --rtol 1e-15 --min-residual 1e-16 --max-ups 0"
+  local M="--n-r 6 --n-theta 96 --n-z 16 --exact-pullback --n-steps 10"
+  local A E C
+  A=$(sbatch --parsable -p "$PART" -A "$ACCT" -q "$ACCT" \
+      -c 16 --mem=32G -t 4:00:00 -J cy_fig2 -o "$S/cyl_fig2_%j.log" \
+      --wrap "$PRE; $PY scripts/mouse_dta.py --recover --anderson 15 \
+              --beta-max 2 --max-iter 30 --tol 1e-14 --store-all $M $TOL \
+              --out output/cyl_fig2")
+  E=$(sbatch --parsable -p "$PART" -A "$ACCT" -q "$ACCT" \
+      --dependency=afterok:$A --array=1-30 -c 8 --mem=16G -t 4:00:00 \
+      -J cy_fig2_eq -o "$S/cyl_fig2_eq_%A_%a.log" \
+      --wrap "$PRE; $PY scripts/mouse_dta.py --equil \$SLURM_ARRAY_TASK_ID \
+              $M --release-rtol 1e-15 --full-tangent $TOL --out output/cyl_fig2")
+  C=$(sbatch --parsable -p "$PART" -A "$ACCT" -q "$ACCT" \
+      --dependency=afterany:$E -c 1 --mem=8G -t 0:30:00 \
+      -J cy_fig2_col -o "$S/cyl_fig2_col_%j.log" \
+      --wrap "$PRE; $PY scripts/mouse_dta.py --collect --out output/cyl_fig2")
+  echo "  AIM $A, equilibrations $E, collect $C -> output/cyl_fig2/summary.json"
 }
 
 unify () {

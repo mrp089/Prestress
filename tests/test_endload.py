@@ -94,9 +94,9 @@ def test_pressure_is_still_available_for_the_runs_that_used_it():
     assert m.nodal_loads is None
     assert m.pressures == (("end", -SIGMA),)
 
-    m = cylinder_model(mesh, axial_stress=SIGMA)          # nodal by default
+    m = cylinder_model(mesh, axial_stress=SIGMA)          # planar by default
     assert m.pressures == () and m.surfaces == {}
-    assert m.nodal_loads is not None
+    assert m.nodal_loads is not None and m.ties
 
 
 def test_no_axial_stress_means_no_end_load_either_way():
@@ -169,7 +169,7 @@ def test_a_planar_end_ties_every_end_node_and_keeps_the_resultant():
     assert end <= _fixed_dofs(m)[2]
 
     # the other end loads are untouched
-    assert cylinder_model(mesh, axial_stress=SIGMA).ties == ()
+    assert cylinder_model(mesh, axial_stress=SIGMA, end_load="nodal").ties == ()
 
 
 def test_a_planar_end_without_axial_stress_is_still_planar():

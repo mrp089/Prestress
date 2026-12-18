@@ -489,17 +489,21 @@ relative change in the residual between consecutive iterations was computed as
 $c_{k} = |r_{k} - r_{k-1}| / r_{k-1}$. The floor was considered reached when
 $c_{k}$ remained below a stagnation limit $\epsilon_{c} = 0.1$ for two consecutive
 iterations. The configuration of that iteration was taken as the stress-free
-configuration of elastin, $\tens{X}_{e}$. On the cylinder, the residual also
-passed through plateaus far above the floor, at which this criterion is met too
-early, so there the iterations were continued beyond it.
+configuration of elastin, $\tens{X}_{e}$.
 
-For the aorta and the heart, we also measured how far each iterate is from
-mechanobiological equilibrium. Every $\tens{X}^{k}$ was loaded by $\tens{t}$ a
-second time, now with each family held at its homeostatic stress as described
-above. The mixture then settles where a G\&R simulation started from
-$\tens{X}^{k}$ would come to rest under constant loading, and its distance from the imaged
-geometry is the residual $\tens{U}_{\mathrm{G\&R}}$. The test is not possible for
-the cylinder, where this state is unstable.
+We also measured how far each iterate is from mechanobiological equilibrium.
+Every $\tens{X}^{k}$ was loaded by $\tens{t}$ a second time, now with each
+family held at its homeostatic stress as described above. The nodes were first
+held at the solution of the forward problem for $\tens{X}^{k}$, and the forces
+holding them were then released gradually, so that the mixture settles at the
+equilibrium nearest that solution. Its distance from the imaged geometry is the
+residual $\tens{U}_{\mathrm{G\&R}}$. For the aorta and the heart, this is where
+a G\&R simulation started from $\tens{X}^{k}$ would come to rest under constant
+loading. For the cylinder, the equilibrium is unstable: its radius decreases
+when the pressure is raised, and the cylinder loaded from its stress-free state
+comes to rest at another equilibrium, far from the imaged geometry. There,
+$\tens{U}_{\mathrm{G\&R}}$ only measures the distance to the unstable
+equilibrium.
 
 \begin{algorithm}[h]
 \caption{Augmented iterative method, adapted from \cite{ref18} to determine
@@ -556,12 +560,11 @@ et al.\ \cite{ref18}. They showed that the number of iterations required by the
 AIM is virtually independent of this initial value. We therefore used the same
 initial value for all three geometries. Two safeguards were added to the Aitken
 update, neither of which touches the fixed point: $\beta$ was clipped to
-$[0.05, 8]$ ($[0.05, 2]$ for the cylinder), and a trial configuration the solver
+$[0.05, 2]$, and a trial configuration the solver
 could not load was recovered by halving the step and solving again. The Aitken
 update applies a single step size to the whole mesh. On the aorta this alone
 stalled, so the update was additionally mixed over previous iterates by Anderson
-acceleration on the residual vectors. We used the last five iterates for the
-aorta and the heart, and up to fifteen for the cylinder.
+acceleration on the residual vectors, using up to the last fifteen iterates.
 
 \bmhead{Mouse aorta}
 
@@ -573,8 +576,10 @@ the axis, a segment of $l_{ivo} = 1\unit{mm}$ was sufficient. The wall consisted
 elastin, circumferential smooth muscle and four collagen families, of which one
 was circumferential, one axial and two diagonal, at $\pm 29.9^{\circ}$ to the
 axial direction \textit{in vivo}. One end of the segment was held in the axial direction. The other
-end carried the axial force $f$ that tethers the vessel \textit{in vivo}, applied
-as nodal forces of constant magnitude and direction. The pressure
+end was kept planar, its nodes constrained to a common axial displacement, and
+carried the axial force $f$ that tethers the vessel \textit{in vivo}, applied as a
+force of constant magnitude and direction. A free end would deform under the
+force and disturb the state along the whole segment. The pressure
 $P_{cyl} = 13.91\unit{kPa}$ ($104.4\unit{mmHg}$) and the force
 $f = 41.87\unit{mN}$ follow from the published prestretch of elastin, as
 described below.
@@ -922,8 +927,7 @@ carry a stiff elastic support (Fig.~\ref{fig:3}C).
   configuration develops when it is loaded as a constrained mixture and
   allowed to reach mechanobiological equilibrium, plotted against the AIM
   residual of that same iterate. The blue line is the identity: a point on it
-  is a prestress whose residual is the whole of the error. Open symbols mark
-  equilibrations that did not converge, at the state they reached. The red symbols in
+  is a prestress whose residual is the whole of the error. The red symbols in
   the cardiac panel are the idealized left ventricle of Gebauer et al.\
   \cite{ref08}.}
   \label{fig:2}

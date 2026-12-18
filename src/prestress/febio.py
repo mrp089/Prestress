@@ -138,7 +138,7 @@ def end_nodal_forces(mesh: CylinderMesh, axial_stress: float) -> np.ndarray:
 
 
 def cylinder_model(mesh: CylinderMesh, axial_stress: float = 0.0,
-                   end_load: str = "nodal") -> FEModel:
+                   end_load: str = "planar") -> FEModel:
     """The idealised vessel: hexahedra, axis-aligned symmetry constraints.
 
     ``axial_stress`` is the mean axial Cauchy stress carried by the wall at
@@ -152,7 +152,7 @@ def cylinder_model(mesh: CylinderMesh, axial_stress: float = 0.0,
 
     ``end_load`` decides how that tether is applied.
 
-    ``nodal``, the default, hands the end ring dead forces summing to
+    ``nodal`` hands the end ring dead forces summing to
     ``axial_stress`` times the exact annulus.  ``pressure`` is what this did
     first: a follower traction on the end facets, written as a negative
     pressure because FEBio's pressure acts along the inward normal, so a
@@ -174,7 +174,8 @@ def cylinder_model(mesh: CylinderMesh, axial_stress: float = 0.0,
     that annulus is larger than the imaged one by ``1/(G_theta G_r)`` -- a
     factor of about 1.6, not a correction of a third of a per cent.
 
-    ``planar`` is ``nodal`` with the loaded end kept plane: every end node
+    ``planar``, the default since 2026-12-18, is ``nodal`` with the loaded
+    end kept plane: every end node
     moves axially with one leader node, through exact linear constraints,
     and the whole end force acts on the leader (FEBio drops a nodal load on
     a constrained dof).  Radial and circumferential motion stay free.  This
@@ -584,7 +585,8 @@ def _as_model(mesh) -> FEModel:
     if isinstance(mesh, FEModel):
         return mesh
     if hasattr(mesh, "hexes"):
-        return cylinder_model(mesh)
+        # no end load on this path; keep the end as free as it always was
+        return cylinder_model(mesh, end_load="nodal")
     if hasattr(mesh, "wedges"):
         return wall_model(mesh)
     raise TypeError(f"cannot build an FEModel from {type(mesh).__name__}")

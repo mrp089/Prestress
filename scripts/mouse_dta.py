@@ -560,7 +560,7 @@ def report_limit_load(angle_from: str = "axial") -> None:
 
 
 def build(angle_from: str, n_theta: int, n_r: int, n_z: int, length: float,
-          bulk_ratio: float | None = None, end_load: str = "nodal"):
+          bulk_ratio: float | None = None, end_load: str = "planar"):
     """Mesh, model, fiber fields and family dicts for the published mixture."""
     from cylinder_axial import wall_frame
     from prestress.febio import cylinder_model
@@ -677,7 +677,7 @@ def recover(angle_from: str, out: Path, n_theta: int, n_r: int, n_z: int,
             qn_filter: float = 0.0, scale: str | None = None,
             norm: str = "max", jfnk: bool = False, kmax: int = 12,
             max_step: float | None = None,
-            fd_eps: float = 1e-3, end_load: str = "nodal",
+            fd_eps: float = 1e-3, end_load: str = "planar",
             restart: Path | None = None, store_all: bool = False,
             feb_kw: dict | None = None) -> None:
     """The 3D AIM run that recovers Table 1's deposition stretch.
@@ -1009,13 +1009,14 @@ def main() -> None:
                     help="rebuild the fibre pull-back from each iterate")
     ap.add_argument("--bulk-ratio", type=float, default=None,
                     help="K / c_e; default 1000 (see build)")
-    ap.add_argument("--end-load", choices=("nodal", "pressure", "planar"),
-                    default="nodal",
-                    help="how the axial tether is applied; 'pressure' is the "
-                         "follower traction used before 2026-12-16, kept to "
-                         "reproduce those runs; 'planar' is 'nodal' with the "
-                         "loaded end kept plane (see cylinder_model). Give "
-                         "the same value to --recover and --equil")
+    ap.add_argument("--end-load", choices=("planar", "nodal", "pressure"),
+                    default="planar",
+                    help="how the axial tether is applied: dead nodal forces "
+                         "on an end kept plane (the default since "
+                         "2026-12-18), on a free end ('nodal', the runs "
+                         "before that), or a follower traction ('pressure', "
+                         "before 2026-12-16); see cylinder_model. Give the "
+                         "same value to --recover and --equil")
     ap.add_argument("--constitutive", action="store_true",
                     help="carry the families as Fung fibres at their "
                          "deposition stretch instead of at prescribed "

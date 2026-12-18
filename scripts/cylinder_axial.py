@@ -203,7 +203,7 @@ def run_one(mat, geo, axial_stress, angle_deg, workdir, max_iter, n_steps,
         # unloaded model is the one with no end load at all -- this is the
         # configuration the crossover test measures the in vivo stretch
         # against.
-        free = cylinder_model(mesh, axial_stress=0.0)
+        free = cylinder_model(mesh, axial_stress=0.0, end_load="nodal")
         J_ref, lam_o = mbe_reference_maps(model, X, x_ivo, fibers)
         d = workdir / "unloaded"
         d.mkdir(parents=True, exist_ok=True)

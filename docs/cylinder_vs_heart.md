@@ -73,11 +73,15 @@ sections 1-4 keep the night's reasoning as it was found.
    estimate: from the image its AIM fails, because its reference lies
    about half the radius away.
 
-What I would change, for you to decide: give the cylinder the planar end
-(one line in `cylinder_model`, already in the code as an option), redraw
-Fig. 2 from the planar ladder, and reword the Methods sentence on the
-cylinder's G&R test (point 3). The draft figure and the numbers are in
-section 5.
+Adopted on 18 December: the planar end is the default of
+`cylinder_model` and `mouse_dta.py`; Fig. 2 is redrawn from the three
+common-settings ladders; the Methods describe the planar end, the common
+AIM settings (beta in [0.05, 2], up to 15 Anderson iterates), the hold and
+release, and why the cylinder's U_G&R measures the distance to an unstable
+equilibrium. Still to do: the cylinder's other results (Figs. 3-5, the
+analytical comparison, the mesh study at n_r = 12) come from free-end runs,
+and the Results and Discussion text has not been updated. The figure and
+the numbers are in section 5.
 
 With the tangent fixed and the free end, Fig. 2's committed cylinder column
 (9e2e40f) shows 42 of 45 mass-balance equilibrations converging, at 16-235x
@@ -408,28 +412,20 @@ and the recovered det G_e, which with the free end moves between 1.007 and
 n_r = 12 level was still running at the time of writing (`cyl_l2p_r12`,
 about 10 min per iterate, due around noon).
 
-What adopting it would change:
-
-- `cylinder_model`'s default end load to `planar` (and `--end-load` in
-  `mouse_dta.py`), and the cylinder's Fig. 2 ladder and mesh study rerun
-  with it. The draft figure below uses the planar ladder; the mesh study's
-  table changes in the third digit.
-- Methods, cylinder set-up: "One end of the segment was held in the axial
-  direction. The other end carried the axial force f ..." would read
-  something like "... The other end was kept planar and carried the axial
-  force f ...".
-- Methods, the G&R test: "The test is not possible for the cylinder, where
-  this state is unstable" is no longer right as written. The test runs;
-  its equilibrium is unstable. The test is also described as a reload,
-  which is the ramp; all three now use the hold and release.
+Adopted (18 December): `planar` is the default end load of
+`cylinder_model` and `mouse_dta.py` (`nodal` and `pressure` remain for old
+runs, and `_as_model` and the unloaded model in `cylinder_axial.py` keep a
+free end because they carry no axial load). `launch_cylinder.sh fig2`
+reproduces the ladder below. The Methods now describe the planar end, the
+hold and release for all three, and the cylinder's unstable equilibrium.
 
 ![](fig2_draft_planar.png)
 
-Draft of Fig. 2 with the common settings, drawn with the README's recipe:
+Fig. 2 with the common settings, as adopted on 18 December
+(`manuscript/figures/figure2.pdf`, recipe in `manuscript/README.md`):
 cylinder with the planar end (`data/ladders/cylinder_planar.json`, from
-`cyl_planar_deep`, first 23 iterates), aorta `aorta_common.json` (36),
-heart `heart_common.json` (15). Every marker is a converged release. Not
-written to `manuscript/figures/`.
+`cyl_planar_deep`, all 30 iterates), aorta `aorta_common.json` (40), heart
+`heart_common.json` (15). Every marker is a converged release.
 
 ## Settings that differed
 

@@ -59,9 +59,9 @@ by the scripts the root `Makefile` drives:
 ```bash
 python scripts/plot_convergence.py --root data --no-suptitle --font-scale 1.6 \
     --cases cylinder aorta heart \
-    --ladder cylinder=ladders/cylinder_fig2_ft.json \
-             aorta=ladders/aorta_stiff_aim_e.json heart=ladders/heart_stiff_aim_e.json \
-    --max-iteration cylinder=44 aorta=39 heart=14 \
+    --ladder cylinder=ladders/cylinder_planar.json \
+             aorta=ladders/aorta_common.json heart=ladders/heart_common.json \
+    --max-iteration cylinder=29 aorta=39 heart=14 \
     --title cylinder=Cylinder aorta=Aorta heart=Heart \
     --subtitle "cylinder=104 mmHg, smooth muscle and four collagen families" \
                "aorta=130 mmHg, two diagonal families" \
