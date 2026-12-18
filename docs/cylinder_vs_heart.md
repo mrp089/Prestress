@@ -422,7 +422,9 @@ n_r = 12 level (`cyl_l2p_r12`, job 37611248, done 18 December at 11:41)
 stopped at 9.7e-12 mm after 30 iterations (lowest 6.4e-12 at 26), with no
 drift between its kept iterates. Its e_X is 1.085 times that of the exact
 positions sampled at the nodes, as on every planar level; with the free
-end the ratio had fallen to 1.04 at n_r = 12.
+end the ratio had fallen to 1.04 at n_r = 12. The manuscript's verification figure
+(Fig. 2B) and Table 2 now draw these five planar levels; until then they
+showed the free-end runs at n_r = 3 to 8.
 
 Adopted (18 December): `planar` is the default end load of
 `cylinder_model` and `mouse_dta.py` (`nodal` and `pressure` remain for old

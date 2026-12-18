@@ -693,8 +693,8 @@ force $F = 41.87\unit{mN}$ follow from the published prestretch of elastin
 
 The mesh was refined in all three directions together, with $n_{r}$ eight-node
 hexahedral elements through the wall, $16\,n_{r}$ around the circumference and about
-$\frac{8}{3}\,n_{r}$ along the axis. We used $n_{r} = 3$, $4$, $6$ and $8$, which gave
-between $1152$ and $21504$ elements. Figures~\ref{fig:3} to \ref{fig:6} show
+$\frac{8}{3}\,n_{r}$ along the axis. We used $n_{r} = 3$, $4$, $6$, $8$ and $12$, which gave
+between $1152$ and $73728$ elements. Figures~\ref{fig:3} to \ref{fig:6} show
 $n_{r} = 6$. The iteration was started from the thin-wall solution
 (Section~\ref{sec:analytic}) instead of from the imaged geometry. The elastin of this
 vessel is stretched to almost twice its unloaded circumference, so the imaged
@@ -935,15 +935,15 @@ $10.21\unit{kPa}$ at their pressure, equal to the published value.
 In the thick wall, the circumferential prestretch of elastin falls from $2.23$ at the
 lumen to $1.66$ at the adventitia (Fig.~\ref{fig:2}A), although the stress of the
 fibers is uniform. The AIM recovered this profile. Averaged over the cross section,
-its prestretch was $1.894$, $0.3\%$ below the published $1.90$. Two effects of opposite
+its prestretch was $1.893$, $0.3\%$ below the published $1.90$. Two effects of opposite
 sign explain this difference. Resolving the thickness lowers the mean by $0.62\%$, and
 the finite penalty parameter $K$ raises it by $0.27\%$.
 
 The error of the AIM relative to the thick-wall solution decreased with the element
-size at the expected rates (Fig.~\ref{fig:2}B). Between $n_{r} = 3$ and $8$, the error
-of the stress-free positions, $\mathcal{E}_{X}$, fell from $0.80\%$ to $0.11\%$ with an
+size at the expected rates (Fig.~\ref{fig:2}B). Between $n_{r} = 3$ and $12$, the error
+of the stress-free positions, $\mathcal{E}_{X}$, fell from $0.80\%$ to $0.050\%$ with an
 order of $2.0$, and the error of the prestretch, $\mathcal{E}_{G}$, from $4.8\%$ to
-$1.8\%$ with an order of $1.0$. Both were within $8\%$ of the error that remains when
+$1.2\%$ with an order of $1.0$. Both were within $9\%$ of the error that remains when
 the exact positions are assigned to the nodes. The AIM therefore adds little to the
 error of the mesh. On the mesh of Figs.~\ref{fig:3} to \ref{fig:6} ($n_{r} = 6$), the
 errors were $0.20\%$ and $2.35\%$.
@@ -955,7 +955,7 @@ errors were $0.20\%$ and $2.35\%$.
   thin-wall row derives these from the same two prestretches. The nearly incompressible
   wall has the penalty
   parameter $K = 1000\,c^{e}$ of the finite element model. For the AIM, the values are
-  those of the mesh with $n_{r} = 8$.}
+  those of the mesh with $n_{r} = 12$.}
   \label{tab:verification}
   \small
   \begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lccccccc@{}}
@@ -971,7 +971,7 @@ errors were $0.20\%$ and $2.35\%$.
                                      & $1.888$ & $2.219$ & $1.660$ & $1.617$ & $0.2916$ & $0.1223$ & $0.619$ \\
     Thick wall, nearly incompressible (Eq.~\ref{eq:thick})
                                      & $1.893$ & $2.227$ & $1.663$ & $1.621$ & $0.2905$ & $0.1225$ & $0.617$ \\
-    AIM                              & $1.894$ & $2.227$ & $1.663$ & $1.622$ & $0.2905$ & $0.1226$ & $0.617$ \\
+    AIM                              & $1.893$ & $2.227$ & $1.663$ & $1.621$ & $0.2905$ & $0.1225$ & $0.617$ \\
     \bottomrule
   \end{tabular*}
 \end{table}
@@ -982,7 +982,7 @@ errors were $0.20\%$ and $2.35\%$.
   \caption{Verification of the AIM on the mouse aorta. (\textbf{A}) Circumferential
   prestretch of elastin, $\lambda_{\theta}^{e}$, over the distance from the lumen: the
   thin-wall solution (Eq.~\ref{eq:14}), the nearly incompressible thick-wall solution
-  (Eq.~\ref{eq:thick}) and the AIM at the nodes of the mesh with $n_{r} = 8$ elements
+  (Eq.~\ref{eq:thick}) and the AIM at the nodes of the mesh with $n_{r} = 12$ elements
   through the wall. (\textbf{B}) Relative errors of the stress-free positions,
   $\mathcal{E}_{X}$, and of the prestretch, $\mathcal{E}_{G}$ (Eq.~\ref{eq:error}),
   against $n_{r}$. The blue lines have the slopes expected for linear elements,
@@ -1246,7 +1246,7 @@ demonstrate that it is not confined to vessels.
 
 A small residual shows that the iteration has converged, but not that it has converged
 to the right configuration. The cylinder allowed us to test this. On the finest mesh,
-the stress-free positions deviated from the thick-wall solution by $0.11\%$ of the
+the stress-free positions deviated from the thick-wall solution by $0.050\%$ of the
 prestress displacement, and the deviation decreased at the rate expected for the
 elements. The thin-wall solution of Latorre and Humphrey \cite{ref13} gave the mean
 prestretch to within $0.4\%$. It cannot represent the gradient of the prestretch through the wall, which arises because the

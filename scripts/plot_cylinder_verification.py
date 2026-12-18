@@ -155,7 +155,9 @@ def draw(d: dict, out: Path, png: bool, update_panel: bool = True) -> None:
     b.set_xticklabels([f"{int(v)}" for v in n])
     b.xaxis.set_minor_locator(NullLocator())
     b.set_xlim(n[0] / 1.12, n[-1] * 1.12)
-    b.set_ylim(0.05, 12)
+    # room below the finest E_X for its slope line and label
+    lo = 100 * min(m["e_X"] for m in d["meshes"])
+    b.set_ylim(min(0.05, 0.4 * lo), 12)
     b.legend(loc="lower left", **kw)
 
     style = {"Aitken": dict(color=RED, ls="--"),

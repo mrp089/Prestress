@@ -91,6 +91,15 @@ python scripts/plot_convergence.py --root data --no-suptitle --font-scale 1.6 \
     --labels AIM AIM-E --out manuscript/figures/figure3.pdf
 ```
 
+`figure2.json` holds the mesh study of the cylinder with the planar loaded
+end, `cyl_l2p_r03` to `cyl_l2p_r12` (n_r = 3, 4, 6, 8, 12; run on bouchet from
+`~/repos/Prestress-l2`). Only each run's `X_e.npz` is read; with those copied
+to `output/cyl_l2p_rNN/`, `plot_cylinder_verification.py --mesh
+output/cyl_l2p_r{03,04,06,08,12} --no-update-panel` rebuilds the meshes and
+the analytical part. Panel A and Table 2 take the finest mesh. The file's
+`updates` (panel C, not in the paper) were carried over from the earlier
+version of the file.
+
 Figures 1, 2, 3, 4 and 6 are vector; figures 4 and 5 carry a volume rendering
 inside them, which stays raster. The `figure5*` panels carry no text at all and are
 labelled by the LaTeX tabular that lays them out.
