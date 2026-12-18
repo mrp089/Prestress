@@ -948,12 +948,12 @@ carry a stiff elastic support (Fig.~\ref{fig:3}C).
   $\tens{x}$ for (\textbf{A}) the cylinder, (\textbf{B}) the aorta and
   (\textbf{C}) the heart, each with its own scale. The scale is clipped just
   above the $99$th percentile and the arrow marks where it is clipped; the
-  maxima are $0.098\unit{mm}$, $3.64\unit{mm}$ and $1.40\unit{mm}$. This
+  maxima are $0.524\unit{mm}$, $3.64\unit{mm}$ and $1.40\unit{mm}$. This
   is the prestress, not the residual of Fig.~\ref{fig:2}, and it does not go
   to zero with the iteration. The gradient along the cylinder is not a
-  gradient of prestretch: its prestretch is uniform, and
-  $\left\|\tens{u}\right\|$ is that uniform stretch integrated from the
-  symmetry plane at the bottom, which is the one place the wall cannot move
+  gradient of prestretch, which does not vary along its axis: the axial part
+  of $\tens{u}$ is the uniform axial prestretch integrated from the symmetry
+  plane at the bottom, which is the one place the wall cannot move
   axially.}
   \label{fig:3}
 \end{figure}
@@ -996,10 +996,11 @@ stretches is unchanged.
   \setlength{\tabcolsep}{10pt}
   \begin{tabular}{@{}cccc@{}}
     & $\lambda_{1}^{e}$ & $\lambda_{2}^{e}$ & $\lambda_{3}^{e}$ \\
-    \parbox[b][2.1in][c]{1.6em}{\centering\rotatebox{90}{Cylinder}}
-      & \includegraphics[height=2.1in]{figures/figure4a1.png}
-      & \includegraphics[height=2.1in]{figures/figure4a2.png}
-      & \includegraphics[height=2.1in]{figures/figure4a3.png} \\
+    % the cylinder is wider than it is tall, so its row is set by width
+    \parbox[b][1.24in][c]{1.6em}{\centering\rotatebox{90}{Cylinder}}
+      & \includegraphics[width=1.7in]{figures/figure4a1.png}
+      & \includegraphics[width=1.7in]{figures/figure4a2.png}
+      & \includegraphics[width=1.7in]{figures/figure4a3.png} \\
     \parbox[b][2.1in][c]{1.6em}{\centering\rotatebox{90}{Aorta}}
       & \includegraphics[height=2.1in]{figures/figure4b1.png}
       & \includegraphics[height=2.1in]{figures/figure4b2.png}
@@ -1033,10 +1034,12 @@ stretches is unchanged.
   \caption{Histograms of the first (left), second (middle) and third (right)
   principal stretch ($\lambda_{1}^{e}$, $\lambda_{2}^{e}$ and
   $\lambda_{3}^{e}$) of the elastin prestretch $\tens{G}_{e}$ at all
-  $1\,262\,884$ integration points of the cylinder (top), the aortic geometry
+  $1\,304\,356$ integration points of the cylinder (top), the aortic geometry
   (middle) and the myocardium (bottom); bin width $0.002$, counts on a
   logarithmic scale. The stretch axes of the three columns cover different
-  ranges of the same width. The solid red line marks a stretch of $1$, at
+  ranges of the same width. The cylinder has axes of its own, because its
+  elastin is stretched far more. Its prestretch varies only through the wall,
+  so each of its spikes is one of the twelve layers of integration points. The solid red line marks a stretch of $1$, at
   which elastin is neither stretched nor compressed, and the dotted blue line
   the median.}
   \label{fig:5}

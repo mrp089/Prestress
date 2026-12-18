@@ -27,11 +27,23 @@ from pathlib import Path
 
 # published path -> source, relative to the repository root
 CONTENTS = {
-    # The cylinder at c_e = 260 kPa, which is the run behind its ladder, its
-    # prestretch histogram and Figs. 3A and 4A.  The c_e = 1000 kPa field that
-    # used to be published here is kept beside it: Table 1 quotes 1000 kPa,
-    # and the two answer different questions (docs/corrections.md Sec. 1).
-    "vtu/cylinder.vtu": "output/cyl_v3_aim_e/fig_prestress_cylinder.vtu",
+    # Latorre's vessel with the planar end, iterate 23 of cyl_planar_deep:
+    # the run behind Fig. 2's cylinder column, its prestretch histogram and
+    # Figs. 3A and 4A since 18 December 2026.  aim/cylinder_planar/ holds
+    # every iterate and the run's recover.json, from which
+    # visualize_prestress.py --case cylinder --npz rebuilds the field.
+    "vtu/cylinder.vtu": "output/cyl_planar_deep/fig_prestress_cylinder.vtu",
+    "aim/cylinder_planar/iterates.npz": "output/cyl_planar_deep/iterates.npz",
+    "aim/cylinder_planar/recover.json": "output/cyl_planar_deep/recover.json",
+    "prestretch_cylinder.npz": "output/prestretch_cylinder_planar.npz",
+    "ladders/cylinder_planar.json": "output/cyl_planar_deep/summary.json",
+    "ladders/aorta_common.json": "output/aorta_a15b2/summary.json",
+    "ladders/heart_common.json": "output/heart_a15b2/summary.json",
+    # The cylinder at c_e = 260 kPa, which the figures showed before, and
+    # the c_e = 1000 kPa field published before that: Table 1 quoted
+    # 1000 kPa, and the two answer different questions
+    # (docs/corrections.md Sec. 1).
+    "vtu/cylinder_ce260.vtu": "output/cyl_v3_aim_e/fig_prestress_cylinder.vtu",
     "vtu/cylinder_ce1000.vtu": "output/cylinder/fig_prestress_cylinder.vtu",
     # The aorta is published from the 130 mmHg AIM-E run, the same one the
     # ladder below and Figs. 3B, 4 (bottom) and 5 (bottom) come from.  The
@@ -75,7 +87,7 @@ CONTENTS = {
     "ladders/loose/heart_aim_e.json": "output/heart_v2/summary.json",
     # the principal stretches of G_e at every integration point, which is
     # what prestretch_hist.py replays; it looks for them under the root
-    "prestretch_cylinder.npz": "output/prestretch_cylinder.npz",
+    "prestretch_cylinder_ce260.npz": "output/prestretch_cylinder.npz",
     "prestretch_aorta.npz": "output/prestretch_aorta.npz",
     "prestretch_heart.npz": "output/prestretch_heart.npz",
     # the earlier ladders the figures no longer use, kept because

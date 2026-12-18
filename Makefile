@@ -52,7 +52,7 @@ figures:
 			  aorta=ladders/aorta_p130_aim_e.json \
 			  heart=ladders/heart_aim_e.json \
 		--out $(FIGDIR)/variants.pdf --png
-	$(PYTHON) scripts/prestretch_hist.py --root $(DATA) \
+	$(PYTHON) scripts/prestretch_hist.py --root $(DATA) --own-axes cylinder \
 		--out-fig $(FIGDIR)/prestretch.pdf --png
 	$(PYTHON) scripts/plot_convergence.py --root $(DATA) --bare \
 		$(MAXIT) $(FONTSC) \

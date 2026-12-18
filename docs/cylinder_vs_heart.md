@@ -78,10 +78,14 @@ Adopted on 18 December: the planar end is the default of
 common-settings ladders; the Methods describe the planar end, the common
 AIM settings (beta in [0.05, 2], up to 15 Anderson iterates), the hold and
 release, and why the cylinder's U_G&R measures the distance to an unstable
-equilibrium. Still to do: the cylinder's other results (Figs. 3-5, the
-analytical comparison, the mesh study at n_r = 12) come from free-end runs,
-and the Results and Discussion text has not been updated. The figure and
-the numbers are in section 5.
+equilibrium. Figs. 3A, 4 (top) and 5 (top) now show iterate 23 of the same
+planar run, where the floor criterion stops; until then they showed the older
+c_e = 260 kPa cylinder, not Latorre's vessel. The derivations
+(`docs/derivations/cylinder.tex`, "Results for the vessel") carry the
+planar run's unloaded wall against the thin and thick solutions, and the
+mesh study's planar rows. Still to do: the n_r = 12 planar level (running),
+and the Results and Discussion text, which still describes the older
+cylinder. The figure and the numbers are in section 5.
 
 With the tangent fixed and the free end, Fig. 2's committed cylinder column
 (9e2e40f) shows 42 of 45 mass-balance equilibrations converging, at 16-235x

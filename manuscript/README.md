@@ -54,7 +54,7 @@ by the scripts the root `Makefile` drives:
 |---|---|
 | `figure2.pdf` | `scripts/plot_convergence.py`, in full below |
 | `figure3{a,b,c}.pdf`, `figure4{a,b,c}{1,2,3}.png` | `scripts/visualize_prestress.py --from-vtu data/vtu/{cylinder,aorta,heart}.vtu` |
-| `figure5.pdf` | `scripts/prestretch_hist.py --root data --cases cylinder aorta heart --no-suptitle --font-scale 2.6 --title cylinder=Cylinder aorta=Aorta heart=Heart` |
+| `figure5.pdf` | `scripts/prestretch_hist.py --root data --cases cylinder aorta heart --own-axes cylinder --no-suptitle --font-scale 2.6 --title cylinder=Cylinder aorta=Aorta heart=Heart` |
 
 ```bash
 python scripts/plot_convergence.py --root data --no-suptitle --font-scale 1.6 \
@@ -81,20 +81,27 @@ the bar's numerals match the caption's. The panel is written at exactly
 `--panel-height` inches, which has to equal the height the `\includegraphics`
 asks for (2.5 in), or the type is scaled off its 9 pt on the page.
 
-All panels of one geometry come from one run: the cylinder from
-`output/cyl_v3_aim_e` (120 mmHg, `c_e = 260` kPa, see `docs/corrections.md`
-Sec. 1), the aorta from `output/aorta_k1_p130_tight` (130 mmHg, `k = 1`
-kPa/mm, uniform 1.4 mm surface mesh), the heart from `output/heart_tight` (diastatic pressures, `k = 2`
-kPa/mm). `docs/data_release.md` lists what `data/` is unpacked from.
+The cylinder is Latorre's vessel on the 96x6x16 mesh with the planar loaded
+end, one run for all its panels: `output/cyl_planar_deep`, archived as
+`data/aim/cylinder_planar/` (every AIM iterate and the run's `recover.json`).
+Fig. 2 equilibrates each iterate (`ladders/cylinder_planar.json`); Figs. 3A,
+4 (top) and 5 (top) show iterate 23, where the floor criterion stops.
+`vtu/cylinder.vtu` is written by `scripts/visualize_prestress.py --case
+cylinder --npz data/aim/cylinder_planar`, and `prestretch_cylinder.npz` by
+`scripts/prestretch_hist.py --extract cylinder --ladder
+data/aim/cylinder_planar`. `scripts/launch_cylinder.sh fig2` reruns the whole
+column with the code's planar end. `cyl_planar_deep` ran the same settings
+through a wrapper that tied the end, so its `recover.json` says `end_load:
+nodal`; the in-code planar end reproduces it (`docs/cylinder_vs_heart.md`,
+section 5). The older cylinder (`output/cyl_v3_aim_e`, 120 mmHg, `c_e = 260`
+kPa, see `docs/corrections.md` Sec. 1) is archived as
+`vtu/cylinder_ce260.vtu` and `prestretch_cylinder_ce260.npz`.
 
-Fig. 2 has moved ahead of that. Its aorta and heart columns come from the runs
-with stiffening fibers, `output/aorta_stiff_aim` and `output/heart_stiff_aim`
-(the same geometries and loads; the stress-free configurations agree with the
-runs above to within 3e-9 and 2e-10 mm). Its cylinder column is Latorre's
-vessel on the 96x6x16 mesh: the AIM is `output/cyl_fig2_r06`
-(`scripts/launch_cylinder.sh fig2`, every iterate stored), and
-`cylinder_fig2_ft.json` is `output/cyl_fig2_ft/summary.json`, each iterate
-held at its forward solution and released with the plugin's full tangent
-(`O=output/cyl_fig2_ft EQX="--full-tangent --release-rtol 1e-15"
-scripts/launch_cylinder.sh fig2equil`). A load ramp collapses this cylinder
-at sigma_h, so its column cannot be made the aorta's and heart's way.
+The aorta panels of Figs. 3-5 come from `output/aorta_k1_p130_tight` (130
+mmHg, `k = 1` kPa/mm, uniform 1.4 mm surface mesh), the heart's from
+`output/heart_tight` (diastatic pressures, `k = 2` kPa/mm). Fig. 2's aorta and
+heart columns (`ladders/aorta_common.json`, `ladders/heart_common.json`) come
+from `aorta_a15b2` and `heart_a15b2`: the runs with stiffening fibers
+(`aorta_stiff_aim`, `heart_stiff_aim`, whose stress-free configurations agree
+with the runs above to within 3e-9 and 2e-10 mm), repeated with the common AIM
+settings. `docs/data_release.md` lists what `data/` is unpacked from.

@@ -897,6 +897,44 @@ def save_iterates(path: Path, res: dict, configs) -> None:
                         **{f"X{k:03d}": configs[k - 1] for k in keep})
 
 
+def floor_iterate(residual, eps_c: float = 0.1) -> int:
+    """The iterate the manuscript's floor criterion stops at, counted from 1.
+
+    The relative change of the residual below ``eps_c`` twice running, as in
+    ``run_aim``; the last iterate if that never happens.
+    """
+    r = [float(v) for v in residual]
+    for j in range(2, len(r)):
+        if (abs(r[j] - r[j - 1]) < eps_c * r[j - 1]
+                and abs(r[j - 1] - r[j - 2]) < eps_c * r[j - 2]):
+            return j + 1
+    return len(r)
+
+
+def load_run(run, k: int | None = None):
+    """``(X, x, elements, elem_type, k)`` of one iterate of a stored run.
+
+    ``run`` is the folder of a ``--recover --store-all`` run; the mesh is
+    rebuilt from its ``recover.json``, so nothing but FEBio-free Python is
+    needed.  ``k`` counts as the ladder does, from 1 for the starting
+    configuration (Fig. 2 draws it at 0); by default the iterate the floor
+    criterion stops at.
+    """
+    from prestress.ladder import iterates_file
+
+    run = Path(run)
+    meta = json.loads((run / "recover.json").read_text())
+    m = meta["mesh"]
+    *_, mesh, model, _, _, _, _ = build(meta["closure"]["angle_from"],
+                                        m["n_theta"], m["n_r"], m["n_z"],
+                                        m["length"], meta.get("bulk_ratio"),
+                                        "nodal")
+    z = np.load(iterates_file(run))
+    if k is None:
+        k = floor_iterate(z["residual"])
+    return z[f"X{k:03d}"], mesh.nodes, model.elements, model.elem_type, k
+
+
 def last_iterate(path) -> np.ndarray:
     """``X_e`` of an earlier run: its folder, or the .npz itself."""
     path = Path(path)
