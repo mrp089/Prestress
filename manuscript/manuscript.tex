@@ -1115,18 +1115,24 @@ applicability to complex geometries, and to a four-chamber heart, to
 demonstrate that it is not confined to vessels.
 
 The AIM converged for all three geometries, but the convergence behavior
-differed between them. For the cylinder, the residual decreased steeply from
-the order of $\mathcal{O}\left(10^{-1}\right)\unit{mm}$ to
-$\mathcal{O}\left(10^{-12}\right)\unit{mm}$, and the heart behaved likewise,
-from $\mathcal{O}\left(10^{0}\right)\unit{mm}$ to
-$\mathcal{O}\left(10^{-10}\right)\unit{mm}$, whereas the aorta required about
-three times as many iterations to decrease from the order of
+differed between them. The residual of the heart decreased from the order of
+$\mathcal{O}\left(10^{0}\right)\unit{mm}$ to
+$\mathcal{O}\left(10^{-10}\right)\unit{mm}$ in $13$ iterations. The cylinder
+started from the thin-walled estimate at
+$\mathcal{O}\left(10^{-3}\right)\unit{mm}$ and reached
+$\mathcal{O}\left(10^{-12}\right)\unit{mm}$ in $20$ iterations. The aorta
+required $34$ iterations to decrease from
 $\mathcal{O}\left(10^{0}\right)\unit{mm}$ to
 $\mathcal{O}\left(10^{-9}\right)\unit{mm}$. This difference could be explained
 by the geometry. In the cylinder, the deformation between the stress-free and
-the \textit{in vivo} configuration is nearly uniform, whereas, in the aorta, the
-curvature of the arch and the supra-aortic branches lead to a non-uniform
-deformation, which takes more iterations to correct. Each of the three
+the \textit{in vivo} configuration does not vary along the axis or around the
+circumference, whereas, in the aorta, the curvature of the arch and the
+supra-aortic branches lead to a deformation that varies in every direction,
+which takes more iterations to correct. The cylinder in turn needed more
+iterations per decade than the heart. Its collagen is several times stiffer
+than its elastin, so a forward solve shows only a fraction of the error in the
+stress-free configuration (Fig.~\ref{fig:2}, bottom), and each update corrects
+correspondingly less of it. Each of the three
 settled at the precision of the reported nodal positions, so the floor is not
 a property of the iteration and the three values are not comparable with one
 another.
@@ -1140,32 +1146,40 @@ dissection \cite{ref18}. Gebauer et al.\ \cite{ref08}, who used the generalized
 prestressing algorithm for an idealized left ventricle, investigated tolerances
 down to $0.001\unit{mm}$. It should, however, be noted that in these studies,
 the iterations were terminated at a tolerance chosen \textit{a priori}. In
-addition, for the cylinder case, the elastin stretches obtained with the AIM
-were in good agreement with the analytical solution, with deviations below
-$1\%$.
+addition, the unloaded dimensions of the cylinder agreed with the thick-walled
+analytical solution to within $0.1\%$. Its elastin prestretch agreed with the
+thin-walled values published by Latorre and Humphrey to within
+$1.6\%$, a difference explained by the thickness of the unloaded wall.
 
 The lower residuals obtained in our simulations resulted from continuing the
 iterations until the residual no longer decreased substantially. The number of
 iterations required for convergence was comparable to that of the prestressing
 algorithm recently proposed by Yousefi and Avril \cite{ref15}, which was also
 applied to an idealized cylinder and a patient-specific aorta. For their
-cylinder, the residual reached a minimum within $20$ iterations, compared with
-$11$ iterations for our cylinder. For their patient-specific aorta, $80$
-iterations were performed, compared with $36$ iterations for our aorta; the
-heart, which is not part of their study, took $11$. In both studies, the patient-specific geometry thus required considerably more
-iterations than the idealized cylinder. Yousefi and Avril observed a
-non-monotonic decrease of the residual in the aorta, which they attributed to
-the curvature of the inner arch. In our aorta, the single rise of $9\%$ was the
-only departure from a monotonic decrease before the residual settled.
+cylinder, the residual reached a minimum within $20$ iterations, and so did the
+residual of ours. For their patient-specific aorta, $80$ iterations were
+performed, compared with $34$ iterations for our aorta; the heart, which is not
+part of their study, took $13$. In both studies, the patient-specific aorta
+thus required more iterations than the idealized cylinder. Yousefi and Avril
+observed a non-monotonic decrease of the residual in the aorta, which they
+attributed to the curvature of the inner arch. Our aorta decreased
+monotonically until the residual settled. The only rise before the floor, of
+$72\%$, occurred in the cylinder, one iteration before the residual dropped by
+more than two orders of magnitude.
 
 The residual such an algorithm reports is only as informative as the operator
 that produced it. Because the fiber stresses here are carried along the
 directions the deformation gives them and integrated over the deformed volume,
 the operator that is iterated is the one that defines mechanobiological
-equilibrium. Figure~\ref{fig:2} measures the consequence: the displacement a
-G\&R simulation would develop from each converged configuration falls with the
-AIM residual over eleven decades, so the residual is the whole of the error
-and not a statement about the iteration alone. Had the fiber contribution been
+equilibrium. Figure~\ref{fig:2} measures the consequence. For the aorta and
+the heart, the displacement a G\&R simulation would develop from each iterate
+falls with the AIM residual over nine and ten decades, so the residual is the
+whole of the error and not a statement about the iteration alone. For the
+cylinder, the distance to mechanobiological equilibrium also falls with the
+AIM residual, but is up to $19$ times larger, because the residual is measured
+with fibers that stiffen and the equilibrium with fibers that do not. A
+tolerance on the residual then bounds the distance to equilibrium only up to
+that factor. Had the fiber contribution been
 assembled once, on the imaged geometry and with the directions as deposited,
 the iteration would still converge in its own norm, but its fixed point would
 be an equilibrium of that load case rather than of the mixture. A residual of
@@ -1182,8 +1196,8 @@ and it does not matter whether that implementation is commercial or
 open-source.
 
 The three examples in this study differed not only in geometry, but also in
-the composition of the tissue. The cylinder consisted of elastin and a single
-circumferential fiber family, the aorta of elastin and two diagonal fiber
+the composition of the tissue. The cylinder consisted of elastin, circumferential
+smooth muscle and four collagen families, the aorta of elastin and two diagonal fiber
 families, and the myocardium of elastin, a myocyte family and four collagen
 families. This goes on to show that the method is not restricted to tissue
 compositions. Since the stresses of the constituents that turn over
@@ -1203,10 +1217,10 @@ Instead, it results from the growth and deformation of the tissue after elastin
 was deposited, and therefore depends on the geometry and loading of the tissue
 \cite{ref08,ref15}. As a consequence, the elastin prestretch is generally
 heterogeneous and cannot be prescribed \textit{a priori}. Our results confirm
-this. In the cylinder, the elastin prestretch was nearly uniform, with only a
-small variation in the circumferential stretch through the wall thickness. In
-the aorta, in contrast, both the magnitude and the direction of the principal
-stretches varied considerably throughout the wall. Gebauer et al.\ \cite{ref08}
+this. Even in the cylinder, whose geometry and loads do not vary along the
+axis, the circumferential prestretch of elastin fell from $2.23$ at the lumen
+to $1.66$ at the adventitia. In the aorta, the direction of the principal
+stretches varied throughout the wall as well as their magnitude. Gebauer et al.\ \cite{ref08}
 similarly found a heterogeneous elastin prestretch in an idealized left
 ventricle, with the largest stretches at the endocardium. Prescribing a uniform
 elastin prestretch would therefore not result in mechanical equilibrium with the
