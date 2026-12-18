@@ -83,9 +83,11 @@ planar run, where the floor criterion stops; until then they showed the older
 c_e = 260 kPa cylinder, not Latorre's vessel. The derivations
 (`docs/derivations/cylinder.tex`, "Results for the vessel") carry the
 planar run's unloaded wall against the thin and thick solutions, and the
-mesh study's planar rows. Still to do: the n_r = 12 planar level (running),
-and the Results and Discussion text, which still describes the older
-cylinder. The figure and the numbers are in section 5.
+mesh study's planar rows. The Results were rewritten for Latorre's vessel the same day. Still to do:
+the n_r = 12 planar level (running), and the Discussion, which still
+describes the older cylinder (its iteration counts, "nearly uniform"
+prestretch, single fiber family, "deviations below 1%", and the G&R
+residual tracking the AIM residual "over eleven decades"). The figure and the numbers are in section 5.
 
 With the tangent fixed and the free end, Fig. 2's committed cylinder column
 (9e2e40f) shows 42 of 45 mass-balance equilibrations converging, at 16-235x

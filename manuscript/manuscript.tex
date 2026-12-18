@@ -860,21 +860,21 @@ according to Eq.~\ref{eq:forward}, it is $965\unit{kPa}$.
 \bmhead{Convergence and residuals}
 
 The AIM converged for all three geometries (Fig.~\ref{fig:2}, top). For the
-cylindrical geometry, the maximum residual displacement
-$\max\left\|\tens{U}^{k}\right\|$ decreased monotonically from
-$0.112\unit{mm}$ with no prestress to $7.1 \times 10^{-12}\unit{mm}$ after
-$11$ iterations, and stayed there. For the aortic geometry, the initial
-residual was larger ($1.21\unit{mm}$) and the decrease was slower. It was
-interrupted once, at iteration $20$, where the residual rose by $9\%$. The
-residual settled at about $3 \times 10^{-9}\unit{mm}$ after $36$ iterations.
-The heart began at $1.34\unit{mm}$ and decreased monotonically to
-$1.0 \times 10^{-10}\unit{mm}$ after $11$ iterations.
+cylinder, the maximum residual displacement $\max\left\|\tens{U}^{k}\right\|$
+was $1.2 \times 10^{-3}\unit{mm}$ at the thin-walled estimate. It decreased to
+$6.9 \times 10^{-10}\unit{mm}$ after $16$ iterations, rose once by $72\%$, and
+reached $2.0 \times 10^{-12}\unit{mm}$ after $20$ iterations, where it stayed.
+For the aortic geometry, the residual decreased monotonically from
+$1.19\unit{mm}$ with no prestress to $2.2 \times 10^{-9}\unit{mm}$ after $34$
+iterations and then varied by a few percent about that value. The heart began
+at $1.15\unit{mm}$ and decreased monotonically to $1.0 \times 10^{-10}\unit{mm}$
+after $13$ iterations.
 
 These three floors are a property of the measurement rather than of the
 algorithm. The solver reports nodal positions to twelve significant digits, so
 the smallest displacement that can be resolved is $10^{-12}$ of the largest
-coordinate of the geometry: $10^{-11}\unit{mm}$ for the cylinder, which spans
-$2.1\unit{mm}$, $10^{-10}\unit{mm}$ for the heart ($80.9\unit{mm}$) and
+coordinate of the geometry: $10^{-12}\unit{mm}$ for the cylinder, which spans
+$1.4\unit{mm}$, $10^{-10}\unit{mm}$ for the heart ($80.9\unit{mm}$) and
 $10^{-9}\unit{mm}$ for the aorta ($201\unit{mm}$). Each iteration came to rest
 within a few multiples of that number, and from there on the residual took
 discrete values only. The iteration thus converged to the precision at which
@@ -884,16 +884,34 @@ The converged configuration is an equilibrium of the mixture, and not only of
 the iteration that produced it. Loading each
 prestressed configuration as a constrained mixture and letting it reach
 mechanobiological equilibrium gives a second residual,
-$\tens{U}_{\mathrm{G\&R}}$: the displacement that a G\&R simulation started
-from that configuration would produce with the loading held constant
-(Fig.~\ref{fig:2}, bottom). It measures the same error as $\tens{U}^{k}$, but
-after full equilibration rather than after a single forward solve, so the two
-can be compared directly.
+$\tens{U}_{\mathrm{G\&R}}$ (Fig.~\ref{fig:2}, bottom). For the aorta and the
+heart, it is the displacement that a G\&R simulation started from that
+configuration would produce with the loading held constant. It measures the
+same error as $\tens{U}^{k}$, but after full equilibration rather than after a
+single forward solve, so the two can be compared directly. Every equilibration
+converged. On the aorta and the heart,
 $\max\left\|\tens{U}_{\mathrm{G\&R}}\right\|$ tracked the AIM residual at
-every stop, staying within a factor of $0.93$ to $1.28$ of it on the cylinder,
-$1.01$ to $1.38$ on the aorta and $1.01$ to $1.47$ on the heart: the iterates
-lie on the identity line over eleven decades, down to the floor. What the
-iteration reports as its residual is thus the whole of the error.
+every iterate, within a factor of $1.02$ to $1.37$ on the aorta and $1.06$ to
+$1.73$ on the heart: the iterates lie on the identity line over nine and ten
+decades, respectively, down to the floor. What the iteration reports as its
+residual is there the whole of the error.
+
+On the cylinder, $\max\left\|\tens{U}_{\mathrm{G\&R}}\right\|$ decreased
+with the AIM residual, from $3.1 \times 10^{-3}\unit{mm}$ to
+$6.5 \times 10^{-9}\unit{mm}$ at iteration $17$, but was $2.2$ to $19$ times
+larger (median $5.2$). From iteration $18$ on, it stayed between $1.5$ and
+$1.6 \times 10^{-10}\unit{mm}$, while the AIM residual fell to
+$2.0 \times 10^{-12}\unit{mm}$. The factor is the stiffness that the fibers
+add in the forward solve of the AIM. There, a fiber stiffens as it is stretched
+(Eq.~\ref{eq:forward}), so an error in the stress-free configuration produces
+a smaller displacement than in the test, in which every family is held at its
+homeostatic stress and only elastin resists. In the aorta and the heart,
+elastin provides most of the stiffness of the wall, and the two residuals
+nearly coincide. The collagen of the cylinder is several times stiffer than its
+elastin, and with every family held at its homeostatic stress the equilibrium
+of this wall is unstable (Eq.~\ref{eq:stability}). Its
+$\tens{U}_{\mathrm{G\&R}}$ is therefore the distance to an unstable
+equilibrium, which a G\&R simulation would leave.
 
 \bmhead{The prestressed configuration}
 
@@ -904,9 +922,10 @@ $\left\|\tens{u}\right\| = \left\|\tens{x} - \tens{X}_{e}\right\|$, is the
 prestress itself and not the residual of Fig.~\ref{fig:2}: it is the distance
 between the imaged geometry and the unloaded reference the method returns, and
 it does not decrease as the iteration converges. In the cylinder it had a
-median of $0.057\unit{mm}$ and a maximum of $0.098\unit{mm}$, and was uniform
-around the circumference, growing along the axis from the end held in the
-axial direction (Fig.~\ref{fig:3}A). In the aorta it had a median of
+median of $0.369\unit{mm}$ and a maximum of $0.524\unit{mm}$. It was uniform
+around the circumference and grew along the axis from the end held in the
+axial direction, because the stress-free segment is also $38\%$ shorter than
+the \textit{in vivo} one (Fig.~\ref{fig:3}A). In the aorta it had a median of
 $0.586\unit{mm}$ and a maximum of $3.64\unit{mm}$, was largest along the
 descending aorta, and fell to zero at the inlet, outlet and branch ends, which
 were fixed (Fig.~\ref{fig:3}B). In the heart it had a median of
@@ -962,12 +981,16 @@ carry a stiff elastic support (Fig.~\ref{fig:3}C).
 
 We denote the principal stretches of the elastin prestretch $\tens{G}_{e}$ by
 $\lambda_{1}^{e} \ge \lambda_{2}^{e} \ge \lambda_{3}^{e}$. In the cylinder,
-the elastin prestretch was nearly uniform (Fig.~\ref{fig:4}, top). The first
-principal stretch $\lambda_{1}^{e}$ was oriented circumferentially, with a
-median of $1.107$ (lowest to highest stretch range: $1.098-1.117$). The second
-principal stretch $\lambda_{2}^{e}$ was oriented axially, with a median of
-$0.956$ $(0.955-0.957)$, and the third $\lambda_{3}^{e}$ radially, with a
-median of $0.945$ $(0.938-0.951)$. In the aorta and in the heart, the principal
+the elastin prestretch did not vary around the circumference or along the
+axis, only through the wall (Fig.~\ref{fig:4}, top). The first principal
+stretch $\lambda_{1}^{e}$ was oriented circumferentially, with a median of
+$1.873$ (lowest to highest stretch range: $1.675-2.195$). It decreased from
+$2.23$ at the lumen to $1.66$ at the adventitia. The second principal stretch
+$\lambda_{2}^{e}$ was oriented axially and was $1.623$ throughout, and the third
+$\lambda_{3}^{e}$ was oriented radially, with a median of $0.330$
+$(0.287-0.365)$. Elastin was thus stretched to almost twice its length around
+the circumference and by $62\%$ along the axis, and compressed to a third of
+its thickness. In the aorta and in the heart, the principal
 prestretches varied regionally and the principal directions were less regular
 than in the cylinder (Fig.~\ref{fig:4}, middle and bottom row). The histograms
 of the three principal stretches give a qualitative overview of their spread
@@ -1047,18 +1070,31 @@ stretches is unchanged.
 
 \bmhead{Analytical verification}
 
-The unloaded dimensions of the cylinder obtained with the AIM were compared with
-those of the analytical solution for a thin-walled cylinder. The analytical
-solution yielded $R_{i,o} = 0.294\unit{mm}$, $H_{o} = 0.0422\unit{mm}$, and
-$L_{o} = 2.108\unit{mm}$; the AIM gave $R_{i,o} = 0.295\unit{mm}$,
-$H_{o} = 0.0423\unit{mm}$ and $L_{o} = 2.092\unit{mm}$. Relative to the
-analytical solution, the median circumferential prestretch of the AIM was
-$0.39\%$ lower, the axial $0.78\%$ higher and the radial $0.38\%$ lower. The
-analytical model is under plane stress with no axial force, which for an
-isotropic elastin forces the axial and radial stretches to be equal
-($0.949$); the finite element model separates them ($0.956$ and $0.945$),
-because the pressure varies through the wall thickness and one end of the
-cylinder is held in the axial direction.
+The cylinder was compared with the two analytical solutions of
+Section~\ref{sec:examples}. The thin-walled solution returns the prestretches
+published by Latorre and Humphrey, $\lambda_{\theta}^{e} = 1.90$ and
+$\lambda_{z}^{e} = 1.62$, because the loads were derived from them. Relative to
+these, the median circumferential prestretch of the AIM was $1.4\%$ lower, the
+axial prestretch $0.16\%$ higher and the median radial prestretch $1.6\%$
+higher. The circumferential difference comes from the thickness of the wall,
+across which this prestretch falls from $2.23$ to $1.66$. Its average over the
+wall volume, $1.893$, is $0.36\%$ below the thin-walled value: $-0.6\%$ because
+the wall is thick when it is unloaded and $+0.3\%$ because the finite element
+model is slightly compressible.
+
+The thick-walled solution with the bulk modulus of the finite element model
+gives a stress-free inner radius $R_{i,o} = 0.2905\unit{mm}$, a wall thickness
+$H_{o} = 0.1225\unit{mm}$ and a length $L_{o} = 0.6169\unit{mm}$. The AIM gave
+$0.2905$, $0.1226$ and $0.6163\unit{mm}$, which differ by $0.003\%$, $0.09\%$ and
+$0.10\%$; the thin-walled solution gives $0.2895$, $0.1231$ and
+$0.6173\unit{mm}$. When the mesh was refined from $n_{r} = 3$ to $n_{r} = 8$, the
+error of the stress-free positions, $e_{X}$ (Eq.~\ref{eq:error}), decreased from
+$0.80\%$ to $0.11\%$, and that of the prestretch, $e_{G}$, from $4.78\%$ to
+$1.76\%$. These are the orders of $2.0$ and $1.01$ to $1.03$ expected for linear
+hexahedral elements. On the mesh of Figs.~\ref{fig:2}--\ref{fig:5}
+($n_{r} = 6$), the errors were $0.20\%$ and $2.35\%$. The residual of the AIM
+contributes nothing measurable to them: its floor is eleven orders of
+magnitude below the prestress.
 
 \section{Discussion}
 
