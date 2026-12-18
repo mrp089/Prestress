@@ -6,7 +6,8 @@ on the heart, and can the three cases run with the same settings and inputs?
 
 ## Short answer
 
-Three separate things were mixed together.
+Three separate things were mixed together; the fourth point answers the
+settings question.
 
 1. **The AIM is slower on the cylinder because of its parameters, not its
    settings.** The AIM rebuilds every fibre's deposition stretch from the
@@ -36,6 +37,15 @@ Three separate things were mixed together.
    the cylinder (4). What I reported yesterday as "a round-off stall" was this.
    Fixed mass does have a potential (W = phi sigma_h J_o ln lambda-bar), which
    is why every fixed-mass run converged quadratically.
+4. **One set of settings serves the cylinder and the aorta, and the heart
+   is PENDING.** The FEBio tolerances and load steps made no difference.
+   The AIM settings mattered only in one combination: the heart's and
+   aorta's Anderson 5 with beta_max 8 makes the cylinder 20x slower, and
+   the cylinder's Anderson 15 with beta_max 2 makes the aorta 4 iterates
+   faster. The equilibration is the same everywhere (hold at the forward
+   solution, fade, full tangent). The one setting that cannot be shared is
+   the cylinder's start: from the image its AIM fails under every variant
+   tried, because its reference lies about half the radius away.
 
 With the tangent fixed, Fig. 2's cylinder column now shows the same test
 as the aorta and heart, under the same law (mass balance): 42 of 45
@@ -179,15 +189,52 @@ move X_e away from Latorre's answer.
 
 ## Can the three run with the same settings?
 
-Everything except the starting configuration, as far as tested.
+The equilibration, yes. The AIM, partly: the FEBio tolerances can be shared,
+the AIM's own settings may need to change on two of the three, and the
+cylinder's start cannot be the image.
 
-AIM. On Fig. 2's cylinder mesh (96x6x16), the heart's settings (FEBio
-tolerances etol 1e-16, rtol 1e-15, min_residual 1e-16, max_ups 0; 10 load
-steps; Anderson 5; beta_max 8; absolute residual) follow the Fig. 2 run
-iterate for iterate for seven iterations and stay within a factor of two of
-it after that (1.2e-5 mm at iterate 20 against about 7e-6). The cylinder's
-own looser FEBio tolerances made no difference either. So the cylinder can
-use the heart's and aorta's AIM settings.
+AIM. Fig. 2's cylinder mesh (96x6x16), from the thin-wall estimate,
+max|U_k| in mm. Every run but the first uses the heart's FEBio tolerances
+(etol 1e-16, rtol 1e-15, min_residual 1e-16, max_ups 0):
+
+| run | load steps | Anderson | beta_max | k = 20 | 30 | 40 | 48 |
+|---|---|---|---|---|---|---|---|
+| Fig. 2 (`cyl_fig2_r06`, writer's tolerances) | 40 | 15 | 2 | 7.0e-6 | 1.1e-6 | 3.9e-8 | 2.1e-8 at 45 |
+| `cyl_u_tol` | 40 | 15 | 2 | 7.0e-6 | 1.1e-6 | 5.2e-8 | 1.1e-8 |
+| `cyl_u_a15b2` | 10 | 15 | 2 | 7.0e-6 | 1.1e-6 | 5.2e-8 | 1.7e-8 |
+| `cyl_u_a15` | 10 | 15 | 8 | 7.0e-6 | 1.1e-6 | 5.0e-8 | 1.0e-8 |
+| `cyl_u_b2` | 10 | 5 | 2 | 1.1e-5 | 3.2e-7 | 7.5e-8 | 2.3e-8 |
+| `cyl_u_seed` (the heart's AIM settings) | 10 | 5 | 8 | 1.2e-5 | 7.8e-6 | 1.0e-6 | 2.4e-7 |
+
+The FEBio tolerances and the number of load steps change nothing. Neither
+does beta_max on its own, nor the Anderson window on its own: the cylinder
+slows down only with both the short window and the large cap, Anderson 5
+with beta_max 8, which is what the heart and aorta used. The logs show one
+event behind it. With a window of 5, the Aitken factor (the relaxation of
+the part of the residual the window cannot explain) reaches 3.10 at
+iterate 13 and the residual jumps from 4.7e-5 to 7.1e-5 mm. The next
+Aitken update then drops the factor to its floor of 0.05, where it stays
+for iterates 14 to 17 and again 25 to 31, and the residual sits at
+7.7e-6 mm from iterate 23 to 31. Capped at 2, the same step overshoots
+less (4.9e-5 mm), the factor falls only to 0.11 and is back above 1 by
+iterate 19. With a window of 15 the factor never exceeds 1.5, so the cap
+never binds; it also sits at its floor for iterates 15 to 28, but the
+window alone keeps the residual falling.
+
+The aorta tolerates the cylinder's settings and gains from them. With
+Anderson 15 and beta_max 2 (`aorta_a15b2`, 48 iterates, the heart's FEBio
+tolerances) its residual is the same as before through iterate 7, 6.6e-6
+against 2.2e-5 mm at iterate 20 and 1.7e-8 against 1.9e-7 mm at iterate
+30, and it reaches its floor of 2.2e-9 mm at iterate 34 instead of 38. The
+floor itself does not move. The heart with the same settings
+(`heart_a15b2`) is PENDING; its first four iterates match the heart's
+Fig. 2 run, as expected, since on the cylinder and the aorta the two
+settings first separate at iterate 8.
+
+The residual scale (`--scale prestretch` on the cylinder only) is not a
+difference in the iteration: it divides the residual for the stopping
+tests and the printout, and with a fixed number of iterates it changes no
+iterate.
 
 It cannot use their start. From the image, with those settings, the
 cylinder's AIM fails within five iterates on both meshes: the first
@@ -213,7 +260,20 @@ floor 1e-15 relative to the hold's first residual, full tangent. On the
 aorta this reproduces the ramp rows to all seven printed digits under both
 laws, at iterates 10, 30 and 40 (for example 2.741698e-9 and 2.736820e-9 mm
 at iterate 40, fixed mass and mass balance), each release step converging in
-one Newton iteration; on the heart PENDING. With these, the cylinder's
+one Newton iteration. On the heart, hold and fade with the old tangent
+reproduce the ramp's fixed-mass rows exactly at iterates 8 and 14; under mass
+balance they give 2.044353e-6 against the ramp's 2.044406e-6 at iterate 8,
+and 1.73e-10 against 2.24e-10 at iterate 14, where the ramp's value was the
+one that sat above the line in Fig. 2 (ratio 2.24). The full-tangent heart
+check is PENDING. A first attempt (moved aside to
+`output/heart_check_3field_tet10` on the cluster) started 14 s before the
+tetrahedron branch of `_full_tangent_domain` reached the cluster and gave
+the heart's tet10 mesh the three-field `prestress-mbe-solid` domain. That
+element moves the heart 0.12 mm from the displacement element's solution at
+every iterate (0.134, 0.123 and 0.123 mm at iterates 3, 8 and 14, against
+the ramp's 3.2e-2, 2.0e-6 and 1.7e-10 mm), so it measured the change of
+formulation, not the equilibrium, and is why the tet10 mesh keeps FEBio's
+plain domain. With these, the cylinder's
 fixed-mass test converges on all 45 iterates and its mass-balance test on 42.
 
 What stays different, by construction: material parameters, element type
