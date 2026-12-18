@@ -264,8 +264,17 @@ one Newton iteration. On the heart, hold and fade with the old tangent
 reproduce the ramp's fixed-mass rows exactly at iterates 8 and 14; under mass
 balance they give 2.044353e-6 against the ramp's 2.044406e-6 at iterate 8,
 and 1.73e-10 against 2.24e-10 at iterate 14, where the ramp's value was the
-one that sat above the line in Fig. 2 (ratio 2.24). The full-tangent heart
-check is PENDING. A first attempt (moved aside to
+one that sat above the line in Fig. 2 (ratio 2.24). With the full tangent
+(FEBio's `secant_tangent` on the tet10 mesh) hold and fade reproduce the
+ramp at iterate 3 under both laws to all seven digits (3.238803e-2 and
+3.223920e-2 mm) and the fixed-mass rows at iterates 8 and 14; under mass
+balance they give the same 2.044353e-6 and 1.732164e-10 mm as with the old
+tangent, every release converging (one Newton iteration per release step at
+iterates 8 and 14, two at iterate 3). At iterate 14 mass balance and fixed
+mass now agree to seven digits, as they must at a converged reference where
+J = J_o. The ramp's 2.24e-10 was therefore the ramp stopping short, not the
+law, and the heart's point above the line in Fig. 2 goes away with the
+common equilibration. A first attempt at this check (moved aside to
 `output/heart_check_3field_tet10` on the cluster) started 14 s before the
 tetrahedron branch of `_full_tangent_domain` reached the cluster and gave
 the heart's tet10 mesh the three-field `prestress-mbe-solid` domain. That
@@ -275,6 +284,41 @@ the ramp's 3.2e-2, 2.0e-6 and 1.7e-10 mm), so it measured the change of
 formulation, not the equilibrium, and is why the tet10 mesh keeps FEBio's
 plain domain. With these, the cylinder's
 fixed-mass test converges on all 45 iterates and its mass-balance test on 42.
+
+The cylinder's iterates 1-3 under mass balance. Two further set-ups, on the
+Fig. 2 ladder (`cyl_fig2_ft`), full tangent, scratch scripts
+`scratch_mb_from_fm.py` and `scratch_mb_interior.py` in
+`~/repos/Prestress-l2`:
+
+| iterate | Fig. 2 (forward start) | from the fixed-mass equilibrium | forward start, interior free node | fixed-mass start, interior free node |
+|---|---|---|---|---|
+| 1 | fails at t = 1.011 | hold fails | fails at 1.022 | fails at 1.011 |
+| 2 | fails at 1.000 | hold fails | fails at 1.139 | fails at 1.079 |
+| 3 | fails at 1.000 | hold fails | fails at 1.000 | fails at 1.094 |
+| 4 | 2.040e-2 | 9.635e-3 | 9.635e-3 | 9.635e-3 |
+| 7 | 7.168e-3 | 1.364e-2 | 7.168e-3 | 7.168e-3 |
+| 10 | 1.8222e-3 | 1.8223e-3 | 1.8223e-3 | 1.8227e-3 |
+
+(t = 1 is the end of the hold, 2 the end of the release.) Starting from the
+fixed-mass equilibrium agrees with Fig. 2 at iterates 5, 6, 8, 9, 12, 15,
+20, 30 and 45 to four digits or better, and differs at 4 and 7. Each of
+those disagreements traced back to the one node the hold leaves free (FEBio
+needs one free equation), which `_lone_node` took as the middle free node by
+number: node 6049, on the lumen. There the follower pressure acts on it
+alone among held neighbours. In the fixed-mass start at iterates 1-3 the
+hold's first Newton step inverted four elements, the number around that
+node, and with an interior node the same holds pass; at iterates 4 and 7
+it sent the release to another equilibrium. With the free
+node inside the wall (the node shared by the most elements, as
+`_lone_node` now chooses, commit 3d029c8) both starts agree at iterates 4,
+7 and 10. Iterate 4 of Fig. 2's cylinder column (ratio 43.8) was therefore
+on the wrong equilibrium; with an interior node its ratio is 20.7.
+
+Iterates 1-3 still fail with every start, after at most 14% of the release.
+Their fixed-mass equilibria lie 2.0-2.5e-2 mm from the image and shrink
+some elements to 0.91-0.93 of their reference volume, and a mass-balance
+equilibrium near them may not exist; with the cylinder 13x past the thin-wall stability bound nothing
+requires one. Nothing set up differently made them converge.
 
 What stays different, by construction: material parameters, element type
 (hex8, penta6, tet10) and the boundary conditions each geometry needs. The
