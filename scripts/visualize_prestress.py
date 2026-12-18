@@ -54,8 +54,14 @@ CASE_VIEW = {
 FLAT_TOL = 1e-6
 
 
-def load_case(case: str, npz: Path | None):
+def load_case(case: str, npz: Path | None, iterate: int | None = None):
     """Return (nodes, elements, elem_type, X_unloaded, title, extra)."""
+    if case == "cylinder" and npz is not None and Path(npz).is_dir():
+        # Latorre's vessel: a mouse_dta.py --recover --store-all folder
+        from mouse_dta import load_run
+        X, x, el, et, k = load_run(npz, iterate)
+        print(f"  {npz}: iterate {k}")
+        return x, el, et, X, "Latorre's vessel", {}
     if case == "cylinder":
         from prestress.mesh import build_cylinder_mesh
         d = np.load(npz or "output/cylinder/aim_paper.npz")
@@ -387,7 +393,12 @@ def main() -> None:
                          "the mesh, the displacement, the principal stretches "
                          "and their directions, so neither the source geometry "
                          "nor FEBio is needed")
-    ap.add_argument("--npz", type=Path, default=None)
+    ap.add_argument("--npz", type=Path, default=None,
+                    help="the AIM result; for the cylinder also the folder "
+                         "of a mouse_dta.py --recover --store-all run")
+    ap.add_argument("--iterate", type=int, default=None,
+                    help="with a run folder: the iterate, counted from 1 "
+                         "(default: where the floor criterion stops)")
     ap.add_argument("--out", default=None)
     ap.add_argument("--glyphs", type=int, default=260,
                     help="target number of direction lines per panel")
@@ -495,7 +506,8 @@ def main() -> None:
         if flat.any():
             print(f"  {flat.sum()} excluded elements carried in the archive")
     else:
-        x, elements, etype, X, title, extra = load_case(args.case, args.npz)
+        x, elements, etype, X, title, extra = load_case(args.case, args.npz,
+                                                        args.iterate)
 
         # --- kinematics ---------------------------------------------------------
         diag_hint = float(np.linalg.norm(x.max(axis=0) - x.min(axis=0)))

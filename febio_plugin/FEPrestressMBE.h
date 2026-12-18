@@ -117,6 +117,10 @@ public:
 
     mat3ds DevStress(FEMaterialPoint& mp) override;
     tens4ds DevTangent(FEMaterialPoint& mp) override;
+
+    //! deviatoric spatial tangent before symmetrisation; DevTangent is its
+    //! symmetric part (see FEPrestressMBEDomain)
+    tens4dmm DevTangentFull(FEMaterialPoint& mp);
     double DevStrainEnergyDensity(FEMaterialPoint& mp) override;
 
     //! deviatoric Cauchy stress of the mixture

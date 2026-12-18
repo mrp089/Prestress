@@ -607,21 +607,23 @@ $\epsilon_{k} = \bigl|\left\|\tens{U}_{k}\right\|_{\infty} -
 \left\|\tens{U}_{k-1}\right\|_{\infty}$. The floor was considered reached when
 $\epsilon_{k}$ remained below $\epsilon_{\mathrm{tol}} = 0.1$ for two consecutive
 iterations. The estimate of that iteration was taken as the stress-free
-configuration of elastin, $\tens{X}^{e}$. On the cylinder, the residual also
-passed through plateaus far above the floor, at which this criterion is met too
-early, so there the iterations were continued beyond it.
+configuration of elastin, $\tens{X}^{e}$.
 
-For the aorta and the heart, we also measured how far each iterate is from
-mechanobiological equilibrium. Every $\tens{X}_{k}$ was loaded by $\tens{t}$ a
-second time, now with each family held at its homeostatic stress as described
-above. The mixture then settles where a G\&R simulation started from
-$\tens{X}_{k}$ would come to rest under constant loading. Its distance from the
-imaged geometry is the residual $\tens{U}_{\mathrm{G\&R}}$, of which we report the
-largest magnitude over all nodes, $\max\left\|\tens{U}_{\mathrm{G\&R}}\right\|$.
-The test is not possible for the cylinder. Its homeostatic state is unstable when
-the fibers are held at their homeostatic stress (Section~\ref{sec:analytic}), and
-loaded from the converged configuration, the wall collapsed to an inner radius of
-$0.17\unit{mm}$ instead of $0.647\unit{mm}$.
+We also measured how far each iterate is from mechanobiological equilibrium.
+Every $\tens{X}_{k}$ was loaded by $\tens{t}$ a second time, now with each
+family held at its homeostatic stress as described above. The nodes were first
+held at the solution of the forward problem for $\tens{X}_{k}$, and the forces
+holding them were then released gradually, so that the mixture settles at the
+equilibrium nearest that solution. Its distance from the imaged geometry is the
+residual $\tens{U}_{\mathrm{G\&R}}$, of which we report the largest magnitude over
+all nodes, $\max\left\|\tens{U}_{\mathrm{G\&R}}\right\|$. For the aorta and the
+heart, this is where a G\&R simulation started from $\tens{X}_{k}$ would come to
+rest under constant loading. For the cylinder, the equilibrium is unstable
+(Section~\ref{sec:analytic}): its radius decreases when the pressure is raised,
+and the cylinder loaded from its stress-free state comes to rest at another
+equilibrium, with an inner radius of $0.17\unit{mm}$ instead of $0.647\unit{mm}$.
+There, $\tens{U}_{\mathrm{G\&R}}$ only measures the distance to the unstable
+equilibrium.
 
 \begin{algorithm}[h]
 \caption{Augmented iterative method, adapted from \cite{ref18} to determine
@@ -679,7 +681,11 @@ Table~\ref{tab:params}. All three were run with the same settings: the forward
 solve described above, the imaged geometry as the initial estimate, $k_{A} = 10$
 Aitken updates followed by IQN-ILS with a window of $q = 15$, and $60$ iterations.
 %% PENDING: true once the cluster runs of launch_tight.sh same-cylinder,
-%% same-aorta and same-heart are in; the present Results predate them.
+%% same-aorta and same-heart are in.  The present Results from "Convergence and
+%% residuals" on come from main's common settings instead: Aitken with Anderson
+%% acceleration over up to 15 iterates and beta in [0.05, 2], the cylinder started
+%% from the thin-wall solution (planar end, n_r = 6), the aorta and the heart from
+%% the imaged geometry (README, Figures).
 
 \bmhead{Mouse aorta}
 
@@ -692,18 +698,23 @@ the axis, a segment of \textit{in vivo} length $l = 1\unit{mm}$ was sufficient. 
 wall consisted of elastin, circumferential smooth muscle and four collagen
 families, of which one was circumferential, one axial and two diagonal, at
 $\pm 29.9^{\circ}$ to the axial direction \textit{in vivo}. One end of the segment
-was held in the axial direction. The other end carried the axial force $F$ that
-tethers the vessel \textit{in vivo}, applied as nodal forces of constant magnitude
-and direction. The pressure $P = 13.91\unit{kPa}$ ($104.4\unit{mmHg}$) and the force
-$F = 41.87\unit{mN}$ follow from the published prestretch of elastin
+was held in the axial direction. The other end was kept planar, its nodes
+constrained to a common axial displacement, and carried the axial force $F$ that
+tethers the vessel \textit{in vivo}, applied as a force of constant magnitude and
+direction. A free end would deform under the force and disturb the state along the
+whole segment. The pressure $P = 13.91\unit{kPa}$ ($104.4\unit{mmHg}$) and the
+force $F = 41.87\unit{mN}$ follow from the published prestretch of elastin
 (Section~\ref{sec:analytic}).
 
 The mesh was refined in all three directions together, with $n_{r}$ eight-node
 hexahedral elements through the wall, $16\,n_{r}$ around the circumference and about
 $\frac{8}{3}\,n_{r}$ along the axis. We used $n_{r} = 3$, $4$, $6$ and $8$, which gave
 between $1152$ and $21504$ elements. Figures~\ref{fig:3} to \ref{fig:6} show
-$n_{r} = 8$. The elastin of this vessel is stretched to almost twice its unloaded
+$n_{r} = 6$. The elastin of this vessel is stretched to almost twice its unloaded
 circumference, so the imaged geometry is a poor first estimate of $\tens{X}^{e}$.
+%% PENDING: n_r = 8 once the same-settings runs replace Figs. 3-6; then also
+%% "twelve layers" -> "sixteen" in the caption of Fig. 6, and drop the n_r = 6
+%% errors from the verification.
 
 \bmhead{Human aorta}
 
@@ -917,11 +928,15 @@ is $965\unit{kPa}$.
 \section{Results}
 
 %% PENDING, whole section: "Analytical verification" and "Update of the
-%% stress-free configuration" at the start of the section are current.  From
-%% "Convergence and residuals" on, the numbers and figures for the cylinder are
-%% those of the previous vessel (one circumferential family, 120 mmHg), and the
-%% aorta and heart numbers are from the forward solve with constant fiber stress.
-%% Only the notation was updated there.
+%% stress-free configuration" are this branch's runs (end loaded by nodal forces;
+%% the planar end changes e_X by 0.003 percentage points at n_r = 8).  From
+%% "Convergence and residuals" on, the numbers and Figs. 3-6 are main's: the
+%% cylinder is Latorre's vessel with the planar end (n_r = 6, from the thin-wall
+%% solution, Aitken with Anderson over 15 iterates); the aorta and the heart are
+%% the runs with stiffening fibers repeated with those settings (Fig. 3) and the
+%% runs with constant fiber stress (Figs. 4-6), which agree to 3e-9 and 2e-10 mm.
+%% The aorta there still has its fibers at +/-30 deg to the axial direction.  All
+%% of it is to be replaced by the same-settings runs (launch_tight.sh same-*).
 \bmhead{Analytical verification}
 
 The thin-wall solution reproduces the mechanical state that Latorre and Humphrey
@@ -948,7 +963,8 @@ of the stress-free positions, $\mathcal{E}_{X}$, fell from $0.80\%$ to $0.11\%$ 
 order of $2.0$, and the error of the prestretch, $\mathcal{E}_{G}$, from $4.8\%$ to
 $1.8\%$ with an order of $1.0$. Both were within $8\%$ of the error that remains when
 the exact positions are assigned to the nodes. The AIM therefore adds little to the
-error of the mesh.
+error of the mesh. On the mesh of Figs.~\ref{fig:3} to \ref{fig:6} ($n_{r} = 6$), the
+errors were $0.20\%$ and $2.35\%$.
 
 \begin{table}[h]
   \caption{Elastin prestretch and stress-free dimensions of the mouse aorta under the
@@ -1027,21 +1043,21 @@ the initial estimate.
 \bmhead{Convergence and residuals}
 
 The AIM converged for all three geometries (Fig.~\ref{fig:3}, top). For the
-cylindrical geometry, the maximum residual displacement
-$\left\|\tens{U}_{k}\right\|_{\infty}$ decreased monotonically from
-$0.112\unit{mm}$ with no prestress to $7.1 \times 10^{-12}\unit{mm}$ after
-$11$ iterations, and stayed there. For the aortic geometry, the initial
-residual was larger ($1.21\unit{mm}$) and the decrease was slower. It was
-interrupted once, at iteration $20$, where the residual rose by $9\%$. The
-residual settled at about $3 \times 10^{-9}\unit{mm}$ after $36$ iterations.
-The heart began at $1.34\unit{mm}$ and decreased monotonically to
-$1.0 \times 10^{-10}\unit{mm}$ after $11$ iterations.
+cylinder, the maximum residual displacement $\left\|\tens{U}_{k}\right\|_{\infty}$
+was $1.2 \times 10^{-3}\unit{mm}$ at the thin-wall estimate. It decreased to
+$6.9 \times 10^{-10}\unit{mm}$ after $16$ iterations, rose once by $72\%$, and
+reached $2.0 \times 10^{-12}\unit{mm}$ after $20$ iterations, where it stayed.
+For the aortic geometry, the residual decreased monotonically from
+$1.19\unit{mm}$ with no prestress to $2.2 \times 10^{-9}\unit{mm}$ after $34$
+iterations and then varied by a few percent about that value. The heart began
+at $1.15\unit{mm}$ and decreased monotonically to $1.0 \times 10^{-10}\unit{mm}$
+after $13$ iterations.
 
 These three floors are a property of the measurement rather than of the
 algorithm. The solver reports nodal positions to twelve significant digits, so
 the smallest displacement that can be resolved is $10^{-12}$ of the largest
-coordinate of the geometry: $10^{-11}\unit{mm}$ for the cylinder, which spans
-$2.1\unit{mm}$, $10^{-10}\unit{mm}$ for the heart ($80.9\unit{mm}$) and
+coordinate of the geometry: $10^{-12}\unit{mm}$ for the cylinder, which spans
+$1.4\unit{mm}$, $10^{-10}\unit{mm}$ for the heart ($80.9\unit{mm}$) and
 $10^{-9}\unit{mm}$ for the aorta ($201\unit{mm}$). Each iteration came to rest
 within a few multiples of that number, and from there on the residual took
 discrete values only. The iteration thus converged to the precision at which
@@ -1051,16 +1067,34 @@ The converged configuration is an equilibrium of the mixture, and not only of
 the iteration that produced it. Loading each
 prestressed configuration as a constrained mixture and letting it reach
 mechanobiological equilibrium gives a second residual,
-$\tens{U}_{\mathrm{G\&R}}$: the displacement that a G\&R simulation started
-from that configuration would produce with the loading held constant
-(Fig.~\ref{fig:3}, bottom). It measures the same error as $\tens{U}_{k}$, but
-after full equilibration rather than after a single forward solve, so the two
-can be compared directly.
+$\tens{U}_{\mathrm{G\&R}}$ (Fig.~\ref{fig:3}, bottom). For the aorta and the
+heart, it is the displacement that a G\&R simulation started from that
+configuration would produce with the loading held constant. It measures the
+same error as $\tens{U}_{k}$, but after full equilibration rather than after a
+single forward solve, so the two can be compared directly. Every equilibration
+converged. On the aorta and the heart,
 $\max\left\|\tens{U}_{\mathrm{G\&R}}\right\|$ tracked the AIM residual at
-every stop, staying within a factor of $0.93$ to $1.28$ of it on the cylinder,
-$1.01$ to $1.38$ on the aorta and $1.01$ to $1.47$ on the heart: the iterates
-lie on the identity line over eleven decades, down to the floor. What the
-iteration reports as its residual is thus the whole of the error.
+every iterate, within a factor of $1.02$ to $1.37$ on the aorta and $1.06$ to
+$1.73$ on the heart: the iterates lie on the identity line over nine and ten
+decades, respectively, down to the floor. What the iteration reports as its
+residual is there the whole of the error.
+
+On the cylinder, $\max\left\|\tens{U}_{\mathrm{G\&R}}\right\|$ decreased
+with the AIM residual, from $3.1 \times 10^{-3}\unit{mm}$ to
+$6.5 \times 10^{-9}\unit{mm}$ at iteration $17$, but was $2.2$ to $19$ times
+larger (median $5.2$). From iteration $18$ on, it stayed between $1.5$ and
+$1.6 \times 10^{-10}\unit{mm}$, while the AIM residual fell to
+$2.0 \times 10^{-12}\unit{mm}$. The factor is the stiffness that the fibers
+add in the forward solve of the AIM. There, a fiber stiffens as it is stretched
+(Eq.~\ref{eq:forward}), so an error in the stress-free configuration produces
+a smaller displacement than in the test, in which every family is held at its
+homeostatic stress and only elastin resists. In the aorta and the heart,
+elastin provides most of the stiffness of the wall, and the two residuals
+nearly coincide. The collagen of the cylinder is several times stiffer than its
+elastin, and with every family held at its homeostatic stress the equilibrium
+of this wall is unstable (Eq.~\ref{eq:stability}). Its
+$\tens{U}_{\mathrm{G\&R}}$ is therefore the distance to an unstable
+equilibrium, which a G\&R simulation would leave.
 
 \bmhead{The prestressed configuration}
 
@@ -1071,9 +1105,10 @@ $\left\|\tens{u}\right\| = \left\|\tens{x} - \tens{X}^{e}\right\|$, is the
 prestress itself and not the residual of Fig.~\ref{fig:3}: it is the distance
 between the imaged geometry and the unloaded reference the method returns, and
 it does not decrease as the iteration converges. In the cylinder it had a
-median of $0.057\unit{mm}$ and a maximum of $0.098\unit{mm}$, and was uniform
-around the circumference, growing along the axis from the end held in the
-axial direction (Fig.~\ref{fig:4}A). In the aorta it had a median of
+median of $0.369\unit{mm}$ and a maximum of $0.524\unit{mm}$. It was uniform
+around the circumference and grew along the axis from the end held in the
+axial direction, because the stress-free segment is also $38\%$ shorter than
+the \textit{in vivo} one (Fig.~\ref{fig:4}A). In the aorta it had a median of
 $0.586\unit{mm}$ and a maximum of $3.64\unit{mm}$, was largest along the
 descending aorta, and fell to zero at the inlet, outlet and branch ends, which
 were fixed (Fig.~\ref{fig:4}B). In the heart it had a median of
@@ -1087,8 +1122,9 @@ carry a stiff elastic support (Fig.~\ref{fig:4}C).
   \caption{Convergence of the AIM for the cylindrical, aortic and cardiac
   geometry, and what the configuration it returns is worth. \textbf{Top}: the
   maximum residual displacement $\left\|\tens{U}_{k}\right\|_{\infty}$ on a
-  logarithmic scale against the iteration $k$. At $k = 0$, the imaged geometry itself
-  is loaded. \textbf{Bottom}: the
+  logarithmic scale against the iteration $k$. At $k = 0$, the initial estimate
+  is loaded: the imaged geometry, or for the cylinder the thin-wall solution.
+  \textbf{Bottom}: the
   residual $\max\left\|\tens{U}_{\mathrm{G\&R}}\right\|$ that each prestressed
   configuration develops when it is loaded as a constrained mixture and
   allowed to reach mechanobiological equilibrium, plotted against the AIM
@@ -1114,12 +1150,12 @@ carry a stiff elastic support (Fig.~\ref{fig:4}C).
   $\tens{x}$ for (\textbf{A}) the cylinder, (\textbf{B}) the aorta and
   (\textbf{C}) the heart, each with its own scale. The scale is clipped just
   above the $99$th percentile and the arrow marks where it is clipped; the
-  maxima are $0.098\unit{mm}$, $3.64\unit{mm}$ and $1.40\unit{mm}$. This
+  maxima are $0.524\unit{mm}$, $3.64\unit{mm}$ and $1.40\unit{mm}$. This
   is the prestress, not the residual of Fig.~\ref{fig:3}, and it does not go
   to zero with the iteration. The gradient along the cylinder is not a
-  gradient of prestretch: its prestretch is uniform, and
-  $\left\|\tens{u}\right\|$ is that uniform stretch integrated from the
-  symmetry plane at the bottom, which is the one place the wall cannot move
+  gradient of prestretch, which does not vary along its axis: the axial part
+  of $\tens{u}$ is the uniform axial prestretch integrated from the symmetry
+  plane at the bottom, which is the one place the wall cannot move
   axially.}
   \label{fig:4}
 \end{figure}
@@ -1128,12 +1164,16 @@ carry a stiff elastic support (Fig.~\ref{fig:4}C).
 
 We denote the principal stretches of the elastin prestretch $\tens{G}^{e}$ by
 $\lambda_{1}^{e} \ge \lambda_{2}^{e} \ge \lambda_{3}^{e}$. In the cylinder,
-the elastin prestretch was nearly uniform (Fig.~\ref{fig:5}, top). The first
-principal stretch $\lambda_{1}^{e}$ was oriented circumferentially, with a
-median of $1.107$ (lowest to highest stretch range: $1.098$--$1.117$). The second
-principal stretch $\lambda_{2}^{e}$ was oriented axially, with a median of
-$0.956$ $(0.955-0.957)$, and the third $\lambda_{3}^{e}$ radially, with a
-median of $0.945$ $(0.938-0.951)$. In the aorta and in the heart, the principal
+the elastin prestretch did not vary around the circumference or along the
+axis, only through the wall (Fig.~\ref{fig:5}, top). The first principal
+stretch $\lambda_{1}^{e}$ was oriented circumferentially, with a median of
+$1.873$ (lowest to highest stretch range: $1.675$--$2.195$). It decreased from
+$2.23$ at the lumen to $1.66$ at the adventitia. The second principal stretch
+$\lambda_{2}^{e}$ was oriented axially and was $1.623$ throughout, and the third
+$\lambda_{3}^{e}$ was oriented radially, with a median of $0.330$
+($0.287$--$0.365$). Elastin was thus stretched to almost twice its length around
+the circumference and by $62\%$ along the axis, and compressed to a third of
+its thickness. In the aorta and in the heart, the principal
 prestretches varied regionally and the principal directions were less regular
 than in the cylinder (Fig.~\ref{fig:5}, middle and bottom row). The histograms
 of the three principal stretches give a qualitative overview of their spread
@@ -1162,10 +1202,11 @@ stretches is unchanged.
   \setlength{\tabcolsep}{10pt}
   \begin{tabular}{@{}cccc@{}}
     & $\lambda_{1}^{e}$ & $\lambda_{2}^{e}$ & $\lambda_{3}^{e}$ \\
-    \parbox[b][2.1in][c]{1.6em}{\centering\rotatebox{90}{Cylinder}}
-      & \includegraphics[height=2.1in]{figures/figure5a1.png}
-      & \includegraphics[height=2.1in]{figures/figure5a2.png}
-      & \includegraphics[height=2.1in]{figures/figure5a3.png} \\
+    % the cylinder is wider than it is tall, so its row is set by width
+    \parbox[b][1.24in][c]{1.6em}{\centering\rotatebox{90}{Cylinder}}
+      & \includegraphics[width=1.7in]{figures/figure5a1.png}
+      & \includegraphics[width=1.7in]{figures/figure5a2.png}
+      & \includegraphics[width=1.7in]{figures/figure5a3.png} \\
     \parbox[b][2.1in][c]{1.6em}{\centering\rotatebox{90}{Aorta}}
       & \includegraphics[height=2.1in]{figures/figure5b1.png}
       & \includegraphics[height=2.1in]{figures/figure5b2.png}
@@ -1199,10 +1240,12 @@ stretches is unchanged.
   \caption{Histograms of the first (left), second (middle) and third (right)
   principal stretch ($\lambda_{1}^{e}$, $\lambda_{2}^{e}$ and
   $\lambda_{3}^{e}$) of the elastin prestretch $\tens{G}^{e}$ at all
-  $1\,262\,884$ integration points of the cylinder (top), the aortic geometry
+  $1\,304\,356$ integration points of the cylinder (top), the aortic geometry
   (middle) and the myocardium (bottom); bin width $0.002$, counts on a
   logarithmic scale. The stretch axes of the three columns cover different
-  ranges of the same width. The solid red line marks a stretch of $1$, at
+  ranges of the same width. The cylinder has axes of its own, because its
+  elastin is stretched far more. Its prestretch varies only through the wall,
+  so each of its spikes is one of the twelve layers of integration points. The solid red line marks a stretch of $1$, at
   which elastin is neither stretched nor compressed, and the dotted blue line
   the median.}
   \label{fig:6}
@@ -1239,24 +1282,28 @@ and only the imaged geometry is available, Aitken updates should precede it. IQN
 assumes that the residual responds linearly to the estimate, which is probably not yet
 the case so far from the solution.
 
-%% PENDING: iteration counts and residuals of the cylinder are those of the
-%% previous vessel in this and the next three paragraphs.  The new one is not
-%% nearly uniform and does not converge faster than the aorta: from the thin-wall
-%% solution, IQN-ILS needs 17 iterations to 1e-6 mm and about 45 to its floor of
-%% 1e-10 mm (n_r = 3).
+%% PENDING: iteration counts and residuals in this and the next three paragraphs
+%% are main's runs (Aitken with Anderson; the cylinder from the thin-wall
+%% solution), not yet the same-settings runs.
 The AIM converged for all three geometries, but the convergence behavior
-differed between them. For the cylinder, the residual decreased steeply from
-the order of $\mathcal{O}\left(10^{-1}\right)\unit{mm}$ to
-$\mathcal{O}\left(10^{-12}\right)\unit{mm}$, and the heart behaved likewise,
-from $\mathcal{O}\left(10^{0}\right)\unit{mm}$ to
-$\mathcal{O}\left(10^{-10}\right)\unit{mm}$, whereas the aorta required about
-three times as many iterations to decrease from the order of
+differed between them. The residual of the heart decreased from the order of
+$\mathcal{O}\left(10^{0}\right)\unit{mm}$ to
+$\mathcal{O}\left(10^{-10}\right)\unit{mm}$ in $13$ iterations. The cylinder
+started from the thin-wall estimate at
+$\mathcal{O}\left(10^{-3}\right)\unit{mm}$ and reached
+$\mathcal{O}\left(10^{-12}\right)\unit{mm}$ in $20$ iterations. The aorta
+required $34$ iterations to decrease from
 $\mathcal{O}\left(10^{0}\right)\unit{mm}$ to
 $\mathcal{O}\left(10^{-9}\right)\unit{mm}$. This difference could be explained
 by the geometry. In the cylinder, the deformation between the stress-free and
-the \textit{in vivo} configuration is nearly uniform, whereas, in the aorta, the
-curvature of the arch and the supra-aortic branches lead to a non-uniform
-deformation, which takes more iterations to correct. Each of the three
+the \textit{in vivo} configuration does not vary along the axis or around the
+circumference, whereas, in the aorta, the curvature of the arch and the
+supra-aortic branches lead to a deformation that varies in every direction,
+which takes more iterations to correct. The cylinder in turn needed more
+iterations per decade than the heart. Its collagen is several times stiffer
+than its elastin, so a forward solve shows only a fraction of the error in the
+stress-free configuration (Fig.~\ref{fig:3}, bottom), and each update corrects
+correspondingly less of it. Each of the three
 settled at the precision of the reported nodal positions, so the floor is not
 a property of the iteration and the three values are not comparable with one
 another.
@@ -1276,22 +1323,29 @@ iterations until the residual no longer decreased substantially. The number of
 iterations required for convergence was comparable to that of the prestressing
 algorithm recently proposed by Yousefi and Avril \cite{ref15}, which was also
 applied to an idealized cylinder and a patient-specific aorta. For their
-cylinder, the residual reached a minimum within $20$ iterations, compared with
-$11$ iterations for our cylinder. For their patient-specific aorta, $80$
-iterations were performed, compared with $36$ iterations for our aorta; the
-heart, which is not part of their study, took $11$. In both studies, the patient-specific geometry thus required considerably more
-iterations than the idealized cylinder. Yousefi and Avril observed a
-non-monotonic decrease of the residual in the aorta, which they attributed to
-the curvature of the inner arch. In our aorta, the single rise of $9\%$ was the
-only departure from a monotonic decrease before the residual settled.
+cylinder, the residual reached a minimum within $20$ iterations, and so did the
+residual of ours. For their patient-specific aorta, $80$ iterations were
+performed, compared with $34$ iterations for our aorta; the heart, which is not
+part of their study, took $13$. In both studies, the patient-specific aorta
+thus required more iterations than the idealized cylinder. Yousefi and Avril
+observed a non-monotonic decrease of the residual in the aorta, which they
+attributed to the curvature of the inner arch. Our aorta decreased
+monotonically until the residual settled. The only rise before the floor, of
+$72\%$, occurred in the cylinder, one iteration before the residual dropped by
+more than two orders of magnitude.
 
 The residual such an algorithm reports is only as informative as the forward solve
 that produced it. Here, the forward solve is that of the mixture itself, and the fibers
 return to their homeostatic stress at its fixed point, so this fixed point is
-mechanobiological equilibrium. Figure~\ref{fig:3} measures the consequence: the displacement a
-G\&R simulation would develop from each converged configuration falls with the
-AIM residual over eleven decades, so the residual is the whole of the error
-and not a statement about the iteration alone. Had the fiber contribution been
+mechanobiological equilibrium. Figure~\ref{fig:3} measures the consequence. For the
+aorta and the heart, the displacement a G\&R simulation would develop from each
+iterate falls with the AIM residual over nine and ten decades, so the residual is the
+whole of the error and not a statement about the iteration alone. For the
+cylinder, the distance to mechanobiological equilibrium also falls with the
+AIM residual, but is up to $19$ times larger, because the residual is measured
+with fibers that stiffen and the equilibrium with fibers that do not. A
+tolerance on the residual then bounds the distance to equilibrium only up to
+that factor. Had the fiber contribution been
 assembled once, on the imaged geometry and with the directions as deposited,
 the iteration would still converge in its own norm, but its fixed point would
 be an equilibrium of that load case rather than of the mixture.
@@ -1326,10 +1380,10 @@ Instead, it results from the growth and deformation of the tissue after elastin
 was deposited, and therefore depends on the geometry and loading of the tissue
 \cite{ref08,ref15}. As a consequence, the elastin prestretch is generally
 heterogeneous and cannot be prescribed \textit{a priori}. Our results confirm
-this. Even in the cylinder, the circumferential prestretch fell by a quarter from the
-lumen to the adventitia. In
-the aorta, both the magnitude and the direction of the principal
-stretches varied considerably throughout the wall. Gebauer et al.\ \cite{ref08}
+this. Even in the cylinder, whose geometry and loads do not vary along the
+axis, the circumferential prestretch of elastin fell by a quarter, from $2.23$ at
+the lumen to $1.66$ at the adventitia. In the aorta, the direction of the principal
+stretches varied throughout the wall as well as their magnitude. Gebauer et al.\ \cite{ref08}
 similarly found a heterogeneous elastin prestretch in an idealized left
 ventricle, with the largest stretches at the endocardium. Prescribing a uniform
 elastin prestretch would therefore not result in mechanical equilibrium with the

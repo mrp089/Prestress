@@ -100,7 +100,9 @@ mirror or an institutional copy works without editing the code.
 | `vtu/<case>.vtu` | mesh, displacement, the three principal stretches and their directions, the exclusion mask |
 | `vtu/aorta_p97_aim.vtu` | the aorta as it was before December 2026: 97 mmHg, the AIM iterating on elastin alone |
 | `vtu/heart_earlier_aim.vtu` | the heart field the figures used before December 2026 |
-| `vtu/cylinder_ce1000.vtu` | the cylinder at Table 1's `c_e = 1000` kPa, which the figures do not use |
+| `vtu/cylinder_ce260.vtu`, `prestretch_cylinder_ce260.npz` | the older cylinder (`c_e = 260` kPa), which the figures showed until 18 December 2026 |
+| `vtu/cylinder_ce1000.vtu` | the same cylinder at the `c_e = 1000` kPa its Table 1 quoted, which the figures do not use |
+| `aim/cylinder_planar/` | every AIM iterate of Latorre's vessel with the planar end, and its `recover.json` |
 | `ladders/<case>_aim.json` | the AIM iterating on elastin alone, the manuscript's black box |
 | `ladders/<case>_aim_e.json` | the AIM iterating on the mixture itself |
 | `ladders/aorta_p130_*.json` | the same pair at the higher pressure |
@@ -108,7 +110,7 @@ mirror or an institutional copy works without editing the code.
 | `aim/*.npz` | reference configurations and residual histories, to recompute rather than replay |
 
 `vtu/aorta.vtu` is the 130 mmHg AIM-E run, the same one `ladders/aorta_p130_aim_e.json`
-and `prestretch_aorta.npz` come from and the one Figs. 3B, 4 (middle) and 5
+and `prestretch_aorta.npz` come from and the one Figs. 4B, 5 (middle) and 6
 (middle) show, and `vtu/heart.vtu` is `output/heart_tight`, which stands in the
 same relation to `ladders/heart_aim_e.json` and `prestretch_heart.npz`. Each of
 their predecessors is packed beside them under its own name rather than
@@ -126,8 +128,13 @@ The older `ladders/cylinder_thresholds.json`, `aorta_equilibrated.json`,
 `plot_convergence.py` names them as fallback candidates; the figures no
 longer use them.
 
-**One thing to know before reading the cylinder panels.** There are two
-cylinders in the archive, and they are not the same run. `vtu/cylinder.vtu`
+**Since 18 December 2026** `vtu/cylinder.vtu` and `prestretch_cylinder.npz`
+are Latorre's vessel (`aim/cylinder_planar/`, iterate 23), the cylinder the
+manuscript now describes. What follows is about the older cylinder, now
+`vtu/cylinder_ce260.vtu` and `prestretch_cylinder_ce260.npz`.
+
+**One thing to know before reading the older cylinder panels.** There are two
+older cylinders in the archive, and they are not the same run. `vtu/cylinder.vtu`
 and `prestretch_cylinder.npz` are both at `c_e = 260` kPa, the value three
 independent routes imply the manuscript actually used
 (`docs/corrections.md` Sec. 1), where the circumferential prestretch is
@@ -136,5 +143,5 @@ independent routes imply the manuscript actually used
 `c_e = 1000` kPa, where the same stretch is 1.028. The two disagree because
 they answer different questions, not because one is wrong, so both are
 packed. Until December 2026 the 1000 kPa field was published as
-`vtu/cylinder.vtu`, which meant the archive could not redraw Figs. 3A and 4A;
+`vtu/cylinder.vtu`, which meant the archive could not redraw Figs. 4A and 5A;
 it now can.

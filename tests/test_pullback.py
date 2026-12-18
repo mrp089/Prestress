@@ -15,7 +15,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import mouse_dta as m  # noqa: E402
 from prestress.febio import _gp_directions  # noqa: E402
 from prestress.aim import run_aim  # noqa: E402
-from prestress.growth import (InvertedEstimate, mbe_reference_maps,  # noqa: E402
+from prestress.growth import (InvertedReference, mbe_reference_maps,  # noqa: E402
                               pull_back_directions)
 from prestress.kinematics import deformation_gradients  # noqa: E402
 
@@ -163,7 +163,7 @@ def _():
         # towards X stands in for FEBio
         try:
             mbe_reference_maps(model, Y, x, fibers)
-        except InvertedEstimate:
+        except InvertedReference:
             n_bad[0] += 1
             raise
         return x + 0.5 * (Y - X)

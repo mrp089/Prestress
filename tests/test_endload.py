@@ -94,9 +94,9 @@ def test_pressure_is_still_available_for_the_runs_that_used_it():
     assert m.nodal_loads is None
     assert m.pressures == (("end", -SIGMA),)
 
-    m = cylinder_model(mesh, axial_stress=SIGMA)          # nodal by default
+    m = cylinder_model(mesh, axial_stress=SIGMA)          # planar by default
     assert m.pressures == () and m.surfaces == {}
-    assert m.nodal_loads is not None
+    assert m.nodal_loads is not None and m.ties
 
 
 def test_no_axial_stress_means_no_end_load_either_way():
@@ -137,6 +137,44 @@ def test_the_written_file_carries_the_whole_resultant():
     fz = np.array([float(r.split(",")[2]) for r in rows])
     assert len(fz) == model.n_node
     assert abs(fz.sum() / (SIGMA * EXACT) - 1.0) < 1e-12
+
+
+def test_a_planar_end_ties_every_end_node_and_keeps_the_resultant():
+    """The leader carries the whole force: FEBio drops a nodal load on a
+    tied dof, which first left the end with nothing and shortened the
+    cylinder from 1.0 to 0.59 mm on the AIM's first iterate."""
+    from prestress.febio import _fixed_dofs, _fmt_bcs
+
+    mesh = _mesh(n_theta=32, n_r=2, n_z=4)
+    m = cylinder_model(mesh, axial_stress=SIGMA, end_load="planar")
+    z = mesh.nodes[:, 2]
+    end = set(np.flatnonzero(np.isclose(z, z.max())).tolist())
+
+    leaders = {lead for _, lead, _ in m.ties}
+    followers = {f for f, _, _ in m.ties}
+    assert len(leaders) == 1 and {a for _, _, a in m.ties} == {2}
+    assert followers | leaders == end and not followers & leaders
+
+    (lead,) = leaders
+    fz = m.nodal_loads[:, 2]
+    assert abs(fz.sum() / (SIGMA * EXACT) - 1.0) < 1e-12
+    assert abs(fz[lead] - fz.sum()) < 1e-12 * abs(fz.sum())
+    assert not fz[sorted(followers)].any()
+    assert not m.nodal_loads[:, :2].any()
+
+    # written as exact constraints, and left to equilibrium by a hold
+    xml = _fmt_bcs(m.bcs, m.ties)
+    assert xml.count('type="linear constraint"') == len(followers)
+    assert f"<child_dof><node>{lead + 1}</node><dof>z</dof>" in xml
+    assert end <= _fixed_dofs(m)[2]
+
+    # the other end loads are untouched
+    assert cylinder_model(mesh, axial_stress=SIGMA, end_load="nodal").ties == ()
+
+
+def test_a_planar_end_without_axial_stress_is_still_planar():
+    m = cylinder_model(_mesh(), axial_stress=0.0, end_load="planar")
+    assert m.nodal_loads is None and m.ties
 
 
 if __name__ == "__main__":

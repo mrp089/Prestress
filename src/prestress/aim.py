@@ -370,6 +370,7 @@ def run_aim(
     norm: str = "max",
     X0: np.ndarray | None = None,
     aitken_first: int = 0,
+    max_step: float | None = None,
 ) -> AIMResult:
     """Run Algorithm 1 and return the stress-free elastin configuration.
 
@@ -731,6 +732,24 @@ def run_aim(
                 U - (dU @ gamma).reshape(U.shape))
         else:
             X = X - step * U
+
+        if max_step is not None:
+            # A trust region on the update, in units of the first residual
+            # so that one number means the same on every geometry.  The
+            # quasi-Newton step divides by the AIM map's sensitivity, and
+            # where that is small -- Latorre's cylinder, whose fibres are
+            # re-deposited on every iterate and leave only elastin to feel
+            # X, at about 0.05 -- the first secant step from the image is
+            # twenty-five times the residual and inverts the mesh.  On the
+            # heart and the aorta the sensitivity is 0.7-1 and the cap at a
+            # few residuals never binds.
+            d = X - X_prev
+            dn = float(np.linalg.norm(d, axis=1).max())
+            cap = float(max_step) * res[0]
+            if dn > cap:
+                X = X_prev + d * (cap / dn)
+                if verbose:
+                    print(f"       step capped: {dn:.3e} -> {cap:.3e} mm")
 
     return AIMResult(
         X=configs[-1], x_target=x_target, iterations=len(res),
