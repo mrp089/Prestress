@@ -84,8 +84,8 @@ c_e = 260 kPa cylinder, not Latorre's vessel. The derivations
 (`docs/derivations/cylinder.tex`, "Results for the vessel") carry the
 planar run's unloaded wall against the thin and thick solutions, and the
 mesh study's planar rows. The Results and the Discussion were rewritten for Latorre's vessel the
-same day. Still to do: the n_r = 12 planar level (running), which the
-Results' mesh orders (n_r = 3 to 8) do not include yet. The figure and the numbers are in section 5.
+same day. The n_r = 12 planar level finished the same day and is in the
+Results' mesh orders (n_r = 3 to 12). The figure and the numbers are in section 5.
 
 With the tangent fixed and the free end, Fig. 2's committed cylinder column
 (9e2e40f) shows 42 of 45 mass-balance equilibrations converging, at 16-235x
@@ -408,13 +408,17 @@ Anderson 15, 30 iterates, no restart). Over z < l/4, which is where
 | 4 | 0.446% | 0.450% | 3.549% | 3.550% | 1.2e-10 (restart) | 1.9e-11 (30) | 1.026 | 1.003 |
 | 6 | 0.197% | 0.200% | 2.350% | 2.350% | 2.2e-8 (45) | 1.5e-11 (30) | 1.026 | 1.003 |
 | 8 | 0.110% | 0.113% | 1.758% | 1.758% | 5e-9 (55, restarts) | 9.4e-12 (30) | | 1.003 |
+| 12 | 0.048% | 0.050% | 1.170% | 1.170% | 6e-7 (60, restart) | 9.7e-12 (30) | 1.018 | 1.003 |
 
 Orders with the planar end: 2.00 and 1.03 from n_r = 3 to 4, 2.00 and
-1.02 from 4 to 6, 2.00 and 1.01 from 6 to 8, as before. The AIM converges further on every level,
+1.02 from 4 to 6, 2.00 and 1.01 from 6 to 8, 2.00 and 1.00 from 8 to 12, as before. The AIM converges further on every level,
 and the recovered det G_e, which with the free end moves between 1.007 and
 1.026 from mesh to mesh (1.018 at n_r = 12), stays at 1.003-1.005. The
-n_r = 12 level was still running at the time of writing (`cyl_l2p_r12`,
-about 10 min per iterate, due around noon).
+n_r = 12 level (`cyl_l2p_r12`, job 37611248, done 18 December at 11:41)
+stopped at 9.7e-12 mm after 30 iterations (lowest 6.4e-12 at 26), with no
+drift between its kept iterates. Its e_X is 1.085 times that of the exact
+positions sampled at the nodes, as on every planar level; with the free
+end the ratio had fallen to 1.04 at n_r = 12.
 
 Adopted (18 December): `planar` is the default end load of
 `cylinder_model` and `mouse_dta.py` (`nodal` and `pressure` remain for old

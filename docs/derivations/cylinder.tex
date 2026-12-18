@@ -355,24 +355,33 @@ averaged first.
 $n_r$ & $3$ & $4$ & $6$ & $8$ & $12$\\
 $n_\theta\times n_z$ & $48\times8$ & $64\times11$ & $96\times16$ & $128\times21$ & $192\times32$\\
 \midrule
-$e_X$ & $0.795\%$ & $0.446\%$ & $0.197\%$ & $0.110\%$ & $0.048\%$\\
+free end: $e_X$ & $0.795\%$ & $0.446\%$ & $0.197\%$ & $0.110\%$ & $0.048\%$\\
 \quad exact positions at the nodes & $0.738\%$ & $0.414\%$ & $0.184\%$ & $0.104\%$ & $0.046\%$\\
 \quad order & & $2.01$ & $2.01$ & $2.03$ & $2.06$\\
-$e_G$ & $4.777\%$ & $3.549\%$ & $2.350\%$ & $1.758\%$ & $1.170\%$\\
+\quad $e_G$ & $4.777\%$ & $3.549\%$ & $2.350\%$ & $1.758\%$ & $1.170\%$\\
 \quad exact positions at the nodes & $4.740\%$ & $3.533\%$ & $2.345\%$ & $1.756\%$ & $1.170\%$\\
 \quad order & & $1.03$ & $1.02$ & $1.01$ & $1.00$\\
+\quad AIM residual, mm & $3\times10^{-10}$ & $1\times10^{-10}$ & $2\times10^{-8}$ & $5\times10^{-9}$ & $6\times10^{-7}$\\
 \midrule
-planar end: $e_X$ & $0.800\%$ & $0.450\%$ & $0.200\%$ & $0.113\%$ & running\\
-\quad $e_G$ & $4.778\%$ & $3.550\%$ & $2.350\%$ & $1.758\%$ & running\\
-\midrule
-AIM residual, mm & $3\times10^{-10}$ & $1\times10^{-10}$ & $2\times10^{-8}$ & $5\times10^{-9}$ & $6\times10^{-7}$\\
+planar end: $e_X$ & $0.800\%$ & $0.450\%$ & $0.200\%$ & $0.113\%$ & $0.050\%$\\
+\quad order & & $2.00$ & $2.00$ & $2.00$ & $2.00$\\
+\quad $e_G$ & $4.778\%$ & $3.550\%$ & $2.350\%$ & $1.758\%$ & $1.170\%$\\
+\quad order & & $1.03$ & $1.02$ & $1.01$ & $1.00$\\
+\quad AIM residual, mm & $7\times10^{-11}$ & $2\times10^{-11}$ & $2\times10^{-11}$ & $9\times10^{-12}$ & $1\times10^{-11}$\\
 \bottomrule
 \end{tabular}
 \end{center}
 
 With the AIM converged, the positions converge at second order and the stretch
-$\mathbf G_e$ at first order. Both errors stay within $8\%$ of what the exact
+$\mathbf G_e$ at first order. Both errors stay within $9\%$ of what the exact
 positions sampled at the nodes give.
+
+\emph{The planar end needed no restart.} Each of its levels ran the same $30$
+iterations and stopped near $10^{-11}$ mm, and its $e_X$ is $1.085$ times the
+sampled solution's on every level ($1.084$ to $1.087$). With the free end that
+ratio fell from $1.08$ at $n_r=3$ to $1.04$ at $n_r=12$, on runs that stopped
+between $10^{-10}$ and $6\times10^{-7}$ mm. The planar errors are those of the
+manuscript.
 
 \emph{The $n_r=12$ column needed the restart.} The first run stopped at
 $9\times10^{-6}$ mm with $e_X=0.056\%$, a fifth above the sampled solution. Continued
