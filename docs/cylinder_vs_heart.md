@@ -399,14 +399,14 @@ Anderson 15, 30 iterates, no restart). Over z < l/4, which is where
 | 3 | 0.795% | 0.800% | 4.777% | 4.778% | 2.5e-10 (45 it.) | 6.9e-11 (30) | 1.007 | 1.005 |
 | 4 | 0.446% | 0.450% | 3.549% | 3.550% | 1.2e-10 (restart) | 1.9e-11 (30) | 1.026 | 1.003 |
 | 6 | 0.197% | 0.200% | 2.350% | 2.350% | 2.2e-8 (45) | 1.5e-11 (30) | 1.026 | 1.003 |
+| 8 | 0.110% | 0.113% | 1.758% | 1.758% | 5e-9 (55, restarts) | 9.4e-12 (30) | | 1.003 |
 
 Orders with the planar end: 2.00 and 1.03 from n_r = 3 to 4, 2.00 and
-1.02 from 4 to 6, as before. The AIM converges further on every level,
+1.02 from 4 to 6, 2.00 and 1.01 from 6 to 8, as before. The AIM converges further on every level,
 and the recovered det G_e, which with the free end moves between 1.007 and
 1.026 from mesh to mesh (1.018 at n_r = 12), stays at 1.003-1.005. The
-n_r = 8 and 12 levels were still running at the time of writing
-(`cyl_l2p_r08`, `cyl_l2p_r12`; n_r = 12 takes about 10 min per
-iterate).
+n_r = 12 level was still running at the time of writing (`cyl_l2p_r12`,
+about 10 min per iterate, due around noon).
 
 What adopting it would change:
 
