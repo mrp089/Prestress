@@ -950,12 +950,12 @@ errors were $0.20\%$ and $2.35\%$.
 
 \begin{table}[h]
   \caption{Elastin prestretch and stress-free dimensions of the mouse aorta under the
-  same loads. The mean is taken over the cross section. Latorre and Humphrey give the
-  \textit{in vivo} dimensions and the prestretches, but no stress-free dimensions; the
-  thin-wall row derives these from the same two prestretches. The nearly incompressible
-  wall has the penalty
-  parameter $K = 1000\,c^{e}$ of the finite element model. For the AIM, the values are
-  those of the mesh with $n_{r} = 12$.}
+  same loads. The mean is taken over the cross section. Latorre and Humphrey
+  \cite{ref13} give the \textit{in vivo} dimensions and the prestretches, but no
+  stress-free dimensions; the thin-wall row derives these from the same two
+  prestretches (Eq.~\ref{eq:14}). The thick wall has the penalty parameter
+  $K = 1000\,c^{e}$ of the finite element model. For the AIM, the values are those of
+  the mesh with $n_{r} = 12$.}
   \label{tab:verification}
   \small
   \begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lccccccc@{}}
@@ -965,12 +965,8 @@ errors were $0.20\%$ and $2.35\%$.
     \cmidrule(lr){2-4}
     & mean & lumen & adventitia & & [mm] & [mm] & \\
     \midrule
-    Published \cite{ref13}           & $1.90$  &         &         & $1.62$  & & & \\
-    Thin wall (Eq.~\ref{eq:14})      & $1.900$ &         &         & $1.620$ & $0.2895$ & $0.1231$ & $0.617$ \\
-    Thick wall, incompressible (Eq.~\ref{eq:thickloads})
-                                     & $1.888$ & $2.219$ & $1.660$ & $1.617$ & $0.2916$ & $0.1223$ & $0.619$ \\
-    Thick wall, nearly incompressible (Eq.~\ref{eq:thick})
-                                     & $1.893$ & $2.227$ & $1.663$ & $1.621$ & $0.2905$ & $0.1225$ & $0.617$ \\
+    Thin wall \cite{ref13}           & $1.90$  &         &         & $1.62$  & $0.2895$ & $0.1231$ & $0.617$ \\
+    Thick wall (Eq.~\ref{eq:thick})  & $1.893$ & $2.227$ & $1.663$ & $1.621$ & $0.2905$ & $0.1225$ & $0.617$ \\
     AIM                              & $1.893$ & $2.227$ & $1.663$ & $1.621$ & $0.2905$ & $0.1225$ & $0.617$ \\
     \bottomrule
   \end{tabular*}
@@ -981,7 +977,7 @@ errors were $0.20\%$ and $2.35\%$.
   \includegraphics[scale=1.04]{figures/figure2.pdf}
   \caption{Verification of the AIM on the mouse aorta. (\textbf{A}) Circumferential
   prestretch of elastin, $\lambda_{\theta}^{e}$, over the distance from the lumen: the
-  thin-wall solution (Eq.~\ref{eq:14}), the nearly incompressible thick-wall solution
+  thin-wall solution (Eq.~\ref{eq:14}), the thick-wall solution
   (Eq.~\ref{eq:thick}) and the AIM at the nodes of the mesh with $n_{r} = 12$ elements
   through the wall. (\textbf{B}) Relative errors of the stress-free positions,
   $\mathcal{E}_{X}$, and of the prestretch, $\mathcal{E}_{G}$ (Eq.~\ref{eq:error}),
