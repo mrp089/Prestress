@@ -99,6 +99,20 @@ def main() -> None:
                          "material, which also runs G&R and so reports how "
                          "much the iterate would grow; 'forces' is the older "
                          "nodal-force fixed point, kept to compare against")
+    ap.add_argument("--equil-start", choices=("ramp", "forward", "image"),
+                    default="ramp",
+                    help="how the equilibration reaches full load: ramp it "
+                         "(every stored run), or hold the nodes at the "
+                         "AIM's forward solution or at the image and let go "
+                         "-- what Latorre's cylinder needs, run here to show "
+                         "the two agree where the ramp works")
+    ap.add_argument("--equil-release", choices=("fade", "jump"),
+                    default="fade")
+    ap.add_argument("--release-min-residual", type=float, default=None,
+                    help="absolute residual floor for the release step of "
+                         "--equil-start forward/image only; it starts from "
+                         "a residual far below a load step's, so rtol "
+                         "alone cannot be met there")
     ap.add_argument("--no-growth", action="store_true",
                     help="stop the mbe run at the end of loading, so it "
                          "reports the equilibrated state only")
@@ -153,6 +167,8 @@ def main() -> None:
     feb_kw = dict(rtol=args.rtol, etol=args.etol,
                   min_residual=args.min_residual, max_ups=args.max_ups,
                   opt_iter=args.opt_iter, auto_step=True)
+    if args.release_min_residual is not None:
+        feb_kw["release_min_residual"] = args.release_min_residual
 
     # the exact fibre contribution, as dead nodal forces on the imaged mesh
     # the wall's own node fields, not the surface ones build_wall returns:
@@ -213,7 +229,9 @@ def main() -> None:
         if args.equilibration == "mbe":
             # two diagonal families sharing phi_ef, as PRESETS["aorta"] sets
             # them up; write_mbe_feb checks they close with phi_e
-            kw = dict(families=families, n_steps=args.n_steps, **feb_kw)
+            kw = dict(families=families, n_steps=args.n_steps,
+                      start=args.equil_start, release=args.equil_release,
+                      **feb_kw)
             # the equilibrated state: mechanobiological equilibrium at fixed
             # mass, which is what the forces route solves and what the ladder
             # has always reported.  --no-growth asks for the embedded

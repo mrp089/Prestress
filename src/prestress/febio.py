@@ -629,8 +629,27 @@ def write_mbe_feb(
     max_refs: int = 200, max_ups: int = 0, opt_iter: int = 30,
     adaptive: bool = True, plot: bool = False,
     auto_step: bool | None = None,
+    start_at: np.ndarray | None = None, hold_steps: int = 4,
+    release_forces: np.ndarray | None = None, release_steps: int = 10,
+    hold_only: bool = False, release_min_residual: float | None = None,
 ) -> Path:
     """Constrained mixture for all three geometries (``prestress_mbe``).
+
+    ``start_at`` replaces the pressure ramp by two steps.  The first ramps
+    the load while every node is carried to ``start_at`` by a prescribed
+    displacement; the second removes those displacements at full load, so
+    the solve starts from ``start_at`` and Newton settles on the nearest
+    equilibrium.  A ramp can only follow the loading path, and when the
+    state sought lies past a limit load -- Latorre's vessel with every
+    family held at sigma_h -- the ramp ends somewhere else.  Where the ramp
+    does reach that state, both starts give the same answer.
+
+    Letting go at once takes one Newton step from ``start_at``, which
+    overshoots when the start is far from equilibrium.  ``release_forces``
+    lets go gradually instead: the nodal forces that held the nodes (read
+    from a ``hold_only`` run, which stops after the first step and logs the
+    reactions) are applied when the prescribed displacements go and fade to
+    zero over ``release_steps``, so the solve follows the equilibrium path.
 
     ``max_ups`` is 0, full Newton: the true tangent is rebuilt every
     iteration rather than BFGS running on secant updates.  It was 10,
@@ -758,9 +777,12 @@ def write_mbe_feb(
         for a, comp in enumerate("xyz"):
             blocks.append(_fmt_mp_map(f"fiber{i}_{comp}", m[:, :, a]))
 
-    return _assemble(
-        path, model, coords, material, pressure, control,
-        "        <point>0,0</point>\n        <point>1,1</point>",
+    curve = "        <point>0,0</point>\n        <point>1,1</point>"
+    if start_at is not None:
+        # the load stays at full value through the second step
+        curve += "\n        <point>2,1</point>"
+    out = _assemble(
+        path, model, coords, material, pressure, control, curve,
         meshdata="\n".join(blocks),
         plot=plot,
         plot_vars='      <var type="displacement"/>\n'
@@ -768,6 +790,191 @@ def write_mbe_feb(
                   '      <var type="relative volume"/>\n'
                   '      <var type="velocity"/>\n',
     )
+    if start_at is None:
+        return out
+    hold = max(int(hold_steps), 1)
+    solver = _SOLVER.format(etol=etol, rtol=rtol, min_residual=min_residual,
+                            max_refs=max_refs, max_ups=max_ups)
+    c_hold = ("        <analysis>STATIC</analysis>\n"
+              f"        <time_steps>{hold}</time_steps>\n"
+              f"        <step_size>{1.0 / hold:.12g}</step_size>\n"
+              "        <plot_level>PLOT_MAJOR_ITRS</plot_level>\n"
+              "        <output_level>OUTPUT_MAJOR_ITRS</output_level>\n"
+              + _indent(solver, 4))
+    # A release starts close to equilibrium, from a residual many orders
+    # below a load step's, and FEBio measures rtol against it.  On the aorta
+    # the residual then stops at round-off (1e-11) far above rtol * that
+    # start, and the step never converges; an absolute floor of its own
+    # lets it accept round-off without loosening the load steps.
+    if release_min_residual is not None:
+        solver_free = _SOLVER.format(etol=etol, rtol=rtol,
+                                     min_residual=release_min_residual,
+                                     max_refs=max_refs, max_ups=max_ups)
+    else:
+        solver_free = solver
+    n_rel = 1 if release_forces is None else max(int(release_steps), 1)
+    c_free = ("        <analysis>STATIC</analysis>\n"
+              f"        <time_steps>{n_rel}</time_steps>\n"
+              f"        <step_size>{1.0 / n_rel:.12g}</step_size>\n"
+              "        <plot_level>PLOT_MAJOR_ITRS</plot_level>\n"
+              "        <output_level>OUTPUT_MAJOR_ITRS</output_level>\n"
+              + (""
+                 if release_forces is None else
+                 '        <time_stepper type="default">\n'
+                 f"          <dtmin>{1e-4 / n_rel:.12g}</dtmin>\n"
+                 f"          <dtmax>{1.0 / n_rel:.12g}</dtmax>\n"
+                 "          <max_retries>8</max_retries>\n"
+                 f"          <opt_iter>{opt_iter}</opt_iter>\n"
+                 "          <aggressiveness>0</aggressiveness>\n"
+                 "        </time_stepper>\n")
+              + _indent(solver_free, 4))
+    _carry_to(out, model, np.asarray(coords, float),
+              np.asarray(start_at, float), c_hold, c_free,
+              release_forces=release_forces, hold_only=hold_only)
+    return out
+
+
+def holding_forces(react: np.ndarray, model) -> np.ndarray:
+    """Nodal forces that replace the prescribed displacements of a hold.
+
+    FEBio's reaction leaves the model's own nodal loads out, so they are
+    taken off here; dofs the model itself fixes keep no force.  Neither
+    does the node the hold leaves free (``_lone_node``): nothing holds it,
+    yet FEBio logs a "reaction" there too (3.7e-2 on the 6-layer cylinder,
+    which pushed that node 8.3e-6 mm off and made the release diverge).
+    """
+    R = -np.asarray(react, float)
+    if getattr(model, "nodal_loads", None) is not None:
+        R = R - model.nodal_loads
+    for a, ids in enumerate(_fixed_dofs(model)):
+        R[list(ids), a] = 0.0
+    R[_lone_node(model, len(R))] = 0.0
+    return R
+
+
+def _lone_node(model, n_node: int) -> int:
+    """The node a hold leaves unprescribed (see ``_carry_to``)."""
+    pinned = set().union(*_fixed_dofs(model))
+    free = [i for i in range(n_node) if i not in pinned]
+    if not free:
+        raise ValueError("every node is fixed; nothing to carry")
+    return free[len(free) // 2]
+
+
+def _indent(block: str, n: int) -> str:
+    pad = " " * n
+    return "".join(pad + ln if ln.strip() else ln
+                   for ln in block.splitlines(keepends=True))
+
+
+def _fixed_dofs(model) -> list[set[int]]:
+    """0-based node ids held fixed in x, y and z by the model's own BCs."""
+    sets = (model.nodesets if isinstance(model.nodesets, dict)
+            else dict(model.nodesets))
+    fixed: list[set[int]] = [set(), set(), set()]
+    for _, nset, dofs in model.bcs:
+        ids = {int(i) for i in np.asarray(sets[nset]).ravel()}
+        for a in range(3):
+            if dofs[a]:
+                fixed[a] |= ids
+    return fixed
+
+
+def _carry_to(path: Path, model, coords: np.ndarray, x_start: np.ndarray,
+              c_hold: str, c_free: str, release_forces=None,
+              hold_only: bool = False) -> None:
+    """Turn a one-step ramp into: carry every node to ``x_start``, let go.
+
+    One node is left unprescribed, because FEBio refuses a step with no
+    equations: the middle one of the free nodes, by index.  Held on every
+    side, it ends the first step where its neighbours put it.
+    """
+    import re
+
+    text = path.read_text()
+    m = re.search(r"  <Control>\n.*?  </Control>\n", text, re.S)
+    if m is None:
+        raise ValueError(f"{path}: no <Control> block to replace")
+    text = text[:m.start()] + text[m.end():]
+
+    fixed = _fixed_dofs(model)
+    lone = _lone_node(model, len(coords))
+    u = x_start - coords
+    sets, maps, bcs = "", "", ""
+    for a, n in enumerate("xyz"):
+        ids = [i for i in range(len(coords)) if i not in fixed[a] and i != lone]
+        sets += (f'    <NodeSet name="carry_{n}">\n      '
+                 + ",".join(str(i + 1) for i in ids) + "\n    </NodeSet>\n")
+        maps += (f'    <NodeData name="carry_{n}" data_type="scalar" '
+                 f'node_set="carry_{n}">\n'
+                 + "\n".join(f'      <node lid="{k + 1}">{u[i, a]:.17g}</node>'
+                              for k, i in enumerate(ids))
+                 + "\n    </NodeData>\n")
+        bcs += (f'        <bc name="carry_{n}" type="prescribed displacement" '
+                f'node_set="carry_{n}">\n'
+                f"          <dof>{n}</dof>\n"
+                f'          <value lc="2" type="map">carry_{n}</value>\n'
+                "          <relative>0</relative>\n"
+                "        </bc>\n")
+    for tag, add in (("  </Mesh>\n", sets), ("  </MeshData>\n", maps)):
+        if text.count(tag) != 1:
+            raise ValueError(f"{path}: expected one {tag.strip()}")
+        text = text.replace(tag, add + tag)
+    text = text.replace(
+        "  </LoadData>",
+        '    <load_controller id="2" name="carry" type="loadcurve">\n'
+        "      <interpolate>LINEAR</interpolate>\n"
+        "      <points>\n        <point>0,0</point>\n        <point>1,1</point>\n"
+        "        <point>2,1</point>\n      </points>\n"
+        "    </load_controller>\n  </LoadData>", 1)
+    if release_forces is not None:
+        F = np.asarray(release_forces, float)
+        # a set of its own: "all" exists only where the model has nodal loads
+        text = text.replace(
+            "  </Mesh>\n",
+            '    <NodeSet name="hold_all">\n      '
+            + ",".join(str(i + 1) for i in range(len(F)))
+            + "\n    </NodeSet>\n  </Mesh>\n", 1)
+        text = text.replace(
+            "  </MeshData>\n",
+            '    <NodeData name="hold_force" data_type="vec3" '
+            'node_set="hold_all">\n'
+            + "\n".join(f'      <node lid="{i + 1}">{v[0]:.17g},{v[1]:.17g},'
+                         f"{v[2]:.17g}</node>" for i, v in enumerate(F))
+            + "\n    </NodeData>\n  </MeshData>\n", 1)
+        text = text.replace(
+            "  </Loads>",
+            '    <nodal_load name="hold_force" type="nodal_force" '
+            'node_set="hold_all">\n'
+            '      <value lc="3" type="map">hold_force</value>\n'
+            "    </nodal_load>\n  </Loads>", 1)
+        text = text.replace(
+            "  </LoadData>",
+            '    <load_controller id="3" name="fade" type="loadcurve">\n'
+            "      <interpolate>LINEAR</interpolate>\n"
+            "      <points>\n        <point>0,0</point>\n"
+            "        <point>1,1</point>\n        <point>2,0</point>\n"
+            "      </points>\n    </load_controller>\n  </LoadData>", 1)
+    if hold_only:
+        text = text.replace(
+            "    </logfile>",
+            f'      <node_data data="Rx;Ry;Rz" file="{path.stem}_react.txt"/>\n'
+            "    </logfile>", 1)
+    steps = ("  <Step>\n"
+             '    <step id="1" name="carry">\n'
+             f"      <Control>\n{c_hold}      </Control>\n"
+             f"      <Boundary>\n{bcs}      </Boundary>\n"
+             "    </step>\n"
+             + (""
+                if hold_only else
+                '    <step id="2" name="release">\n'
+                f"      <Control>\n{c_free}      </Control>\n"
+                "    </step>\n")
+             + "  </Step>\n")
+    if text.count("  <Output>") != 1:
+        raise ValueError(f"{path}: expected one <Output>")
+    text = text.replace("  <Output>", steps + "  <Output>")
+    path.write_text(text)
 
 
 def write_cmm_feb(

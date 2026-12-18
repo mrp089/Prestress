@@ -274,9 +274,38 @@ l2 () {
          --restart $XE/cyl_endfix_r12.npz
 }
 
+fig2 () {
+  # Fig. 2's cylinder: l2_r06 again, keeping every iterate so the bottom row
+  # can equilibrate each (mouse_dta.py --equil K).  The AIM is deterministic,
+  # so this repeats l2_r06's 45 iterations exactly.
+  echo "Fig. 2 cylinder, every iterate kept:"
+  local F="--n-steps 40 --exact-pullback --anderson 15"
+  CPUS=16 MEM=32G TIME=8:00:00
+  submit "fig2_r06" $F --n-r 6 --n-theta 96 --n-z 16 --max-iter 45 --store-all
+}
+
+fig2equil () {
+  # Fig. 2's bottom row for the cylinder: every stored iterate of fig2_r06,
+  # held where the AIM's forward solve left it and let go with every family
+  # at sigma_h (mouse_dta.py --equil).  A solve that does not settle still
+  # writes its row, marked as not converged.  AFTER=<job> waits for the AIM.
+  echo "Fig. 2 cylinder, equilibrations:"
+  local O=output/cyl_fig2_r06 G="--n-steps 40 --exact-pullback --n-r 6 --n-theta 96 --n-z 16"
+  local DEP=${AFTER:+--dependency=afterok:$AFTER} A C
+  A=$(sbatch --parsable $DEP -p "$PART" -A "$ACCT" -q "$ACCT" --array=1-45%16 \
+      -c 8 --mem=16G -t 4:00:00 -J cy_f2eq -o "$S/cyl_fig2_eq_%A_%a.log" \
+      --wrap "$PRE; $PY scripts/mouse_dta.py --equil \$SLURM_ARRAY_TASK_ID $G --out $O")
+  C=$(sbatch --parsable --dependency=afterany:$A -p "$PART" -A "$ACCT" -q "$ACCT" \
+      -c 1 --mem=4G -t 0:15:00 -J cy_f2col -o "$S/cyl_fig2_collect_%j.log" \
+      --wrap "$PRE; $PY scripts/mouse_dta.py --collect $G --out $O")
+  echo "  equil $A (1-45) -> collect $C  ($O)"
+}
+
 for what in "$@"; do
   case "$what" in
     noramp) noramp ;;
+    fig2)   fig2 ;;
+    fig2equil) fig2equil ;;
     mesh)   mesh ;;
     basin)  basin ;;
     uniform) uniform ;;

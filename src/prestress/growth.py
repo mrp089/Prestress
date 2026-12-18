@@ -220,11 +220,25 @@ def pull_back_directions(model, X, x, n_gp):
 def mbe_residual(
     model, p, X: np.ndarray, x_target: np.ndarray, fibers, workdir,
     families=None, growth: bool = True, mass_balance: bool = True,
-    n_steps: int = 10, **feb_kw,
+    n_steps: int = 10, start: str = "ramp", release: str = "jump",
+    on_failure: str = "raise", **feb_kw,
 ) -> tuple[float, np.ndarray, dict]:
     """Equilibrate one AIM iterate with the ``prestress_mbe`` material.
 
-    One monotone pressure ramp of the constrained mixture built on ``X``.
+    One monotone pressure ramp of the constrained mixture built on ``X``,
+    or, with ``start="image"``, the same load reached with every node held
+    at ``x_target`` and then released, so that the solve settles on the
+    equilibrium nearest the image (see :func:`prestress.febio.write_mbe_feb`).
+    ``start="forward"`` holds the nodes where the mixture with every family
+    carried constitutively comes to rest on ``X`` instead, which for an AIM
+    iterate is the state the AIM itself solved for.  ``release="fade"``
+    lets go of the hold gradually, which carries iterates far from the
+    fixed point; ``"jump"`` lets go at once.
+
+    ``on_failure="return"`` reports a solve that stops short instead of
+    raising: the last state it converged to, with ``info["converged"]``
+    false and ``info["time"]`` saying how far it got (1 is full load and
+    the hold, 2 the end of the release).
     ``growth`` picks the mixture: off, every family is carried
     constitutively and the solve rests at the equilibrated state; on, every
     family sits at its deposition stretch carrying sigma_h, which is
@@ -241,24 +255,56 @@ def mbe_residual(
     """
     from .febio import read_node_log_all, run_febio, write_mbe_feb
 
+    from .febio import holding_forces, read_node_log
+
+    if start not in ("ramp", "image", "forward"):
+        raise ValueError(f"start must be 'ramp', 'image' or 'forward', "
+                         f"not {start!r}")
+    if release not in ("jump", "fade"):
+        raise ValueError(f"release must be 'jump' or 'fade', not {release!r}")
     workdir = Path(workdir)
     workdir.mkdir(parents=True, exist_ok=True)
     J_ref, lam_o = mbe_reference_maps(model, X, x_target, fibers)
+    kw = dict(J_ref=J_ref, lam_o=lam_o, fibers=fibers, families=families,
+              growth=growth, mass_balance=mass_balance, n_steps=n_steps,
+              **feb_kw)
+
+    x0 = forces = None
+    if start == "image":
+        x0 = x_target
+    elif start == "forward":
+        _, x0, _ = mbe_residual(model, p, X, x_target, fibers,
+                                workdir / "forward", families=families,
+                                growth=False, mass_balance=False,
+                                n_steps=n_steps, **feb_kw)
+    if x0 is not None and release == "fade":
+        hold = write_mbe_feb(workdir / "hold.feb", model, p, p.pressure, X,
+                             start_at=x0, hold_only=True, **kw)
+        run_febio(hold, plugin=True)
+        forces = holding_forces(
+            read_node_log(workdir / "hold_react.txt", model.n_node), model)
 
     feb = write_mbe_feb(workdir / "mbe.feb", model, p, p.pressure, X,
-                        J_ref=J_ref, lam_o=lam_o, fibers=fibers,
-                        families=families, growth=growth,
-                        mass_balance=mass_balance, n_steps=n_steps, **feb_kw)
-    run_febio(feb, plugin=True)
+                        start_at=x0, release_forces=forces, **kw)
+    converged = True
+    try:
+        run_febio(feb, plugin=True)
+    except RuntimeError:
+        if on_failure != "return":
+            raise
+        converged = False
 
-    xs, ts = read_node_log_all(workdir / "mbe_pos.txt", model.n_node)
+    pos = workdir / "mbe_pos.txt"
+    xs, ts = (read_node_log_all(pos, model.n_node) if pos.is_file()
+              else ([], []))
     if len(xs) == 0:
         raise RuntimeError(f"no output written for {feb}")
     d = np.abs(xs - x_target[None]).max(axis=(1, 2))
 
     x = xs[-1]
     info = dict(times=[float(v) for v in ts],
-                drift=[float(v) for v in d])
+                drift=[float(v) for v in d],
+                converged=converged, time=float(ts[-1]))
     return float(np.abs(x - x_target).max()), x, info
 
 

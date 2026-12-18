@@ -137,7 +137,8 @@ def _kv(pairs, what: str) -> dict[str, str]:
     return out
 
 
-def _identity(ax, lo, hi, fs, legend_label=None, labelled=True) -> None:
+def _identity(ax, lo, hi, fs, legend_label=None, labelled=True,
+              below: bool = False) -> None:
     """The identity line, named ``1:1`` beside its middle.
 
     Upright, and set in the empty wedge above the line: in the AIM-E figure
@@ -152,8 +153,14 @@ def _identity(ax, lo, hi, fs, legend_label=None, labelled=True) -> None:
     if not labelled:
         return
     m = 10 ** ((_np.log10(lo) + _np.log10(hi)) / 2)
-    ax.annotate("1:1", xy=(m, m), xytext=(-6 * fs, 6 * fs),
-                textcoords="offset points", ha="right", va="bottom",
+    # ``below``: where the data run well above the line (Latorre's cylinder,
+    # whose equilibrated residual is ~50 times the AIM's) the upper wedge is
+    # theirs, so the label goes under the line instead
+    ax.annotate("1:1", xy=(m, m),
+                xytext=(6 * fs, -6 * fs) if below else (-6 * fs, 6 * fs),
+                textcoords="offset points",
+                ha="left" if below else "right",
+                va="top" if below else "bottom",
                 fontsize=9 * fs, color=IDENTITY_COLOR, zorder=5)
 
 
@@ -207,6 +214,9 @@ def _truncate(d: dict, n: int) -> dict:
     gr = d.get("grown") or []
     if gr:
         d["grown"] = [gr[i] for i in keep if i < len(gr)]
+    cv = d.get("conv") or []
+    if cv:
+        d["conv"] = [cv[i] for i in keep if i < len(cv)]
     d["stops"] = [d["stops"][i] for i in keep]
     return d
 
@@ -256,10 +266,14 @@ def load(case: str, root: Path, override: str | None = None) -> dict:
             raise SystemExit(
                 "cylinder: the ladder carries no residual history; "
                 "rerun the AIM phase")
+        # A failed equilibration keeps the last state it reached
+        # (mouse_dta.py --equil), so the panel can show it as such
         return dict(residual=np.asarray(res, float),
                     stops=[(r["aim_iterations"], r["aim_residual"],
                             r["equilibrated_max"]) for r in rows],
                     grown=[r.get("grown_max") for r in rows],
+                    conv=[(r.get("equilibrated_converged", True),
+                           r.get("grown_converged", True)) for r in rows],
                     elastic=False)
     if case == "aorta":
         rows, traj = _ladder(root, "aorta", *pre,
@@ -370,11 +384,20 @@ def main() -> None:
                     help="override a panel title; a run with external "
                          "tissue support is not the traction-free one the "
                          "default titles name")
+    ap.add_argument("--xlabel", nargs="*", metavar="CASE=TEXT",
+                    help="override the top row's x label for one panel, "
+                         "e.g. where iteration 0 is not the unprestressed "
+                         "state")
     ap.add_argument("--font-scale", type=float, default=1.5,
                     help="multiply every size in prestress.plotstyle by "
                          "this.  The style is tuned for a figure printed one "
                          "column wide; this one runs the full text width, so "
                          "it can carry larger type")
+    ap.add_argument("--fixed-mass", nargs="*", default=[], metavar="CASE",
+                    help="cases whose bottom panel keeps the fixed-mass "
+                         "law whatever --mass-law says.  On Latorre's "
+                         "cylinder the two laws part: the mass-balance "
+                         "release finds no equilibrium near the image")
     ap.add_argument("--mass-law", choices=("balance", "fixed"),
                     default="balance",
                     help="which equilibrated mixture the bottom row "
@@ -442,6 +465,7 @@ def main() -> None:
         plt.rcParams["axes.linewidth"] *= 0.5 * (1 + fs)
 
     ladders = _kv(args.ladder, "ladder")
+    xlabels = _kv(args.xlabel, "xlabel")
     TITLES.update(_kv(args.title, "title"))
     SUBTITLES.update(_kv(args.subtitle, "subtitle"))
     for k in args.cases:
@@ -500,6 +524,10 @@ def main() -> None:
     # frame, whichever law is named.
     if args.mass_law == "balance":
         for name, d in list(data.items()) + list(data2.items()):
+            if name in args.fixed_mass or name.split("_")[0] in args.fixed_mass:
+                # one law per panel: drop the mass-balance overlay too
+                d["grown"] = []
+                continue
             gr = d.get("grown") or []
             if len(gr) != len(d["stops"]) or any(v is None for v in gr):
                 print(f"  {name}: no mass-balance column, "
@@ -507,6 +535,10 @@ def main() -> None:
                 continue
             d["stops"] = [(it, r, g) for (it, r, _), g in zip(d["stops"], gr)]
             d["grown"] = []
+            d["law"] = "balance"
+    for name, d in list(data.items()) + list(data2.items()):
+        j = 1 if d.get("law") == "balance" else 0
+        d["failed"] = [not c[j] for c in (d.get("conv") or [])]
 
     # With both variants in the frame the legend has to name them.  With
     # only one it usually need not -- but a figure that shows one variant
@@ -565,7 +597,9 @@ def main() -> None:
     # stopping threshold fires -- but a curve that leaves the frame is worse:
     # it hides exactly the stagnation these deep runs were made to show.
     res_all = np.concatenate([d["residual"] for d in _all])
-    top_ylim = (10 ** np.floor(np.log10(res_all.min())),
+    # half a decade of room below the lowest point, so a floor that lands on
+    # a power of ten (the heart's 1.0e-10) is not drawn on the spine
+    top_ylim = (10 ** np.floor(np.log10(0.5 * res_all.min())),
                 10 ** np.ceil(np.log10(res_all.max())))
     top_xlim = (-0.6, max(len(d["residual"]) for d in _all) - 0.4)
 
@@ -605,8 +639,9 @@ def main() -> None:
             ax.legend(loc="lower left", fontsize=8.5 * fs, framealpha=0.9)
         # no marker per stop: every iterate is equilibrated now, so each
         # one is a stop and the squares would sit on every point
-        ax.set_xlabel(txt("AIM iteration" if args.bare
-                          else "AIM iteration   (0 = unprestressed)"))
+        ax.set_xlabel(txt(xlabels.get(case) or (
+            "AIM iteration" if args.bare
+            else "AIM iteration   (0 = unprestressed)")))
         ax.set_xlim(*xlim_for(case))
         ax.set_ylim(*top_ylim)
         # iteration counts are integers; let matplotlib pick 5s or 10s but
@@ -659,7 +694,9 @@ def main() -> None:
             r_eq = np.array([s[2] for s in stops])
             lo, hi = bot_lim
             _identity(ax, lo, hi, fs,
-                      legend_label=None if args.bare else "identity")
+                      legend_label=None if args.bare else "identity",
+                      below=bool(len(stops)) and
+                      float(np.median(r_eq / r_aim)) > 3)
             if not len(stops):
                 # AIM done, equilibrations still running: the frame and the
                 # identity line are honest, an empty panel is the point
@@ -679,8 +716,20 @@ def main() -> None:
             lab = txt(args.labels[0]) if named else "equilibrated"
             if d.get("region"):
                 lab += f" ({d['region']})"
-            ax.loglog(r_aim, r_eq, "-o", color=c, ms=5 * fs, lw=1.6 * fs,
-                      label=None if args.bare else lab)
+            bad = np.array(d.get("failed") or [False] * len(r_aim), bool)
+            if len(bad) != len(r_aim):
+                bad = np.zeros(len(r_aim), bool)
+            # NaN breaks the line, so it joins only consecutive iterates
+            # that both settled
+            y_ok = np.where(bad, np.nan, r_eq)
+            ax.loglog(r_aim, y_ok, "-o", color=c, ms=5 * fs,
+                      lw=1.6 * fs, label=None if args.bare else lab)
+            if bad.any():
+                # where the solve stopped, not an equilibrium: open
+                # markers, no line through them
+                ax.loglog(r_aim[bad], r_eq[bad], "o", color=c, mfc="white",
+                          mew=1.2 * fs, ms=5 * fs, ls="none", zorder=4,
+                          label=txt("did not converge (state reached)"))
             # Where a G&R simulation started from that iterate comes to
             # rest: the same equilibrated mixture with the fibre mass free
             # to follow the volume change, rather than held at its
@@ -708,7 +757,10 @@ def main() -> None:
             # improved.  Testing r_eq.max()/floor instead would miss exactly
             # the strongest case -- a ladder that is *already* on its floor at
             # the loosest stop, which is flat and so looks like no floor.
-            if ((r_aim.max() / r_aim.min()) / (r_eq.max() / r_eq.min()) > 3
+            # 10, not 3: the cylinder's equilibrated residual follows its AIM
+            # residual at ratios that wander between 7 and 157, which
+            # compresses its span by 3 without any floor
+            if ((r_aim.max() / r_aim.min()) / (r_eq.max() / r_eq.min()) > 10
                     and not args.bare):
                 ax.axhline(floor, color=c, lw=0.9 * fs, ls="--", alpha=0.6)
                 floors[case] = floor
@@ -728,7 +780,7 @@ def main() -> None:
                           label=_emph(txt("Gebauer et al. 2023 "
                                           "(idealized LV)")))
                 ax.legend(**leg_kw)
-            elif data2 and not args.bare:
+            elif (data2 or bad.any()) and not args.bare:
                 ax.legend(**leg_kw)
         ax.set_xlim(lo, hi); ax.set_ylim(lo, hi)
         # deliberately the same string as the top row's ylabel:

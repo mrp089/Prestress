@@ -677,7 +677,7 @@ def recover(angle_from: str, out: Path, n_theta: int, n_r: int, n_z: int,
             qn_filter: float = 0.0, scale: str | None = None,
             norm: str = "max", jfnk: bool = False, kmax: int = 12,
             fd_eps: float = 1e-3, end_load: str = "nodal",
-            restart: Path | None = None) -> None:
+            restart: Path | None = None, store_all: bool = False) -> None:
     """The 3D AIM run that recovers Table 1's deposition stretch.
 
     Two changes from the run that failed, and the first is the substantive
@@ -778,6 +778,93 @@ def recover(angle_from: str, out: Path, n_theta: int, n_r: int, n_z: int,
     print(f"  wrote {out / 'recover.json'}")
     save_iterates(out / "X_e.npz", res, aim.configs)
     print(f"  wrote {out / 'X_e.npz'}")
+    if store_all:
+        # every iterate, in the layout the aorta and heart ladders use, so
+        # each can be equilibrated as one task of an array (--equil K)
+        from prestress.ladder import save_iterates as save_ladder
+        p_ = save_ladder(out, aim.configs, aim.residual)
+        print(f"  wrote {p_} ({len(aim.configs)} iterates)")
+
+
+def equilibrate_iterate(k: int, out: Path, angle_from: str, n_theta: int,
+                        n_r: int, n_z: int, length: float,
+                        bulk_ratio: float | None, end_load: str,
+                        exact_pullback: bool, n_steps: int,
+                        start: str = "forward",
+                        release: str = "fade") -> dict | None:
+    """Fig. 2's bottom row for one stored iterate of this vessel.
+
+    The same measurement as the aorta and the heart: every family held at
+    its homeostatic stress, once at fixed mass and once with mass balance,
+    and the distance of the equilibrated state from the image.  Only the
+    start differs.  Here the pressure falls as the radius grows once the
+    fibres stop stiffening, so a ramp passes a limit load and ends on a
+    collapsed wall whatever the iterate.  Starting at the image, the solve
+    settles on the equilibrium nearest it, which is the state the ramp
+    reaches on the other two geometries.
+
+    By default the hold is where the AIM's own forward solve left the
+    mixture, and it is let go gradually.  An iterate far from the fixed
+    point can still fail to settle; its row keeps the last state the solve
+    reached, marked ``*_converged: false`` with the time it got to (2 is a
+    finished release), so the figure can show it as such.
+    """
+    from prestress.growth import mbe_residual
+    from prestress.ladder import load_iterates, residual_metrics, write_row
+
+    configs, trajectory = load_iterates(out)
+    if not 1 <= k <= len(configs):
+        print(f"iterate {k} is past the {len(configs)} the AIM produced; "
+              f"nothing to do")
+        return None
+    geo, mat, mesh, model, fibers, families, frame, _ = build(
+        angle_from, n_theta, n_r, n_z, length, bulk_ratio, end_load)
+    x = mesh.nodes
+    X_k = configs[k - 1]
+    field = (exact_fiber_field(model, x, frame, angle_from)(X_k)
+             if exact_pullback else fibers)
+    r_k = trajectory[k - 1]
+    print(f"-- iterate {k}: equilibrating from {r_k:.3e} mm, start {start}, "
+          f"release {release}")
+    # The tolerances the aorta and heart ladders run with (launch_tight.sh).
+    # They matter more here: the breathing mode has almost no stiffness once
+    # the fibres stop stiffening, so a residual FEBio's defaults accept still
+    # moves the wall.  On 48 x 3 x 8 at the converged iterate the defaults
+    # left the faded release 1.1e-6 mm from the image and the jump 7.3e-7;
+    # tightened, both give 7.32e-7.
+    kw = dict(families=families, growth=True, n_steps=n_steps, start=start,
+              release=release, on_failure="return",
+              rtol=1e-15, etol=1e-16, min_residual=1e-16, max_ups=0)
+    _, x_eq, info = mbe_residual(model, mat, X_k, x, field,
+                                 out / "febio" / f"it{k:02d}_equil",
+                                 mass_balance=False, **kw)
+    _, x_gr, gr = mbe_residual(model, mat, X_k, x, field,
+                               out / "febio" / f"it{k:02d}_grown",
+                               mass_balance=True, **kw)
+    U = np.linalg.norm(x_eq - x, axis=1)
+    G = np.linalg.norm(x_gr - x, axis=1)
+    row = dict(iteration=k, aim_residual=float(r_k), aim_iterations=k,
+               residual=trajectory, start=start, release=release,
+               equilibrated_converged=bool(info["converged"]),
+               equilibrated_time=info["time"],
+               grown_converged=bool(gr["converged"]),
+               grown_time=gr["time"],
+               equilibrated_max=float(U.max()),
+               equilibrated_p50=float(np.percentile(U, 50)),
+               equilibrated_p99=float(np.percentile(U, 99)),
+               equil_iterations=len(info["drift"]),
+               grown_max=float(G.max()),
+               grown_p50=float(np.percentile(G, 50)),
+               grown_p99=float(np.percentile(G, 99)),
+               drift=gr["drift"], times=gr["times"])
+    row.update(residual_metrics(x, x_eq, model.elements, model.elem_type))
+    write_row(out, k, row)
+    for lab, v, i_ in (("fixed mass  ", U, info), ("mass balance", G, gr)):
+        note = ("" if i_["converged"] else
+                f"   DID NOT CONVERGE, stopped at t = {i_['time']:.4f}")
+        print(f"   {lab} max {v.max():.4e} mm  (ratio to AIM "
+              f"{v.max() / r_k:.2f}){note}")
+    return row
 
 
 def save_iterates(path: Path, res: dict, configs) -> None:
@@ -929,7 +1016,45 @@ def main() -> None:
                          "cent out")
     ap.add_argument("--n-steps", type=int, default=10)
     ap.add_argument("--out", default="output/mouse_dta")
+    ap.add_argument("--store-all", action="store_true",
+                    help="with --recover, also keep every iterate in the "
+                         "ladder layout (iterates.npz) for --equil")
+    ap.add_argument("--equil", type=int, default=None, metavar="K",
+                    help="equilibrate stored iterate K of --out with every "
+                         "family at sigma_h (Fig. 2, bottom row), then stop")
+    ap.add_argument("--equil-start", choices=("forward", "image", "ramp"),
+                    default="forward",
+                    help="where the equilibration holds the nodes before "
+                         "letting go: the AIM's own forward solution, or the "
+                         "image; 'ramp' ramps the load instead, which "
+                         "collapses this vessel")
+    ap.add_argument("--equil-release", choices=("fade", "jump"),
+                    default="fade",
+                    help="let go of the hold gradually or at once")
+    ap.add_argument("--collect", action="store_true",
+                    help="merge the --equil rows of --out into summary.json")
     args = ap.parse_args()
+
+    if args.collect:
+        from prestress.ladder import collect_rows
+        rows = collect_rows(Path(args.out))
+        print(f"collected {len(rows)} rows into {args.out}/summary.json")
+        for r_ in rows:
+            ok = r_.get("grown_converged", True)
+            print(f"  {r_['iteration']:3d}  {r_['aim_residual']:.3e}  "
+                  f"{r_['equilibrated_max']:.3e}  {r_['grown_max']:.3e}  "
+                  f"{r_['grown_max'] / r_['aim_residual']:.2f}"
+                  + ("" if ok else
+                     f"  not converged (t = {r_['grown_time']:.3f})"))
+        return
+    if args.equil is not None:
+        equilibrate_iterate(args.equil, Path(args.out), args.angle_from,
+                            args.n_theta, args.n_r, args.n_z, args.length,
+                            args.bulk_ratio, args.end_load,
+                            args.exact_pullback, args.n_steps,
+                            start=args.equil_start,
+                            release=args.equil_release)
+        return
 
     print("Table 1, PLoS Comput Biol 16(10):e1008273, mouse DTA")
     for how in ("axial", "circumferential"):
@@ -971,7 +1096,7 @@ def main() -> None:
                 qn_filter=args.qn_filter, scale=args.scale,
                 norm=args.norm, jfnk=args.jfnk, kmax=args.kmax,
                 fd_eps=args.fd_eps, end_load=args.end_load,
-                restart=args.restart)
+                restart=args.restart, store_all=args.store_all)
         return
 
     if args.seed_analytic:
