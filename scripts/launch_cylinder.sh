@@ -274,9 +274,91 @@ l2 () {
          --restart $XE/cyl_endfix_r12.npz
 }
 
+fig2 () {
+  # Fig. 2's cylinder (data/ladders/cylinder_planar.json, first run as
+  # output/cyl_planar_deep).  The settings all three columns share:
+  # Anderson 15, beta_max 2, 10 load steps, launch_tight.sh's FEBio
+  # tolerances; the planar end (the default); every iterate kept, then each
+  # equilibrated by hold and release with the full tangent, then collected.
+  # Not COMMON: no prestretch scaling and no Anderson 5.  Before 2026-12-18
+  # this was l2_r06 again with a free end (output/cyl_fig2_r06).
+  echo "Fig. 2 cylinder, every iterate kept and equilibrated:"
+  local TOL="--etol 1e-16 --rtol 1e-15 --min-residual 1e-16 --max-ups 0"
+  local M="--n-r 6 --n-theta 96 --n-z 16 --exact-pullback --n-steps 10"
+  local A E C
+  A=$(sbatch --parsable -p "$PART" -A "$ACCT" -q "$ACCT" \
+      -c 16 --mem=32G -t 4:00:00 -J cy_fig2 -o "$S/cyl_fig2_%j.log" \
+      --wrap "$PRE; $PY scripts/mouse_dta.py --recover --anderson 15 \
+              --beta-max 2 --max-iter 30 --tol 1e-14 --store-all $M $TOL \
+              --out output/cyl_fig2")
+  E=$(sbatch --parsable -p "$PART" -A "$ACCT" -q "$ACCT" \
+      --dependency=afterok:$A --array=1-30 -c 8 --mem=16G -t 4:00:00 \
+      -J cy_fig2_eq -o "$S/cyl_fig2_eq_%A_%a.log" \
+      --wrap "$PRE; $PY scripts/mouse_dta.py --equil \$SLURM_ARRAY_TASK_ID \
+              $M --release-rtol 1e-15 --full-tangent $TOL --out output/cyl_fig2")
+  C=$(sbatch --parsable -p "$PART" -A "$ACCT" -q "$ACCT" \
+      --dependency=afterany:$E -c 1 --mem=8G -t 0:30:00 \
+      -J cy_fig2_col -o "$S/cyl_fig2_col_%j.log" \
+      --wrap "$PRE; $PY scripts/mouse_dta.py --collect --out output/cyl_fig2")
+  echo "  AIM $A, equilibrations $E, collect $C -> output/cyl_fig2/summary.json"
+}
+
+unify () {
+  # Why does the cylinder's AIM converge so differently from the heart's?
+  # The aorta and heart run run_*_equilibrated.py with launch_tight.sh's
+  # FEBio tolerances, 10 load steps, Anderson 5, beta_max 8, from the image,
+  # absolute residual.  fig2_r06 ran the writer's default tolerances, 40
+  # steps, Anderson 15, beta_max 2, from the thin-wall estimate, residual
+  # scaled by the prestretch.  One change at a time, on Fig. 2's mesh.
+  echo "Cylinder AIM, settings of the aorta and heart:"
+  local TOL="--etol 1e-16 --rtol 1e-15 --min-residual 1e-16 --max-ups 0"
+  local G="--recover --exact-pullback --n-r 6 --n-theta 96 --n-z 16 --tol 1e-12 --max-iter 48 --store-all"
+  local AO="--n-steps 10 --anderson 5 --beta-max 8"
+  sub2 () {
+    local name=$1; shift
+    local J
+    J=$(sbatch --parsable -p "$PART" -A "$ACCT" -q "$ACCT" \
+        -c 16 --mem=32G -t 12:00:00 -J "cy_$name" -o "$S/cyl_${name}_%j.log" \
+        --wrap "$PRE; $PY scripts/mouse_dta.py $G $* --out output/cyl_$name")
+    echo "  $name: job $J -> output/cyl_$name"
+  }
+  # ONLY="u_image u_image40" resubmits a subset
+  local all="u_tol u_seed u_image u_image40" n
+  for n in ${ONLY:-$all}; do
+    case $n in
+      u_tol)     sub2 u_tol      --scale prestretch --n-steps 40 --anderson 15 $TOL ;;
+      u_seed)    sub2 u_seed     $AO $TOL ;;
+      u_image)   sub2 u_image    $AO $TOL --no-seed ;;
+      u_image40) sub2 u_image40  --n-steps 40 --anderson 5 --beta-max 8 $TOL --no-seed ;;
+    esac
+  done
+}
+
+fig2equil () {
+  # Fig. 2's bottom row for the cylinder: every stored iterate of fig2_r06,
+  # held where the AIM's forward solve left it and let go with every family
+  # at sigma_h (mouse_dta.py --equil).  A solve that does not settle still
+  # writes its row, marked as not converged.  AFTER=<job> waits for the AIM.
+  echo "Fig. 2 cylinder, equilibrations:"
+  # O and EQX pick another output folder (holding iterates.npz) and add
+  # equilibration flags, e.g. EQX="--release-rtol 1e-15 $TOL"
+  local O=${O:-output/cyl_fig2_r06} G="--n-steps 40 --exact-pullback --n-r 6 --n-theta 96 --n-z 16 ${EQX:-}"
+  local DEP=${AFTER:+--dependency=afterok:$AFTER} A C
+  A=$(sbatch --parsable $DEP -p "$PART" -A "$ACCT" -q "$ACCT" --array=1-45%16 \
+      -c 8 --mem=16G -t 4:00:00 -J cy_f2eq -o "$S/cyl_fig2_eq_%A_%a.log" \
+      --wrap "$PRE; $PY scripts/mouse_dta.py --equil \$SLURM_ARRAY_TASK_ID $G --out $O")
+  C=$(sbatch --parsable --dependency=afterany:$A -p "$PART" -A "$ACCT" -q "$ACCT" \
+      -c 1 --mem=4G -t 0:15:00 -J cy_f2col -o "$S/cyl_fig2_collect_%j.log" \
+      --wrap "$PRE; $PY scripts/mouse_dta.py --collect $G --out $O")
+  echo "  equil $A (1-45) -> collect $C  ($O)"
+}
+
 for what in "$@"; do
   case "$what" in
     noramp) noramp ;;
+    fig2)   fig2 ;;
+    fig2equil) fig2equil ;;
+    unify) unify ;;
     mesh)   mesh ;;
     basin)  basin ;;
     uniform) uniform ;;

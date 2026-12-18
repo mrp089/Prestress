@@ -100,7 +100,9 @@ mirror or an institutional copy works without editing the code.
 | `vtu/<case>.vtu` | mesh, displacement, the three principal stretches and their directions, the exclusion mask |
 | `vtu/aorta_p97_aim.vtu` | the aorta as it was before December 2026: 97 mmHg, the AIM iterating on elastin alone |
 | `vtu/heart_earlier_aim.vtu` | the heart field the figures used before December 2026 |
-| `vtu/cylinder_ce1000.vtu` | the cylinder at Table 1's `c_e = 1000` kPa, which the figures do not use |
+| `vtu/cylinder_ce260.vtu`, `prestretch_cylinder_ce260.npz` | the older cylinder (`c_e = 260` kPa), which the figures showed until 18 December 2026 |
+| `vtu/cylinder_ce1000.vtu` | the same cylinder at the `c_e = 1000` kPa its Table 1 quoted, which the figures do not use |
+| `aim/cylinder_planar/` | every AIM iterate of Latorre's vessel with the planar end, and its `recover.json` |
 | `ladders/<case>_aim.json` | the AIM iterating on elastin alone, the manuscript's black box |
 | `ladders/<case>_aim_e.json` | the AIM iterating on the mixture itself |
 | `ladders/aorta_p130_*.json` | the same pair at the higher pressure |
@@ -126,8 +128,13 @@ The older `ladders/cylinder_thresholds.json`, `aorta_equilibrated.json`,
 `plot_convergence.py` names them as fallback candidates; the figures no
 longer use them.
 
-**One thing to know before reading the cylinder panels.** There are two
-cylinders in the archive, and they are not the same run. `vtu/cylinder.vtu`
+**Since 18 December 2026** `vtu/cylinder.vtu` and `prestretch_cylinder.npz`
+are Latorre's vessel (`aim/cylinder_planar/`, iterate 23), the cylinder the
+manuscript now describes. What follows is about the older cylinder, now
+`vtu/cylinder_ce260.vtu` and `prestretch_cylinder_ce260.npz`.
+
+**One thing to know before reading the older cylinder panels.** There are two
+older cylinders in the archive, and they are not the same run. `vtu/cylinder.vtu`
 and `prestretch_cylinder.npz` are both at `c_e = 260` kPa, the value three
 independent routes imply the manuscript actually used
 (`docs/corrections.md` Sec. 1), where the circumferential prestretch is

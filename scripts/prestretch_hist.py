@@ -75,8 +75,19 @@ def principal_stretches(X: np.ndarray, x: np.ndarray, elements: np.ndarray,
     return lam[..., ::-1].reshape(-1, 3).astype(np.float32)
 
 
-def _cylinder(ladder: Path, preset: str = "implied") -> tuple:
-    """The cylinder AIM-E fixed point, recomputed -- it stores no iterates."""
+def _cylinder(ladder: Path, preset: str = "implied",
+              iterate: int | None = None) -> tuple:
+    """The cylinder's stress-free configuration.
+
+    Latorre's vessel is read from a ``mouse_dta.py --recover --store-all``
+    folder.  Any other folder is the older cylinder, whose AIM-E stored no
+    iterates, so its fixed point is recomputed.
+    """
+    if (ladder / "recover.json").is_file():
+        from mouse_dta import load_run
+        X, x, el, et, k = load_run(ladder, iterate)
+        print(f"  cylinder: {ladder}, iterate {k}")
+        return X, x, el, et
     from prestress import PRESETS, CylinderGeometry
     from prestress.aim import make_mbe_solver, run_aim
     from prestress.febio import _as_model
@@ -135,7 +146,7 @@ def _heart(ladder: Path, mesh_path: str):
 def extract(args) -> None:
     ladder = Path(args.ladder)
     if args.extract == "cylinder":
-        X, x, el, et = _cylinder(ladder, args.preset)
+        X, x, el, et = _cylinder(ladder, args.preset, args.iterate)
     elif args.extract == "aorta":
         X, x, el, et = _aorta(ladder, args.src, args.thickness_frac,
                               args.k_outer)
@@ -157,16 +168,19 @@ def extract(args) -> None:
 
 # -------------------------------------------------------------------- plot
 
-def column_frames(stretches, pad: float = 0.004, step: float = 0.01) -> list:
+def column_frames(stretches, pad: float = 0.004, step: float = 0.01,
+                  include_one: bool = True) -> list:
     """The tightest stretch range per column that holds every point and 1.
 
     All three have the same width, that of the widest, so a narrow
-    distribution still looks narrow beside a wide one.
+    distribution still looks narrow beside a wide one.  ``include_one=False``
+    drops the 1, for a case whose elastin is nowhere near unstretched.
     """
+    one = (1.0,) if include_one else ()
     n = []                                              # in units of step
     for j in range(3):
-        lo = min(1.0, *(d[:, j].min() for d in stretches)) - pad
-        hi = max(1.0, *(d[:, j].max() for d in stretches)) + pad
+        lo = min([*one, *(float(d[:, j].min()) for d in stretches)]) - pad
+        hi = max([*one, *(float(d[:, j].max()) for d in stretches)]) + pad
         n.append((int(np.floor(lo / step)), int(np.ceil(hi / step))))
     width = max(b - a for a, b in n)
     out = []
@@ -207,9 +221,19 @@ def draw(args) -> None:
     # and one count axis per row, so the three stretches of a case are.  The
     # count axis is logarithmic, which is what keeps a one-point bin and a
     # half-million-point bin on the same panel.
+    # A case in --own-axes gets a frame of its own, from its points alone:
+    # Latorre's vessel carries an elastin prestretch near 1.9, 1.6 and 0.33,
+    # and a frame shared with the aorta and the heart, which sit within a
+    # fifth of 1, would squeeze both of them into a sliver.
     bw = args.binw
-    frames = ([tuple(args.xlim)] * 3 if args.xlim
-              else column_frames(list(data.values())))
+    own = [c for c in data if c in (args.own_axes or [])]
+    shared = [data[c] for c in data if c not in own]
+    if args.xlim:
+        frames = [tuple(args.xlim)] * 3
+    else:
+        frames = column_frames(shared) if shared else None
+    row_frames = {c: (column_frames([data[c]], include_one=False)
+                      if c in own else frames) for c in data}
 
     titles = dict(TITLES)
     for spec in (args.title or []):
@@ -218,7 +242,7 @@ def draw(args) -> None:
 
     nrow = len(data)
     fig, axes = plt.subplots(nrow, 3, figsize=(4.6 * 3, 3.2 * nrow),
-                             squeeze=False, sharex="col", sharey="row")
+                             squeeze=False, sharey="row")
     for i, (case, lam) in enumerate(data.items()):
         peak = 0.0
         for j in range(3):
@@ -226,7 +250,7 @@ def draw(args) -> None:
             ax.set_axisbelow(True)
             ax.grid(True, which="major", color="0.85", lw=0.5 * fs,
                     zorder=0)
-            lo, hi = frames[j]
+            lo, hi = row_frames[case][j]
             edges = np.arange(round(lo / bw), round(hi / bw) + 1) * bw
             # one outline, not one box per bin: PDF viewers show seams between
             peak = max(peak, ax.hist(lam[:, j], bins=edges, color=BARS,
@@ -255,12 +279,19 @@ def draw(args) -> None:
             ax.set_yscale("log")
         # sharey="row", so one call does the row
         axes[i][0].set_ylim(0.6, 3 * peak)
+        fr = row_frames[case]
+        width = fr[0][1] - fr[0][0]
+        # a ladder that always lands on 1, so that line has a label too, and
+        # no more than about five labels whatever the width
+        tick = next(t for t in (0.05, 0.1, 0.2, 0.25, 0.5, 1.0)
+                    if width / t <= 5.5)
+        labelled = i == nrow - 1 or case in own
         for j in range(3):
-            axes[i][j].set_xlim(*frames[j])
-            # a ladder that always lands on 1, so that line has a label too
-            axes[i][j].xaxis.set_major_locator(MultipleLocator(0.05))
+            axes[i][j].set_xlim(*fr[j])
+            axes[i][j].xaxis.set_major_locator(MultipleLocator(tick))
             axes[i][j].xaxis.set_major_formatter(FormatStrFormatter("%.2f"))
-        if i == nrow - 1:
+            axes[i][j].tick_params(labelbottom=labelled)
+        if labelled:
             # the only tick label that means something on its own; red ties
             # it to the line drawn at the same place in every panel
             fig.canvas.draw()
@@ -298,6 +329,9 @@ def main() -> None:
     ap.add_argument("--ladder", default=None,
                     help="the AIM-E run directory to take the fixed point from")
     ap.add_argument("--out", default=None, help="npz to write when extracting")
+    ap.add_argument("--iterate", type=int, default=None,
+                    help="cylinder from a mouse_dta.py run: the iterate, "
+                         "counted from 1 (default: the floor criterion)")
     # rebuilding the aorta and the heart needs the same arguments their
     # drivers were given, or the mesh is not the one the AIM ran on
     from run_aorta import SRC
@@ -314,6 +348,9 @@ def main() -> None:
     ap.add_argument("--cases", nargs="+", default=list(CASES))
     ap.add_argument("--out-fig", default="output/fig_prestretch.pdf")
     ap.add_argument("--png", action="store_true")
+    ap.add_argument("--own-axes", nargs="*", metavar="CASE", default=[],
+                    help="cases whose row gets stretch axes of its own "
+                         "instead of sharing each column's")
     ap.add_argument("--title", nargs="*", metavar="CASE=TEXT",
                     help="override a row label; the defaults are the "
                          "names the convergence figure uses")

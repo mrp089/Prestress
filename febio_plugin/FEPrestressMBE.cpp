@@ -280,6 +280,15 @@ mat3ds FEPrestressMBE::DevPK2Stress(FEMaterialPoint& mp, const mat3ds E)
 //! alone, so there is no analytic term worth separating out here.
 tens4ds FEPrestressMBE::DevTangent(FEMaterialPoint& mp)
 {
+    return DevTangentFull(mp).supersymm();
+}
+
+//-----------------------------------------------------------------------------
+//! The same forward differences, unsymmetrised.  The derivative of a stress
+//! that is not a gradient has no major symmetry; FEPrestressMBEDomain uses
+//! this one, FEBio's three-field domain the symmetric part above.
+tens4dmm FEPrestressMBE::DevTangentFull(FEMaterialPoint& mp)
+{
     FEElasticMaterialPoint& pt = *mp.ExtractData<FEElasticMaterialPoint>();
     const mat3d F = pt.m_F;
     const double J = pt.m_J;
@@ -305,8 +314,7 @@ tens4ds FEPrestressMBE::DevTangent(FEMaterialPoint& mp)
             C(2, 0, k, l) = C(0, 2, k, l) = C(2, 0, l, k) = C(0, 2, l, k) = dS.xz();
         }
 
-    tens4dmm c = C.pp(F) / J;
-    return c.supersymm();
+    return C.pp(F) / J;
 }
 
 //-----------------------------------------------------------------------------
