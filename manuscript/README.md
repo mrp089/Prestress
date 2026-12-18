@@ -60,8 +60,8 @@ by the scripts the root `Makefile` drives:
 python scripts/plot_convergence.py --root data --no-suptitle --font-scale 1.6 \
     --cases cylinder aorta heart \
     --ladder cylinder=ladders/cylinder_aim_e.json \
-             aorta=ladders/aorta_p130_aim_e.json heart=ladders/heart_aim_e.json \
-    --max-iteration cylinder=15 aorta=40 heart=20 \
+             aorta=ladders/aorta_stiff_aim_e.json heart=ladders/heart_stiff_aim_e.json \
+    --max-iteration cylinder=15 aorta=39 heart=14 \
     --title cylinder=Cylinder aorta=Aorta heart=Heart \
     --subtitle "cylinder=120 mmHg, one circumferential family" \
                "aorta=130 mmHg, two diagonal families" \
@@ -85,3 +85,10 @@ All panels of one geometry come from one run: the cylinder from
 Sec. 1), the aorta from `output/aorta_k1_p130_tight` (130 mmHg, `k = 1`
 kPa/mm, uniform 1.4 mm surface mesh), the heart from `output/heart_tight` (diastatic pressures, `k = 2`
 kPa/mm). `docs/data_release.md` lists what `data/` is unpacked from.
+
+Fig. 2 has moved ahead of that. Its aorta and heart columns come from the runs
+with stiffening fibers, `output/aorta_stiff_aim` and `output/heart_stiff_aim`
+(the same geometries and loads; the stress-free configurations agree with the
+runs above to within 3e-9 and 2e-10 mm). Its cylinder column is still the old
+one-family cylinder, until Latorre's vessel has an AIM run that stores every
+iterate and an equilibration of each.
