@@ -104,6 +104,26 @@ def main() -> None:
                          "nodal-force fixed point, kept to compare against")
     ap.add_argument("--no-growth", action="store_true")
     ap.add_argument("--no-mass-balance", action="store_true")
+    ap.add_argument("--equil-start", choices=("ramp", "forward", "image"),
+                    default="ramp",
+                    help="as in run_aorta_equilibrated.py: ramp the load, or "
+                         "hold the nodes at the AIM's forward solution or "
+                         "the image and let go")
+    ap.add_argument("--equil-release", choices=("fade", "jump"),
+                    default="fade")
+    ap.add_argument("--max-step", type=float, default=None,
+                    help="cap each AIM update at this many times the first "
+                         "residual (aim.run_aim)")
+    ap.add_argument("--full-tangent", action="store_true",
+                    help="assemble the plugin's tangent unsymmetrised "
+                         "(prestress-mbe-solid domain); exact for the "
+                         "mass-balance law, where the symmetric part is not")
+    ap.add_argument("--release-rtol", type=float, default=None,
+                    help="release floor relative to the hold's first load "
+                         "step (growth.mbe_residual); the same 1e-15 as "
+                         "rtol fits every geometry where no absolute "
+                         "floor does")
+    ap.add_argument("--release-min-residual", type=float, default=None)
     ap.add_argument("--equil-tol", type=float, default=1e-6)
     ap.add_argument("--n-steps", type=int, default=10)
     ap.add_argument("--rtol", type=float, default=1e-6)
@@ -191,6 +211,10 @@ def main() -> None:
     feb_kw = dict(rtol=args.rtol, etol=args.etol,
                   min_residual=args.min_residual, max_ups=args.max_ups,
                   opt_iter=args.opt_iter, auto_step=True)
+    if args.release_min_residual is not None:
+        feb_kw["release_min_residual"] = args.release_min_residual
+    if args.full_tangent:
+        feb_kw["full_tangent"] = True
 
     # the fibre contribution as dead nodal forces on the imaged mesh
     S = fiber_stress_tensors(model.elements, model.elem_type,
@@ -249,7 +273,8 @@ def main() -> None:
             print(f"starting from {args.start_from}")
         aim = run_aim(model, solve, max_iter=args.max_iter, tol=tol,
                       beta_max=args.beta_max, anderson=args.anderson, X0=X0,
-                      scale=args.scale, norm=args.norm, qn=args.qn)
+                      scale=args.scale, norm=args.norm, qn=args.qn,
+                      max_step=args.max_step)
         if not aim.converged:
             print(f"!! AIM did not reach {tol:.1e} mm "
                   f"(stopped at {aim.residual[-1]:.3e})")
@@ -271,7 +296,9 @@ def main() -> None:
         print(f"-- iterate {k}: equilibrating from {r_k:.3e} mm")
         grown = None
         if args.equilibration == "mbe":
-            kw = dict(families=families, n_steps=args.n_steps, **feb_kw)
+            kw = dict(families=families, n_steps=args.n_steps,
+                      start=args.equil_start, release=args.equil_release,
+                      release_rtol=args.release_rtol, **feb_kw)
             # mechanobiological equilibrium at fixed mass: the number the
             # ladder reports, and what the forces route solves
             r_eq, x_eq, info = mbe_residual(

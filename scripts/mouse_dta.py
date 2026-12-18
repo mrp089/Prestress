@@ -676,8 +676,10 @@ def recover(angle_from: str, out: Path, n_theta: int, n_r: int, n_z: int,
             exact_pullback: bool = False,
             qn_filter: float = 0.0, scale: str | None = None,
             norm: str = "max", jfnk: bool = False, kmax: int = 12,
+            max_step: float | None = None,
             fd_eps: float = 1e-3, end_load: str = "nodal",
-            restart: Path | None = None, store_all: bool = False) -> None:
+            restart: Path | None = None, store_all: bool = False,
+            feb_kw: dict | None = None) -> None:
     """The 3D AIM run that recovers Table 1's deposition stretch.
 
     Two changes from the run that failed, and the first is the substantive
@@ -717,9 +719,13 @@ def recover(angle_from: str, out: Path, n_theta: int, n_r: int, n_z: int,
 
     field = (exact_fiber_field(model, x, frame, angle_from)
              if exact_pullback else fibers)
+    # FEBio's own tolerances: the writer's defaults unless the launcher
+    # passes the ones the aorta and heart run with (launch_tight.sh TOL)
+    feb_kw = dict(feb_kw or {})
+    print(f"  FEBio {feb_kw or 'write_mbe_feb defaults'}, {n_steps} load steps")
     solve = make_mbe_solver(model, mat, mat.pressure, out / "aim", field,
                             families=families, growth=growth,
-                            n_steps=n_steps)
+                            n_steps=n_steps, **feb_kw)
     if jfnk:
         aim = run_jfnk(mesh, solve, max_iter=max_iter, tol=tol, X0=X0,
                        scale=scale, norm=norm, kmax=kmax, fd_eps=fd_eps,
@@ -728,7 +734,7 @@ def recover(angle_from: str, out: Path, n_theta: int, n_r: int, n_z: int,
         aim = run_aim(mesh, solve, max_iter=max_iter, tol=tol, X0=X0,
                   beta0=beta0, beta_min=beta_min, beta_max=beta_max,
                   anderson=anderson, qn=qn, qn_filter=qn_filter,
-                  scale=scale, norm=norm,
+                  scale=scale, norm=norm, max_step=max_step,
                   verbose=True)
     X = aim.configs[-1]
     ref, spa = directed_stretches(model, X, x, frame)
@@ -758,6 +764,7 @@ def recover(angle_from: str, out: Path, n_theta: int, n_r: int, n_z: int,
                bulk_ratio=float(mat.bulk_ratio),
                exact_pullback=bool(exact_pullback),
                end_load=str(end_load),
+               feb_kw=feb_kw, n_steps=int(n_steps), beta_max=float(beta_max),
                restart=None if restart is None else str(restart),
                aim=dict(iterations=int(aim.iterations),
                         residual=float(aim.residual[-1]),
@@ -791,7 +798,9 @@ def equilibrate_iterate(k: int, out: Path, angle_from: str, n_theta: int,
                         bulk_ratio: float | None, end_load: str,
                         exact_pullback: bool, n_steps: int,
                         start: str = "forward",
-                        release: str = "fade") -> dict | None:
+                        release: str = "fade",
+                        feb_kw: dict | None = None,
+                        release_rtol: float | None = None) -> dict | None:
     """Fig. 2's bottom row for one stored iterate of this vessel.
 
     The same measurement as the aorta and the heart: every family held at
@@ -832,9 +841,11 @@ def equilibrate_iterate(k: int, out: Path, angle_from: str, n_theta: int,
     # moves the wall.  On 48 x 3 x 8 at the converged iterate the defaults
     # left the faded release 1.1e-6 mm from the image and the jump 7.3e-7;
     # tightened, both give 7.32e-7.
+    tol = dict(rtol=1e-15, etol=1e-16, min_residual=1e-16, max_ups=0,
+               **(feb_kw or {}))
     kw = dict(families=families, growth=True, n_steps=n_steps, start=start,
               release=release, on_failure="return",
-              rtol=1e-15, etol=1e-16, min_residual=1e-16, max_ups=0)
+              release_rtol=release_rtol, **tol)
     _, x_eq, info = mbe_residual(model, mat, X_k, x, field,
                                  out / "febio" / f"it{k:02d}_equil",
                                  mass_balance=False, **kw)
@@ -845,6 +856,8 @@ def equilibrate_iterate(k: int, out: Path, angle_from: str, n_theta: int,
     G = np.linalg.norm(x_gr - x, axis=1)
     row = dict(iteration=k, aim_residual=float(r_k), aim_iterations=k,
                residual=trajectory, start=start, release=release,
+               release_rtol=release_rtol,
+               release_floor=gr.get("release_min_residual"),
                equilibrated_converged=bool(info["converged"]),
                equilibrated_time=info["time"],
                grown_converged=bool(gr["converged"]),
@@ -1028,6 +1041,23 @@ def main() -> None:
                          "letting go: the AIM's own forward solution, or the "
                          "image; 'ramp' ramps the load instead, which "
                          "collapses this vessel")
+    for flag in ("--rtol", "--etol", "--min-residual", "--release-min-residual"):
+        ap.add_argument(flag, type=float, default=None,
+                        help="FEBio tolerance for the AIM's forward solves "
+                             "and the equilibrations; omitted, the writer's "
+                             "default (equilibrations: launch_tight.sh's)")
+    ap.add_argument("--release-rtol", type=float, default=None,
+                    help="release floor relative to the hold's first load "
+                         "step; see growth.mbe_residual")
+    ap.add_argument("--max-ups", type=int, default=None)
+    ap.add_argument("--opt-iter", type=int, default=None)
+    ap.add_argument("--max-step", type=float, default=None,
+                    help="cap each AIM update at this many times the first "
+                         "residual (aim.run_aim)")
+    ap.add_argument("--full-tangent", action="store_true", default=None,
+                    help="assemble the plugin's tangent unsymmetrised "
+                         "(prestress-mbe-solid domain); exact for the "
+                         "mass-balance law, where the symmetric part is not")
     ap.add_argument("--equil-release", choices=("fade", "jump"),
                     default="fade",
                     help="let go of the hold gradually or at once")
@@ -1047,13 +1077,21 @@ def main() -> None:
                   + ("" if ok else
                      f"  not converged (t = {r_['grown_time']:.3f})"))
         return
+    feb_kw = {k: v for k, v in dict(
+        rtol=args.rtol, etol=args.etol, min_residual=args.min_residual,
+        max_ups=args.max_ups, opt_iter=args.opt_iter,
+        release_min_residual=args.release_min_residual,
+        full_tangent=args.full_tangent).items()
+        if v is not None}
     if args.equil is not None:
         equilibrate_iterate(args.equil, Path(args.out), args.angle_from,
                             args.n_theta, args.n_r, args.n_z, args.length,
                             args.bulk_ratio, args.end_load,
                             args.exact_pullback, args.n_steps,
                             start=args.equil_start,
-                            release=args.equil_release)
+                            release=args.equil_release,
+                            feb_kw=feb_kw or None,
+                            release_rtol=args.release_rtol)
         return
 
     print("Table 1, PLoS Comput Biol 16(10):e1008273, mouse DTA")
@@ -1096,7 +1134,8 @@ def main() -> None:
                 qn_filter=args.qn_filter, scale=args.scale,
                 norm=args.norm, jfnk=args.jfnk, kmax=args.kmax,
                 fd_eps=args.fd_eps, end_load=args.end_load,
-                restart=args.restart, store_all=args.store_all)
+                restart=args.restart, store_all=args.store_all,
+                feb_kw=feb_kw, max_step=args.max_step)
         return
 
     if args.seed_analytic:

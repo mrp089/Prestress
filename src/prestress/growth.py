@@ -177,7 +177,7 @@ def mbe_reference_maps(model, X, x, fibers):
     J_ref = np.linalg.det(F)
     if not np.all(J_ref > 0.0):
         n = int((J_ref <= 0.0).sum())
-        raise ValueError(
+        raise InvertedReference(
             f"{n} integration points have det(F_o) <= 0; the map from the AIM "
             "iterate onto the imaged geometry is inverted there")
 
@@ -217,11 +217,25 @@ def pull_back_directions(model, X, x, n_gp):
     return M / np.linalg.norm(M, axis=-1, keepdims=True)
 
 
+class InvertedReference(RuntimeError, ValueError):
+    """An AIM iterate whose map onto the image is inverted somewhere.
+
+    A RuntimeError, so ``run_aim`` backtracks on it as on a failed FEBio
+    solve: the quasi-Newton step that proposed it was too long.  On
+    Latorre's cylinder started from the image, Anderson's first secant step
+    extrapolates fifty-fold -- the residual barely changes between the first
+    two iterates, because the stiff fibres hold the forward solution at the
+    image whatever X is -- and inverted every element.  Still a ValueError
+    for anything that caught it as one before.
+    """
+
+
 def mbe_residual(
     model, p, X: np.ndarray, x_target: np.ndarray, fibers, workdir,
     families=None, growth: bool = True, mass_balance: bool = True,
     n_steps: int = 10, start: str = "ramp", release: str = "jump",
-    on_failure: str = "raise", **feb_kw,
+    on_failure: str = "raise", release_rtol: float | None = None,
+    **feb_kw,
 ) -> tuple[float, np.ndarray, dict]:
     """Equilibrate one AIM iterate with the ``prestress_mbe`` material.
 
@@ -239,6 +253,17 @@ def mbe_residual(
     raising: the last state it converged to, with ``info["converged"]``
     false and ``info["time"]`` saying how far it got (1 is full load and
     the hold, 2 the end of the release).
+
+    ``release_rtol`` sets the release step's convergence floor relative to
+    the load: ``release_rtol`` times the initial residual of the hold's
+    first step, a load step.  FEBio's rtol is relative to each step's own
+    initial residual, and a release step starts many orders below a load
+    step, at a level round-off then never gets under (the aorta stalls at
+    1e-11, the cylinder's mass-balance law at 1e-16 to 5e-15 against a
+    start of 2.7e-12).  An absolute ``release_min_residual`` cannot serve
+    every geometry: it has to clear the aorta's round-off yet stay below
+    the cylinder's first Newton iterate.  Relative to the load, the same
+    1e-15 the load steps use does both.
     ``growth`` picks the mixture: off, every family is carried
     constitutively and the solve rests at the equilibrated state; on, every
     family sits at its deposition stretch carrying sigma_h, which is
@@ -277,12 +302,17 @@ def mbe_residual(
                                 workdir / "forward", families=families,
                                 growth=False, mass_balance=False,
                                 n_steps=n_steps, **feb_kw)
-    if x0 is not None and release == "fade":
+    if x0 is not None and (release == "fade" or release_rtol is not None):
         hold = write_mbe_feb(workdir / "hold.feb", model, p, p.pressure, X,
                              start_at=x0, hold_only=True, **kw)
         run_febio(hold, plugin=True)
-        forces = holding_forces(
-            read_node_log(workdir / "hold_react.txt", model.n_node), model)
+        if release == "fade":
+            forces = holding_forces(
+                read_node_log(workdir / "hold_react.txt", model.n_node),
+                model)
+        if release_rtol is not None:
+            r0 = first_residual(workdir / "hold.log")
+            kw["release_min_residual"] = float(release_rtol) * r0
 
     feb = write_mbe_feb(workdir / "mbe.feb", model, p, p.pressure, X,
                         start_at=x0, release_forces=forces, **kw)
@@ -304,8 +334,19 @@ def mbe_residual(
     x = xs[-1]
     info = dict(times=[float(v) for v in ts],
                 drift=[float(v) for v in d],
-                converged=converged, time=float(ts[-1]))
+                converged=converged, time=float(ts[-1]),
+                release_min_residual=kw.get("release_min_residual"))
     return float(np.abs(x - x_target).max()), x, info
+
+
+def first_residual(log: Path) -> float:
+    """Initial residual norm of the first Newton iteration in a FEBio log."""
+    import re
+    m = re.search(r"^\s*residual\s+([0-9.eE+-]+)\s", Path(log).read_text(),
+                  re.M)
+    if m is None:
+        raise RuntimeError(f"no residual in {log}")
+    return float(m.group(1))
 
 
 def equilibrated_forces_residual(

@@ -450,8 +450,19 @@ def _assemble(
     extra_loads: str = "",
     plot: bool = False,
     plot_vars: str = "",
+    domain: str | None = None,
+    domain_params: dict | None = None,
 ) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
+    dom_tag = '<SolidDomain name="wall" mat="wall_material"'
+    if domain:
+        dom_tag += f' type="{domain}"'
+    if domain_params:
+        dom_tag += ">\n" + "".join(
+            f"      <{k}>{v}</{k}>\n" for k, v in domain_params.items()
+        ) + "    </SolidDomain>"
+    else:
+        dom_tag += "/>"
     if model.nodal_loads is not None:
         meshdata = ((meshdata + "\n") if meshdata else "") + _fmt_node_map(
             "end_force", model.nodal_loads)
@@ -493,7 +504,7 @@ def _assemble(
 {extra_nodesets}\
   </Mesh>
   <MeshDomains>
-    <SolidDomain name="wall" mat="wall_material"/>
+    {dom_tag}
   </MeshDomains>
 {meshdata_block}\
   <Boundary>
@@ -618,6 +629,23 @@ def write_elastin_feb(
     )
 
 
+def _full_tangent_domain(model, on: bool) -> dict:
+    """The domain that assembles prestress_mbe's tangent unsymmetrised.
+
+    Hexahedra and wedges get FEBio's three-field domain by default, and the
+    plugin's ``prestress-mbe-solid`` is that domain with the material part of
+    the stiffness taken from the full tangent.  Tetrahedra get FEBio's plain
+    ``elastic-solid`` domain, whose ``secant_tangent`` switch already does the
+    same: a forward-difference tangent of the whole stress, unsymmetrised.
+    Either way the formulation each element type had stays what it was.
+    """
+    if not on:
+        return {}
+    if str(model.elem_type).startswith(("hex", "penta")):
+        return dict(domain="prestress-mbe-solid")
+    return dict(domain_params={"secant_tangent": 1})
+
+
 def write_mbe_feb(
     path, mesh, p: MaterialParams, pressure: float, coords,
     J_ref: np.ndarray, lam_o, fibers,
@@ -632,8 +660,17 @@ def write_mbe_feb(
     start_at: np.ndarray | None = None, hold_steps: int = 4,
     release_forces: np.ndarray | None = None, release_steps: int = 10,
     hold_only: bool = False, release_min_residual: float | None = None,
+    full_tangent: bool = False,
 ) -> Path:
     """Constrained mixture for all three geometries (``prestress_mbe``).
+
+    ``full_tangent`` puts the wall in the plugin's ``prestress-mbe-solid``
+    domain, which assembles the material tangent unsymmetrised.  FEBio's own
+    three-field domain keeps only its symmetric part, which is the whole of
+    it wherever the stress has a potential but not for families at sigma_h
+    whose mass follows the volume (``growth`` with ``mass_balance``); there
+    Newton converges linearly, and on Latorre's cylinder not at all.  The
+    stress, and so the converged state, is the same either way.
 
     ``start_at`` replaces the pressure ramp by two steps.  The first ramps
     the load while every node is carried to ``start_at`` by a prescribed
@@ -789,6 +826,7 @@ def write_mbe_feb(
                   '      <var type="stress"/>\n'
                   '      <var type="relative volume"/>\n'
                   '      <var type="velocity"/>\n',
+        **_full_tangent_domain(model, full_tangent),
     )
     if start_at is None:
         return out
