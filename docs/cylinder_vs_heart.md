@@ -15,9 +15,9 @@ sections 1-4 keep the night's reasoning as it was found.
    thin- and thick-wall solutions) and changing nothing else, on Fig. 2's
    mesh with the common settings:
    - the AIM reaches 2.0e-12 mm at iterate 21, against 1.7e-8 mm after 48
-     with the free end. Through iterate 17 it falls 0.39 decades per
-     iterate, against 0.11 with the free end, 0.26 on the aorta and 0.83
-     on the heart;
+     with the free end. It falls 0.39 decades per iterate, against 0.11
+     with the free end, 0.26 on the aorta and 0.83 on the heart, so it is
+     no longer the slow one;
    - every G&R release converges under both laws, iterates 1-3 included,
      and none is wrinkled;
    - the G&R displacement over the AIM residual falls from a median of
@@ -27,7 +27,7 @@ sections 1-4 keep the night's reasoning as it was found.
    - the stretch field no longer varies along the axis, and the recovered
      det G_e is 1.003 instead of 1.026 (Table 1: 1.000).
 2. **What remains of the difference is the parameters.** The cylinder's
-   G&R ratio is still about 5x the heart's (1.1-1.8). That is the AIM's
+   G&R ratio is still about 5x the heart's (1.06-1.73). That is the AIM's
    sensitivity: one AIM step corrects X by about k_e / (k_e + k_f) of what
    it should, 0.05-0.17 on the cylinder against 0.72 on the heart and
    0.94-0.99 on the aorta, so an iterate's reference sits about 6x its
@@ -37,9 +37,10 @@ sections 1-4 keep the night's reasoning as it was found.
    heart's and aorta's are not.** Scaling the release's pressure by 0.99
    and 1.01 at the converged iterate moves the lumen out by 6e-4 mm and in
    by 6e-4 mm, under both laws: the radius falls as the pressure rises, as
-   the thin-wall criterion (missed by 13x) predicts. Ramping the load from
-   zero lands 0.63 mm from the image at every iterate, on the stable
-   branch, while the heart's and aorta's ramps reach the image.
+   the thin-wall criterion (missed by 13x) predicts. The same test on the
+   aorta goes the other way (lumen out by 4.7e-3 mm at 1.01p). Ramping the
+   load from zero lands 0.63 mm from the image at every iterate, on the
+   stable branch, while the heart's and aorta's ramps reach the image.
    Hold-and-release finds the unstable equilibrium because Newton
    converges to the nearest root whether it is stable or not. The Methods
    sentence is therefore right that the state is unstable, but the test is
@@ -59,8 +60,12 @@ sections 1-4 keep the night's reasoning as it was found.
    10 load steps, FEBio etol 1e-16, rtol 1e-15, min_residual 1e-16,
    max_ups 0. Equilibration: hold at the forward solution, fade, release
    floor 1e-15, full tangent, the hold's free node inside the wall. With
-   them the aorta reaches its floor 4 iterates sooner and the heart stays
-   within 13% of its Fig. 2 run and reaches the same 1e-10 mm floor. The
+   them the aorta reaches its floor 4 iterates sooner, and the heart stays
+   within 13% of its Fig. 2 AIM and reaches the same 1e-10 mm floor; its
+   16 releases all converge, with fixed mass and mass balance within 1% of
+   each other and 1.06-1.73x the AIM residual. Its iterate-14 point, which
+   sat above the line in Fig. 2 (2.24), is 1.73 now, both residuals at
+   their floors (1.7e-10 against 1.0e-10 mm). The
    inputs differ only where the geometry needs it: material, element type
    and boundary conditions (the aorta's and heart's clamped openings, the
    cylinder's symmetry planes and, if adopted, its planar end). The one
@@ -294,8 +299,9 @@ settings?"):
 | 30 | 1.1e-6 | 2.0e-12 | 1.7e-8 | |
 | floor | 1.7-4.5e-8 over 41-48 | 2.0e-12 from 21 | 2.2e-9 from 34 | 1.0e-10 from 14 |
 
-Through iterate 17 the planar cylinder falls 0.39 decades per iterate,
-against 0.11 with the free end, 0.26 on the aorta and 0.83 on the heart.
+From iterate 1 to 17 the planar cylinder falls 0.39 decades per iterate
+(0.44 to its floor at 21), against 0.11 with the free end (1 to 48), 0.26
+on the aorta (1 to 34) and 0.83 on the heart (1 to 10).
 Iterate 18 rises to 1.2e-9 mm and iterate 19 falls to 5.4e-12 mm, after
 which the residual stays between 2.0e-12 and 2.1e-12 mm. A second run,
 with the default stopping tolerance (`cyl_planar`, stopped at iterate 17
@@ -320,12 +326,12 @@ under both laws, iterates 1-3 included:
 | free end (`cyl_u_a15b2`), 1-48 | 7-156, median 51 | 16-232, median 92; 1-3 fail |
 | planar end, 1-18 | 2.2-19, median 5.2 | 0.9-49, median 7.1 |
 | planar end, 19-30 | 30-78 | 25-58 |
-| heart (Fig. 2 ladder) | 1.1-1.8 | 1.1-2.2 |
+| heart (common settings) | 1.06-1.73 | 1.06-1.73 |
 | aorta (common settings) | 1.0-1.4 | 1.0-1.4 |
 
 From iterate 19 the AIM residual is at its floor of 2e-12 mm and every
 release ends at 1.2-1.6e-10 mm, the equilibration's own floor (the heart's
-is 1.8-2.2e-10), so those ratios compare two floors rather than an iterate
+is 1.7e-10), so those ratios compare two floors rather than an iterate
 with its equilibrium. No release is wrinkled: the largest
 non-axisymmetric part in the ladder is 3.3e-8 mm (iterate 3, fixed mass,
 on 1.6e-3 mm of axisymmetric motion), and below 1e-8 mm in all but four of
@@ -351,7 +357,12 @@ Is the sigma_h state stable? Two tests, both with the planar end:
   | mass balance | +6.0e-4 mm | -6.1e-4 mm | +2.9e-4 | -3.0e-4 |
 
   (mean radial change against p x 1, the same at both iterates to the
-  digits shown). The radius falls as the pressure rises: the image's
+  digits shown). The aorta, same test at its iterate 34
+  (`scratch_ptest_any.py` in `~/repos/Prestress-stiff`), moves its lumen
+  out by 4.67e-3 mm on average at 1.01p and in by 4.67e-3 mm at 0.99p,
+  under both laws (lumen volume +0.88% and -0.88% of the volume the
+  pressure inflates). On the cylinder the radius falls as the pressure
+  rises: the image's
   sigma_h equilibrium is on the falling branch of the pressure-radius
   curve, which under a prescribed pressure is unstable. The ramp, which
   follows the rising branch from zero load, ends on the stable equilibrium
@@ -382,12 +393,20 @@ Mesh study. The planar end was also run on the five meshes of the L2 study
 (`cyl_l2p_r03` to `r12`, the study's own settings: 40 load steps,
 Anderson 15, 30 iterates, no restart). Over z < l/4, which is where
 `l2_convergence.py` measures, it changes the errors in the third digit:
-e_X 0.800% against 0.795% and e_G 4.778% against 4.777% at n_r = 3, e_X
-0.450% against 0.446% and e_G 3.550% against 3.549% at n_r = 4, orders 2.00
-and 1.03. Its AIM converges further: 6.9e-11 mm after 30 iterates against
-2.5e-10 after 45 at n_r = 3, and 1.9e-11 from scratch against 1.2e-10 with
-a restart at n_r = 4. The finer levels were still running at the time of
-writing.
+
+| n_r | e_X, free | e_X, planar | e_G, free | e_G, planar | AIM, free | AIM, planar | det G_e, free | det G_e, planar |
+|---|---|---|---|---|---|---|---|---|
+| 3 | 0.795% | 0.800% | 4.777% | 4.778% | 2.5e-10 (45 it.) | 6.9e-11 (30) | 1.007 | 1.005 |
+| 4 | 0.446% | 0.450% | 3.549% | 3.550% | 1.2e-10 (restart) | 1.9e-11 (30) | 1.026 | 1.003 |
+| 6 | 0.197% | 0.200% | 2.350% | 2.350% | 2.2e-8 (45) | 1.5e-11 (30) | 1.026 | 1.003 |
+
+Orders with the planar end: 2.00 and 1.03 from n_r = 3 to 4, 2.00 and
+1.02 from 4 to 6, as before. The AIM converges further on every level,
+and the recovered det G_e, which with the free end moves between 1.007 and
+1.026 from mesh to mesh (1.018 at n_r = 12), stays at 1.003-1.005. The
+n_r = 8 and 12 levels were still running at the time of writing
+(`cyl_l2p_r08`, `cyl_l2p_r12`; n_r = 12 takes about 10 min per
+iterate).
 
 What adopting it would change:
 
@@ -406,9 +425,11 @@ What adopting it would change:
 
 ![](fig2_draft_planar.png)
 
-Draft of Fig. 2 with the common settings: cylinder with the planar end
-(iterates 0-22 of `cyl_planar_deep`), aorta `aorta_common`, heart
-`heart_common`. Not written to `manuscript/figures/`.
+Draft of Fig. 2 with the common settings, drawn with the README's recipe:
+cylinder with the planar end (`data/ladders/cylinder_planar.json`, from
+`cyl_planar_deep`, first 23 iterates), aorta `aorta_common.json` (36),
+heart `heart_common.json` (15). Every marker is a converged release. Not
+written to `manuscript/figures/`.
 
 ## Settings that differed
 
