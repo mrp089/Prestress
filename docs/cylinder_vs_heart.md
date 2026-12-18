@@ -37,15 +37,27 @@ settings question.
    the cylinder (4). What I reported yesterday as "a round-off stall" was this.
    Fixed mass does have a potential (W = phi sigma_h J_o ln lambda-bar), which
    is why every fixed-mass run converged quadratically.
-4. **One set of settings serves the cylinder and the aorta, and the heart
-   is PENDING.** The FEBio tolerances and load steps made no difference.
+4. **One set of settings now runs all three.** AIM: Anderson 15,
+   beta_max 2, 10 load steps, FEBio etol 1e-16, rtol 1e-15,
+   min_residual 1e-16, max_ups 0. Equilibration: hold at the forward
+   solution, fade, release floor 1e-15, full tangent, the hold's free node
+   inside the wall. The FEBio tolerances and load steps made no difference.
    The AIM settings mattered only in one combination: the heart's and
-   aorta's Anderson 5 with beta_max 8 makes the cylinder 20x slower, and
-   the cylinder's Anderson 15 with beta_max 2 makes the aorta 4 iterates
-   faster. The equilibration is the same everywhere (hold at the forward
-   solution, fade, full tangent). The one setting that cannot be shared is
-   the cylinder's start: from the image its AIM fails under every variant
-   tried, because its reference lies about half the radius away.
+   aorta's old Anderson 5 with beta_max 8 makes the cylinder 20x slower.
+   With the common settings the cylinder's AIM is unchanged, the aorta
+   reaches its floor 4 iterates sooner, and the heart stays within 13% of
+   its Fig. 2 run at every iterate and reaches the same 1e-10 mm floor at
+   iterate 14. The one setting that cannot be shared is the cylinder's
+   start: from the image its AIM fails under every variant tried, because
+   its reference lies about half the radius away.
+5. **The cylinder's G&R test has a second equilibrium, at its loaded free
+   end.** Four of the cylinder's roughly 180 converged releases (two runs,
+   two laws) end with a wrinkle of four or six circumferential waves at the
+   end that carries the dead axial load; every other release is
+   axisymmetric to 1e-8 mm. The same iterate, released twice, landed once
+   on each branch, and only the wrinkled one sits far above the trend
+   (iterate 10: 3.6e-3 against 1.8e-3 mm). The heart and aorta have no free
+   edge: their openings are clamped. Section 4.
 
 With the tangent fixed, Fig. 2's cylinder column now shows the same test
 as the aorta and heart, under the same law (mass balance): 42 of 45
@@ -159,6 +171,82 @@ reuses FEBio's geometric and dilatational parts and changes no stress, so
 converged states are unchanged; `write_mbe_feb(full_tangent=True)` and
 `--full-tangent` on all three drivers select it.
 
+## 4. A second equilibrium at the cylinder's free end
+
+The common-settings rerun (`cyl_u_a15b2`) reproduces Fig. 2's cylinder
+ladder (`cyl_fig2_ft`): AIM residuals to three or four digits through
+iterate 30, fixed-mass rows to 0.5% at every iterate through 30 but one.
+After iterate 30 the two AIM runs themselves drift apart (up to 2x in the
+residual) and so do the rows. Mass balance disagrees at four: iterates 1 and 2 (both runs fail), 4 (Fig. 2:
+2.04e-2, rerun 9.64e-3 mm), 10 (1.82e-3 against 3.65e-3) and 14 (1.04e-3
+against 1.73e-3). Fixed mass disagrees at iterate 1 (2.53e-2 against
+3.81e-2). The two runs' iterates differ in the fourth digit, so the
+disagreement is not in what is being released.
+
+Splitting each release, x(t = 2) - x(t = 1), into its average over every
+ring of nodes (the axisymmetric part) and the rest
+(`scratch_modes.py` in `~/repos/Prestress-l2`, all 48 + 45 iterates, both laws):
+
+| iterate, law | run | max \|release\| [mm] | axisymmetric rms | rest, rms | waves |
+|---|---|---|---|---|---|
+| 1, fixed mass | Fig. 2 | 2.32e-2 | 1.31e-2 | 1.4e-8 | |
+| | rerun | 3.60e-2 | 1.30e-2 | 5.1e-3 | 4 |
+| 4, mass balance | Fig. 2 | 2.04e-2 | 5.20e-3 | 2.6e-3 | 6 |
+| | rerun | 9.60e-3 | 5.05e-3 | 1.1e-9 | |
+| 10, mass balance | Fig. 2 | 1.77e-3 | 9.92e-4 | 4.4e-9 | |
+| | rerun | 3.60e-3 | 1.02e-3 | 3.8e-4 | 6 |
+| 14, mass balance | Fig. 2 | 1.06e-3 | 7.38e-4 | 4.4e-8 | |
+| | rerun | 1.75e-3 | 7.23e-4 | 2.5e-4 | 6 |
+
+Every other converged release, in either run, has a non-axisymmetric part
+below 1e-6 mm, mostly 1e-9 to 1e-8. Where the two runs disagree, one of
+them carries a wrinkle with four or six circumferential waves and the
+other does not, and the axisymmetric parts agree to 3%. The mass-balance
+releases that fail at iterates 1 and 2 were growing four- and eight-wave
+modes when they stopped, though at 1-3% of the axisymmetric motion.
+
+Iterate 10 shows how a release picks its branch. The six-wave amplitude
+of the axial displacement stays between 1e-11 and 2e-10 mm up to t = 1.8,
+is 5e-9 at t = 1.9 and 2.3e-5 at t = 2. In that last step, where the last
+10% of the holding force goes, Newton needed 27 iterations, with the
+residual rising to three times its initial value before converging
+quadratically. In Fig. 2's run the same step stalled near 5e-8 (squared
+norm) for nine iterations, then converged and stayed axisymmetric. Both
+end below the release floor (1.3e-12 and 5.2e-12 against 6.1e-12,
+squared), so both are equilibria. A stall like that is what Newton does
+near a singular tangent, and two equilibria this close to each other, one
+reached from round-off, put a branch point near the end of the release.
+
+The wrinkle sits at the end that carries the dead axial load. At
+iterate 10 its circumferential amplitude is about 1e-3 mm for z >= 0.94,
+1e-5 mm at mid-length and 1e-7 mm at the symmetry plane z = 0. It is
+mostly in-surface (circumferential 1.0e-3, axial 1.7e-3, radial 6e-4 mm at
+the end) and grows from the lumen to the outer wall (6.6e-4 to 9.8e-4 mm).
+That fits section 2: with every family at sigma_h the fibres resist
+in-plane shear only through their stress, and the cylinder's elastin is
+13x too soft to make up for it. A free edge has nothing else holding it.
+The heart and aorta have no free edge; their openings are clamped.
+
+The AIM iterates themselves stay axisymmetric (`scratch_aim_modes.py`, same place).
+Since X* is axisymmetric, any non-axisymmetric part of X_k is error. That
+part is below 2% of the residual through iterate 30 (1e-15 mm at
+iterate 1, 2e-8 mm at iterate 30) and reaches 10-35% only near the floor
+(1.5e-7 mm at iterate 34). The wrinkle belongs to the G&R test, not to the
+AIM.
+
+What this means for Fig. 2: at the wrinkled iterates the plotted maximum
+is the wrinkle plus the axisymmetric response, which is what Latorre's
+model and the thin-wall analysis describe. The common-settings draft shows
+it as measured, so iterates 10 and 14 sit 2x and 1.7x above their
+neighbours' trend.
+
+Two set-ups would remove the branch, neither tried: keep the loaded end
+planar (every end node with the same axial displacement, which FEBio can
+impose as linear constraints, the plane-sections assumption of the
+thick-wall solution) or clamp the end ring in its plane. Both change the
+cylinder's input file, and the second also changes the AIM's answer near
+the end.
+
 ## Settings that differed
 
 | | cylinder (Fig. 2 run `cyl_fig2_r06`) | aorta, heart (`launch_tight.sh stiff`) |
@@ -189,9 +277,9 @@ move X_e away from Latorre's answer.
 
 ## Can the three run with the same settings?
 
-The equilibration, yes. The AIM, partly: the FEBio tolerances can be shared,
-the AIM's own settings may need to change on two of the three, and the
-cylinder's start cannot be the image.
+Yes, except for the cylinder's start, which cannot be the image. The
+heart and aorta move to the cylinder's Anderson 15 with beta_max 2 and
+everything else is shared.
 
 AIM. Fig. 2's cylinder mesh (96x6x16), from the thin-wall estimate,
 max|U_k| in mm. Every run but the first uses the heart's FEBio tolerances
@@ -227,9 +315,13 @@ tolerances) its residual is the same as before through iterate 7, 6.6e-6
 against 2.2e-5 mm at iterate 20 and 1.7e-8 against 1.9e-7 mm at iterate
 30, and it reaches its floor of 2.2e-9 mm at iterate 34 instead of 38. The
 floor itself does not move. The heart with the same settings
-(`heart_a15b2`) is PENDING; its first four iterates match the heart's
-Fig. 2 run, as expected, since on the cylinder and the aorta the two
-settings first separate at iterate 8.
+(`heart_a15b2`) matches its Fig. 2 run to four digits through iterate 8,
+differs by at most 13% after that (2.11e-7 against 1.86e-7 mm at
+iterate 9, 3.61e-8 against 3.65e-8 at 10, 1.68e-9 against 1.56e-9 at 12)
+and reaches the same floor, 2.0e-10 mm at iterate 13 and 1.0e-10 at 14.
+Anderson 15 with beta_max 2 is therefore the common AIM setting: it
+costs the heart nothing, saves the aorta four iterates and saves the
+cylinder a factor of 20.
 
 The residual scale (`--scale prestretch` on the cylinder only) is not a
 difference in the iteration: it divides the residual for the stopping
@@ -312,7 +404,10 @@ it sent the release to another equilibrium. With the free
 node inside the wall (the node shared by the most elements, as
 `_lone_node` now chooses, commit 3d029c8) both starts agree at iterates 4,
 7 and 10. Iterate 4 of Fig. 2's cylinder column (ratio 43.8) was therefore
-on the wrong equilibrium; with an interior node its ratio is 20.7.
+on the wrinkled branch of section 4; with an interior node its ratio is
+20.7. The interior node does not remove that branch, it only stops seeding
+it from one node: in the common-settings rerun, which uses it, iterates 10
+and 14 land on the branch instead.
 
 Iterates 1-3 still fail with every start, after at most 14% of the release.
 Their fixed-mass equilibria lie 2.0-2.5e-2 mm from the image and shrink
