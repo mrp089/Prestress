@@ -72,7 +72,7 @@ by the scripts the root `Makefile` drives:
 
 | file | command |
 |---|---|
-| `figure2.pdf`, Table 2 | `scripts/plot_cylinder_verification.py --from-json`, which reads `figure2.json` |
+| `figure2.pdf`, Table 2 | `scripts/plot_cylinder_verification.py --from-json --no-update-panel`, which reads `figure2.json` |
 | `figure3.pdf` | `scripts/plot_convergence.py`, in full below |
 | `figure4{a,b,c}.pdf`, `figure5{a,b,c}{1,2,3}.png` | `scripts/visualize_prestress.py --from-vtu data/vtu/{cylinder,aorta,heart}.vtu` |
 | `figure6.pdf` | `scripts/prestretch_hist.py --root data --cases cylinder aorta heart --own-axes cylinder --no-suptitle --font-scale 2.6 --title cylinder=Cylinder aorta=Aorta heart=Heart` |

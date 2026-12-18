@@ -533,14 +533,13 @@ the state at the full load enters the AIM. All solves were performed in FEBio
 \bmhead{Update of the stress-free configuration}
 
 The Aitken update of Eq.~\ref{eq:aitken} applies a single step size to the whole
-mesh. It is efficient if the residual decays at a similar rate everywhere. On the mouse
-aorta it does not, and the residual nearly stagnated (Fig.~\ref{fig:2}C). We therefore replaced it by the interface quasi-Newton method with a least-squares
-model of the inverse Jacobian (IQN-ILS) \cite{ref36}, which has also been used to
-couple fluid and G\&R solvers \cite{ref23}. It retains the last $q$ changes of the
-residual and of the estimate as the columns of two matrices and looks for the
-combination $\bm{\upgamma}_{k}$ of residual changes that comes closest to the
+mesh. It is efficient if the residual decays at a similar rate everywhere. On the
+aorta it does not, and the Aitken update alone stalled. We therefore mixed it over
+previous iterations by Anderson acceleration \cite{ref38}. It retains the last $q$
+changes of the residual and of the estimate as the columns of two matrices and looks
+for the combination $\bm{\upgamma}_{k}$ of residual changes that comes closest to the
 current residual:
-\begin{equation}\label{eq:iqn}
+\begin{equation}\label{eq:anderson}
 \begin{gathered}
   \Delta\tens{U} = \left[\tens{U}_{k} - \tens{U}_{k-1},\ \dots,\
     \tens{U}_{k-q+1} - \tens{U}_{k-q}\right], \qquad
@@ -549,33 +548,25 @@ current residual:
   \bm{\upgamma}_{k} = \arg\min_{\bm{\upgamma}}
     \left\|\tens{U}_{k} - \Delta\tens{U}\,\bm{\upgamma}\right\|, \qquad
   \tens{X}_{k+1} = \tens{X}_{k} - \Delta\tens{X}\,\bm{\upgamma}_{k}
-    - \left(\tens{U}_{k} - \Delta\tens{U}\,\bm{\upgamma}_{k}\right).
+    - \beta_{k}\left(\tens{U}_{k} - \Delta\tens{U}\,\bm{\upgamma}_{k}\right).
 \end{gathered}
 \end{equation}
 
 Here $\tens{U}_{k}$ and $\tens{X}_{k}$ are written as vectors of all nodal
 components. The term $\Delta\tens{X}\,\bm{\upgamma}_{k}$ is the correction that the
 previous iterations predict, so different parts of the mesh can take steps of
-different size. The last term applies Sellier's update with $\beta_{k} = 1$ to the
-part of the residual that they cannot explain. Fewer than $q$ columns are used in
-the first $q - 1$ IQN-ILS updates, and the first update of all, for which no changes are available yet, is
-Eq.~\ref{eq:sellier} with $\beta_{0} = 0.5$, a value within the range tested by
-Rausch et al.\ \cite{ref18}. IQN-ILS has no relaxation parameter and needs the
-same data as the Aitken update, the nodal positions of previous iterations. If
-$\mathcal{S}$ could not load an estimate, or if the estimate inverted an element,
-the last update was halved and the solve repeated, at most four times.
-
-The linear model behind IQN-ILS can fail far from the solution. We therefore used
-the Aitken update of Eq.~\ref{eq:aitken} for the first $k_{A} = 10$ updates, with
-$\beta_{k}$ limited to the range from $0.05$ to $2$, and IQN-ILS from then on, with
-changes collected from $\tens{X}_{k_{A}-1}$ onwards
-(Algorithm~\ref{alg:aim}).
-
-For comparison, we also ran the mouse aorta with the Aitken update alone and with
-Anderson acceleration \cite{ref38} in place of IQN-ILS. The latter differs from
-Eq.~\ref{eq:iqn} only in the last term, which it multiplies by the Aitken value
-$\beta_{k}$. These three updates were started from the thin-wall solution and from
-the imaged geometry, each without Aitken updates before it.
+different size. The last term applies the Aitken update to the part of the residual
+that they cannot explain. With $\beta_{k} = 1$, Eq.~\ref{eq:anderson} is the
+interface quasi-Newton method with a least-squares model of the inverse Jacobian
+(IQN-ILS) \cite{ref36}, which has also been used to couple fluid and G\&R solvers
+\cite{ref23}. Fewer than $q$ columns are used in the first $q - 1$ updates, and the
+first update, for which no changes are available yet, is Eq.~\ref{eq:sellier} with
+$\beta_{0} = 0.5$, a value within the range tested by Rausch et al.\ \cite{ref18},
+who found the number of iterations virtually independent of it. Two safeguards were
+added, neither of which touches the fixed point: $\beta_{k}$ was limited to the range
+from $0.05$ to $2$, and if $\mathcal{S}$ could not load an estimate, or if the
+estimate inverted an element, the last update was halved and the solve repeated, at
+most four times. We used $q = 15$ for all three geometries.
 
 \bmhead{Fixed point}
 
@@ -629,11 +620,12 @@ equilibrium.
 \caption{Augmented iterative method, adapted from \cite{ref18} to determine
 the stress-free configuration of elastin at mechanobiological equilibrium.
 Lines~\ref{alg:map} and \ref{alg:solve} adapt it to the mixture, and
-line~\ref{alg:update} follows its Aitken updates (Eq.~\ref{eq:aitken}) with IQN-ILS.}
+line~\ref{alg:update} mixes its Aitken update (Eq.~\ref{eq:aitken}) over previous
+iterations by Anderson acceleration.}
 \label{alg:aim}
 \begin{algorithmic}[1]
   \Require imaged geometry $\tens{x}$, traction $\tens{t}$, window $q$, initial
-           step $\beta_{0}$, Aitken updates $k_{A}$, limit $\epsilon_{\mathrm{tol}}$
+           step $\beta_{0}$, limit $\epsilon_{\mathrm{tol}}$
   \State initialize $\tens{X}_{0} \leftarrow \tens{x}$ or another estimate;\ \
          $k \leftarrow 0$
   \Loop
@@ -657,12 +649,12 @@ line~\ref{alg:update} follows its Aitken updates (Eq.~\ref{eq:aitken}) with IQN-
     \EndIf
     \If{$k = 0$}
       \State $\tens{X}_{1} \leftarrow \tens{X}_{0} - \beta_{0}\,\tens{U}_{0}$
-    \ElsIf{$k < k_{A}$}
-      \State $\tens{X}_{k+1} \leftarrow \tens{X}_{k} - \beta_{k}\,\tens{U}_{k}$
-             \Comment{Eqs.~\ref{eq:sellier} and \ref{eq:aitken}}
+             \Comment{Eq.~\ref{eq:sellier}}
     \Else
-      \State\label{alg:update} $\tens{X}_{k+1} \leftarrow$ IQN-ILS update with the
-             last $\min(k - k_{A} + 1, q)$ changes \Comment{Eq.~\ref{eq:iqn}}
+      \State $\beta_{k} \leftarrow$ Aitken value, limited to $[0.05, 2]$
+             \Comment{Eq.~\ref{eq:aitken}}
+      \State\label{alg:update} $\tens{X}_{k+1} \leftarrow$ Anderson update with the
+             last $\min(k, q)$ changes \Comment{Eq.~\ref{eq:anderson}}
     \EndIf
     \State $k \leftarrow k + 1$
   \EndLoop
@@ -677,15 +669,8 @@ and analytical solutions exist. The second was a patient-specific human aorta, t
 demonstrate the applicability of the method to complex geometries. The third was
 a four-chamber human heart, to show that the method is not restricted to
 vessels. The material parameters of all three are listed in
-Table~\ref{tab:params}. All three were run with the same settings: the forward
-solve described above, the imaged geometry as the initial estimate, $k_{A} = 10$
-Aitken updates followed by IQN-ILS with a window of $q = 15$, and $60$ iterations.
-%% PENDING: true once the cluster runs of launch_tight.sh same-cylinder,
-%% same-aorta and same-heart are in.  The present Results from "Convergence and
-%% residuals" on come from main's common settings instead: Aitken with Anderson
-%% acceleration over up to 15 iterates and beta in [0.05, 2], the cylinder started
-%% from the thin-wall solution (planar end, n_r = 6), the aorta and the heart from
-%% the imaged geometry (README, Figures).
+Table~\ref{tab:params}. All three were run with the forward solve and the update
+described above, with the same tolerances and window.
 
 \bmhead{Mouse aorta}
 
@@ -710,11 +695,10 @@ The mesh was refined in all three directions together, with $n_{r}$ eight-node
 hexahedral elements through the wall, $16\,n_{r}$ around the circumference and about
 $\frac{8}{3}\,n_{r}$ along the axis. We used $n_{r} = 3$, $4$, $6$ and $8$, which gave
 between $1152$ and $21504$ elements. Figures~\ref{fig:3} to \ref{fig:6} show
-$n_{r} = 6$. The elastin of this vessel is stretched to almost twice its unloaded
-circumference, so the imaged geometry is a poor first estimate of $\tens{X}^{e}$.
-%% PENDING: n_r = 8 once the same-settings runs replace Figs. 3-6; then also
-%% "twelve layers" -> "sixteen" in the caption of Fig. 6, and drop the n_r = 6
-%% errors from the verification.
+$n_{r} = 6$. The iteration was started from the thin-wall solution
+(Section~\ref{sec:analytic}) instead of from the imaged geometry. The elastin of this
+vessel is stretched to almost twice its unloaded circumference, so the imaged
+geometry is a poor first estimate of $\tens{X}^{e}$.
 
 \bmhead{Human aorta}
 
@@ -927,16 +911,11 @@ is $965\unit{kPa}$.
 
 \section{Results}
 
-%% PENDING, whole section: "Analytical verification" and "Update of the
-%% stress-free configuration" are this branch's runs (end loaded by nodal forces;
-%% the planar end changes e_X by 0.003 percentage points at n_r = 8).  From
-%% "Convergence and residuals" on, the numbers and Figs. 3-6 are main's: the
-%% cylinder is Latorre's vessel with the planar end (n_r = 6, from the thin-wall
-%% solution, Aitken with Anderson over 15 iterates); the aorta and the heart are
-%% the runs with stiffening fibers repeated with those settings (Fig. 3) and the
-%% runs with constant fiber stress (Figs. 4-6), which agree to 3e-9 and 2e-10 mm.
-%% The aorta there still has its fibers at +/-30 deg to the axial direction.  All
-%% of it is to be replaced by the same-settings runs (launch_tight.sh same-*).
+%% PENDING: the human aorta in Figs. 3-6, in the Results and in the Discussion is
+%% main's run with its fibers at +/-30 deg to the axial direction.  The Methods and
+%% Table 1 now give +/-30 deg to the circumferential direction: rerun the aorta (AIM
+%% and equilibrations, main's update) and replace its numbers.  Everything else
+%% from "Convergence and residuals" on is main's runs, with the update of Section 2.4.
 \bmhead{Analytical verification}
 
 The thin-wall solution reproduces the mechanical state that Latorre and Humphrey
@@ -996,7 +975,7 @@ errors were $0.20\%$ and $2.35\%$.
 
 \begin{figure}[h]
   \centering
-  \includegraphics[width=\textwidth]{figures/figure2.pdf}
+  \includegraphics[scale=1.04]{figures/figure2.pdf}
   \caption{Verification of the AIM on the mouse aorta. (\textbf{A}) Circumferential
   prestretch of elastin, $\lambda_{\theta}^{e}$, over the distance from the lumen: the
   thin-wall solution (Eq.~\ref{eq:14}), the nearly incompressible thick-wall solution
@@ -1004,41 +983,15 @@ errors were $0.20\%$ and $2.35\%$.
   through the wall. (\textbf{B}) Relative errors of the stress-free positions,
   $\mathcal{E}_{X}$, and of the prestretch, $\mathcal{E}_{G}$ (Eq.~\ref{eq:error}),
   against $n_{r}$. The blue lines have the slopes expected for linear elements,
-  $2{:}1$ and $1{:}1$. (\textbf{C}) Largest component of the residual
-  displacement, $\left\|\tens{U}_{k}\right\|_{\infty}$, against the iteration $k$ for
-  three updates of the stress-free configuration, with $n_{r} = 3$ and the thin-wall
-  solution as the initial estimate.}
+  $2{:}1$ and $1{:}1$.}
   \label{fig:2}
 \end{figure}
-
-\bmhead{Update of the stress-free configuration}
-
-All updates led to the same stress-free configuration of the mouse aorta, with
-$\mathcal{E}_{X}$ equal to within $10^{-4}$ percentage points, but they differed in the
-number of iterations (Fig.~\ref{fig:2}C). With the Aitken update, the residual decreased
-quickly over the first iterations and then slowly, and was still
-$1.7 \times 10^{-6}\unit{mm}$ after $60$ solves. Anderson acceleration fell below
-$10^{-6}\unit{mm}$ at $k = 20$ and IQN-ILS at $k = 17$. The two reached
-$10^{-8}\unit{mm}$ at $k = 34$ and $k = 29$, respectively. IQN-ILS was thus the fastest
-of the three, although it has no step size to choose.
-
-These runs started from the thin-wall solution. The imaged geometry is a much poorer
-estimate for this vessel, and from there the order was reversed. Anderson acceleration
-and IQN-ILS ended after five and six iterations, when the next estimate could not be
-loaded even after four halvings of the update. The Aitken update kept converging,
-although slowly, to $8.4 \times 10^{-6}\unit{mm}$ after $60$ solves. Both advantages could be combined. With
-Aitken updates for the first $10$ or $20$ iterations and IQN-ILS from then on, the residual
-fell below $10^{-6}\unit{mm}$ at $k = 40$ and $k = 42$, respectively. The stress-free
-configuration was the same as from the thin-wall solution, to within
-$5 \times 10^{-8}\unit{mm}$ at every node. The result of the AIM thus did not depend on
-the initial estimate.
-%% Fig. 2A and B and Table 2 are local IQN-ILS runs from the thin-wall solution
-%% (n_r = 3, 4, 6, 8), which reproduce the cluster's errors in
-%% docs/derivations/cylinder.tex.  The same-settings cluster runs from the
-%% imaged geometry (launch_tight.sh same-cylinder) may replace them.
-%% PENDING: the same comparison on the aorta and the heart.  Runs with constant
-%% fiber stress gave, to 1e-6 mm on the aorta, 27 (Aitken), 23 (Anderson, 5) and
-%% 21 (IQN-ILS, 5) iterations, and 11 to 13 on the heart with any of them.
+%% Fig. 2 and Table 2 are local runs from the thin-wall solution (n_r = 3, 4, 6, 8,
+%% end loaded by nodal forces, IQN-ILS), each below 1e-8 mm, which reproduce the
+%% errors of the cluster runs in docs/derivations/cylinder.tex.  The fixed point
+%% does not depend on the update, and the planar end changes e_X by 0.003
+%% percentage points at n_r = 8.  The comparison of updates that was panel C is
+%% kept in figure2.json (plot_cylinder_verification.py without --no-update-panel).
 
 \bmhead{Convergence and residuals}
 
@@ -1276,15 +1229,8 @@ elements. The thin-wall solution of Latorre and Humphrey \cite{ref13} gave the m
 prestretch to within $0.4\%$. It cannot represent the gradient of the prestretch through the wall, which arises because the
 wall is thin \textit{in vivo} but not when it is unloaded.
 
-The choice of the update affected the cost of the iteration and not its result. Where a
-good initial estimate exists, we recommend IQN-ILS. Where elastin is strongly stretched
-and only the imaged geometry is available, Aitken updates should precede it. IQN-ILS
-assumes that the residual responds linearly to the estimate, which is probably not yet
-the case so far from the solution.
-
-%% PENDING: iteration counts and residuals in this and the next three paragraphs
-%% are main's runs (Aitken with Anderson; the cylinder from the thin-wall
-%% solution), not yet the same-settings runs.
+%% PENDING: the aorta's iteration counts and residuals in this and the next three
+%% paragraphs are from main's run with the old fiber angle.
 The AIM converged for all three geometries, but the convergence behavior
 differed between them. The residual of the heart decreased from the order of
 $\mathcal{O}\left(10^{0}\right)\unit{mm}$ to

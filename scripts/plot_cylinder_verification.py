@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Fig. 2 and Table 2: the recovered cylinder against its analytical solutions.
 
-Three panels.
+Three panels, or A and B alone with ``--no-update-panel``, as the paper
+draws it: its update is the one main settled on (Aitken with Anderson
+acceleration), and panel C compares it with alternatives it does not use.
 
 A   Circumferential prestretch of elastin through the wall.  The nodal values
     are ``r / R`` with the stress-free radius the AIM returned for that node,
@@ -101,13 +103,19 @@ def analytic() -> dict:
     return out
 
 
-def draw(d: dict, out: Path, png: bool) -> None:
+def draw(d: dict, out: Path, png: bool, update_panel: bool = True) -> None:
     import matplotlib.pyplot as plt
     from matplotlib.ticker import FixedLocator, NullFormatter, NullLocator
     from prestress.plotstyle import save, txt, use
 
     use()
-    fig, (a, b, c) = plt.subplots(1, 3, figsize=(6.5, 2.35))
+    update_panel = update_panel and bool(d.get("updates"))
+    if update_panel:
+        fig, (a, b, c) = plt.subplots(1, 3, figsize=(6.5, 2.35))
+    else:
+        # the same panel size as in the three-panel version
+        fig, (a, b) = plt.subplots(1, 2, figsize=(6.5 * 2 / 3, 2.35))
+        c = None
     kw = dict(fontsize=7, handlelength=1.6, borderpad=0.35,
               labelspacing=0.3, handletextpad=0.5)
 
@@ -153,15 +161,17 @@ def draw(d: dict, out: Path, png: bool) -> None:
     style = {"Aitken": dict(color=RED, ls="--"),
              "Anderson": dict(color=BLUE, ls="-."),
              "IQN-ILS": dict(color="black", ls="-")}
-    for name, res in d["updates"].items():
-        c.semilogy(np.arange(len(res)), res, lw=1.3, label=txt(name),
-                   **style[name])
-    c.set_xlabel(txt("AIM iteration  ") + r"$k$")
-    c.set_ylabel(r"$\Vert\mathbf{U}_{k}\Vert_{\infty}$  $[\mathrm{mm}]$")
-    c.yaxis.set_minor_formatter(NullFormatter())
-    c.legend(loc="lower left", **kw)
+    if c is not None:
+        for name, res in d["updates"].items():
+            c.semilogy(np.arange(len(res)), res, lw=1.3, label=txt(name),
+                       **style[name])
+        c.set_xlabel(txt("AIM iteration  ") + r"$k$")
+        c.set_ylabel(r"$\Vert\mathbf{U}_{k}\Vert_{\infty}$  $[\mathrm{mm}]$")
+        c.yaxis.set_minor_formatter(NullFormatter())
+        c.legend(loc="lower left", **kw)
 
-    for ax, lab in ((a, "A"), (b, "B"), (c, "C")):
+    panels = ((a, "A"), (b, "B")) + (((c, "C"),) if c is not None else ())
+    for ax, lab in panels:
         ax.grid(True, alpha=0.25, lw=0.5)
         ax.set_title(rf"\textbf{{{lab}}}" if plt.rcParams["text.usetex"]
                      else lab, loc="left", pad=4, fontsize=10)
@@ -222,6 +232,8 @@ def main() -> int:
     ap.add_argument("--out", type=Path,
                     default=Path("manuscript/figures/figure2.pdf"))
     ap.add_argument("--png", action="store_true")
+    ap.add_argument("--no-update-panel", action="store_true",
+                    help="draw A and B only; the updates stay in the JSON")
     args = ap.parse_args()
 
     store = args.out.with_suffix(".json")
@@ -245,7 +257,7 @@ def main() -> int:
                  updates={n: history(Path(p)) for n, p in
                           (u.split("=", 1) for u in args.update)})
         store.write_text(json.dumps(d, indent=1))
-    draw(d, args.out, args.png)
+    draw(d, args.out, args.png, update_panel=not args.no_update_panel)
     table(d)
     return 0
 
