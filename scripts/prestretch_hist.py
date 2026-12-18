@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Principal stretches of the elastin prestretch, as histograms.
 
-The manuscript's Fig. 5 histograms the three principal stretches of
+The manuscript's Fig. 6 histograms the three principal stretches of
 ``G_e`` -- the elastin prestretch -- at all integration points of the
 cylinder, the aorta and the heart.  ``G_e`` is the map from the
 prestressed reference configuration the AIM finds to the imaged one,

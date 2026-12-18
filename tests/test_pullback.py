@@ -14,7 +14,9 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 import mouse_dta as m  # noqa: E402
 from prestress.febio import _gp_directions  # noqa: E402
-from prestress.growth import pull_back_directions  # noqa: E402
+from prestress.aim import run_aim  # noqa: E402
+from prestress.growth import (InvertedEstimate, mbe_reference_maps,  # noqa: E402
+                              pull_back_directions)
 from prestress.kinematics import deformation_gradients  # noqa: E402
 
 PASSED, FAILED = [], []
@@ -149,6 +151,27 @@ def _():
     Y[:, 2] *= 0.98
     b = field(Y)[k]
     assert not np.allclose(a, b), "the pull-back ignored the iterate"
+
+
+@check("test_an_inverted_estimate_halves_the_step_instead_of_ending_the_run")
+def _():
+    geo, model, mesh, fibers, frame, c, x, X = _case()
+    n_bad = [0]
+
+    def solve(Y, k):
+        # the maps are what the real solve builds first; a mild contraction
+        # towards X stands in for FEBio
+        try:
+            mbe_reference_maps(model, Y, x, fibers)
+        except InvertedEstimate:
+            n_bad[0] += 1
+            raise
+        return x + 0.5 * (Y - X)
+
+    r = run_aim(mesh, solve, max_iter=40, tol=1e-9, X0=X.copy() * 1.02,
+                beta0=150.0, verbose=False)
+    assert n_bad[0] > 0, "the first step was meant to invert the mesh"
+    assert r.residual[-1] < 1e-9, r.residual[-1]
 
 
 if __name__ == "__main__":

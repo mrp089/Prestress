@@ -8,7 +8,7 @@ ask, asked of the idealized cylinder, and asked with *their* code: the same
 ``mbe_residual`` equilibration run twice (fixed mass, then mass balance), the
 same ``residual_metrics``, and the same per-iterate row schema.
 
-``run_thresholds.py`` answers the manuscript's Fig. 2 and still does; it is
+``run_thresholds.py`` answers the manuscript's Fig. 3 and still does; it is
 kept for that.  But it grew its own AIM call and its own JSON layout, and the
 differences were not cosmetic:
 
@@ -56,6 +56,26 @@ from prestress.vtk import write_vtk
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--preset", default="implied")
+    ap.add_argument("--model", choices=("generic", "mouse"), default="generic",
+                    help="'generic' is the cylinder the generator builds, with "
+                         "--preset's single circumferential family; 'mouse' "
+                         "is the mouse descending thoracic aorta of Latorre "
+                         "and Humphrey (scripts/mouse_dta.py): elastin, smooth "
+                         "muscle and four collagen families, end load, exact "
+                         "fibre pull-back")
+    ap.add_argument("--n-r", type=int, default=3,
+                    help="--model mouse: elements through the wall; around "
+                         "and along it follow as 16 n_r and 8/3 n_r")
+    ap.add_argument("--fiber-law", choices=("prescribed", "constitutive"),
+                    default="prescribed",
+                    help="how the AIM's forward solve carries the families: "
+                         "'prescribed' holds each at sigma_h, 'constitutive' "
+                         "lets it stiffen from its deposition stretch.  Same "
+                         "fixed point.  The equil phase holds them at sigma_h "
+                         "either way, which the mouse aorta cannot carry")
+    ap.add_argument("--aitken-first", type=int, default=0,
+                    help="Aitken updates for this many iterations before the "
+                         "multisecant one takes over (0 = from the start)")
     ap.add_argument("--outdir", default="output/cyl_equil")
     # 1e-12 is below the solver floor on this mesh (7e-12 mm at
     # etol/rtol 1e-16), so the AIM never "converges" and runs the full
@@ -105,41 +125,62 @@ def main() -> None:
     outdir = Path(args.outdir)
     outdir.mkdir(parents=True, exist_ok=True)
 
-    geo = CylinderGeometry()
-    mesh = build_cylinder_mesh(geo)
-    model = _as_model(mesh)
-    mat = PRESETS[args.preset]
-    sig = fiber_cauchy_stress(mat)
+    if args.model == "mouse":
+        # The published vessel, built exactly as mouse_dta.py builds it.  Its
+        # fibre directions are given in vivo, so the field handed to the
+        # solver is the pull-back onto each iterate, rebuilt from X.
+        import mouse_dta
+        n = args.n_r
+        geo, mat, mesh, model, _, families, frame, _ = mouse_dta.build(
+            "axial", 16 * n, n, int(round(8 * n / 3)), 1.0)
+        fibers = mouse_dta.exact_fiber_field(model, mesh.nodes, frame,
+                                             "axial")
+        print(f"mouse aorta: {model.n_elem} hexes, {model.n_node} nodes, "
+              f"{len(families)} families, n_r = {n}")
+        print(f"pressure {mat.pressure:.4f} kPa")
+    else:
+        geo = CylinderGeometry()
+        mesh = build_cylinder_mesh(geo)
+        model = _as_model(mesh)
+        mat = PRESETS[args.preset]
+        sig = fiber_cauchy_stress(mat)
 
-    # The single circumferential family the cylindrical generator produces,
-    # as a nodal field -- which is all the aorta and the heart can offer, so
-    # it is what the shared material takes.
-    nx, ny = mesh.nodes[:, 0], mesh.nodes[:, 1]
-    rr = np.hypot(nx, ny)
-    rr[rr == 0.0] = 1.0
-    fibers = [np.column_stack([-ny / rr, nx / rr, np.zeros_like(rr)])]
-    families = [dict(c1=mat.c1, c2=mat.c2, lam_dep=mat.lam_dep,
-                     phi=mat.phi_per_family) for _ in fibers]
+        # The single circumferential family the cylindrical generator
+        # produces, as a nodal field -- which is all the aorta and the heart
+        # can offer, so it is what the shared material takes.
+        nx, ny = mesh.nodes[:, 0], mesh.nodes[:, 1]
+        rr = np.hypot(nx, ny)
+        rr[rr == 0.0] = 1.0
+        fibers = [np.column_stack([-ny / rr, nx / rr, np.zeros_like(rr)])]
+        families = [dict(c1=mat.c1, c2=mat.c2, lam_dep=mat.lam_dep,
+                         phi=mat.phi_per_family) for _ in fibers]
 
-    print(f"cylinder: {model.n_elem} hexes, {model.n_node} nodes")
-    print(f"pressure {mat.pressure:.4f} kPa, "
-          f"sigma_h {sig:.4f} kPa per family")
+        print(f"cylinder: {model.n_elem} hexes, {model.n_node} nodes")
+        print(f"pressure {mat.pressure:.4f} kPa, "
+              f"sigma_h {sig:.4f} kPa per family")
 
     feb_kw = dict(rtol=args.rtol, etol=args.etol,
                   min_residual=args.min_residual, max_ups=args.max_ups,
                   opt_iter=args.opt_iter, auto_step=True)
 
+    if args.model == "mouse" and args.aim != "mbe":
+        raise SystemExit("--model mouse needs --aim mbe")
+    if args.fiber_law == "constitutive" and args.aim != "mbe":
+        raise SystemExit("--fiber-law constitutive needs --aim mbe")
     # the exact fibre contribution, as dead nodal forces on the imaged mesh
-    S = fiber_stress_tensors(model.elements, model.elem_type,
-                             [(sig, fibers[0])])
-    forces = nodal_forces_from_stress(mesh.nodes, model.elements,
-                                      model.elem_type, S)
+    forces = None
+    if args.model == "generic":
+        S = fiber_stress_tensors(model.elements, model.elem_type,
+                                 [(sig, fibers[0])])
+        forces = nodal_forces_from_stress(mesh.nodes, model.elements,
+                                          model.elem_type, S)
 
     def run_the_aim():
         if args.aim == "mbe":
             solve = make_mbe_solver(model, mat, mat.pressure,
                                     outdir / "febio" / "aim", fibers,
                                     families=families,
+                                    growth=args.fiber_law == "prescribed",
                                     n_steps=args.n_steps, **feb_kw)
         else:
             solve = make_force_solver(model, mat, mat.pressure,
@@ -151,7 +192,7 @@ def main() -> None:
         print("=" * 72)
         aim = run_aim(model, solve, max_iter=args.max_iter, tol=tol,
                       beta_max=args.beta_max, anderson=args.anderson,
-                      qn=args.qn)
+                      qn=args.qn, aitken_first=args.aitken_first)
         if not aim.converged:
             print(f"!! AIM did not reach {tol:.1e} mm "
                   f"(stopped at {aim.residual[-1]:.3e})")
@@ -168,10 +209,11 @@ def main() -> None:
             return None
         print(f"-- iterate {k}: equilibrating from {r_k:.3e} mm")
         kw = dict(families=families, n_steps=args.n_steps, **feb_kw)
+        f_k = fibers(X_k) if callable(fibers) else fibers
         # mechanobiological equilibrium at fixed mass: what the forces route
         # solves and what the ladder has always reported
         r_eq, x_eq, info = mbe_residual(
-            model, mat, X_k, mesh.nodes, fibers,
+            model, mat, X_k, mesh.nodes, f_k,
             outdir / "febio" / f"it{k:02d}_equil",
             growth=not args.no_growth, mass_balance=False, **kw)
         hist = info["drift"]
@@ -180,7 +222,7 @@ def main() -> None:
         grown = None
         if not args.no_mass_balance:
             _, x_gr, gr = mbe_residual(
-                model, mat, X_k, mesh.nodes, fibers,
+                model, mat, X_k, mesh.nodes, f_k,
                 outdir / "febio" / f"it{k:02d}_grown",
                 growth=True, mass_balance=True, **kw)
             grown = dict(gr, x=x_gr)

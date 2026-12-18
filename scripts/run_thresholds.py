@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Fig. 2 of the manuscript, extended: what does stopping the AIM early cost?
+"""Fig. 3 of the manuscript, extended: what does stopping the AIM early cost?
 
-The manuscript's Fig. 2 plots the AIM residual against the iteration count and
+The manuscript's Fig. 3 plots the AIM residual against the iteration count and
 stops there.  Gebauer et al. (BMMB 2023) instead run their prestressing to a
 *range* of tolerances and report what each one leaves behind.  This script does
 the same for the AIM.
@@ -234,7 +234,7 @@ def _report(summary) -> None:
 def _figure(summary, outdir: Path) -> None:
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(7.0, 2.9))
 
-    # (A) the manuscript's Fig. 2, with the thresholds drawn in
+    # (A) the manuscript's Fig. 3, with the thresholds drawn in
     for mode, d in summary.items():
         r = np.array(d["residual"])
         ax1.semilogy(np.arange(1, len(r) + 1), r, "-", lw=1.2,

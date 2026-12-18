@@ -1,6 +1,6 @@
 #!/bin/bash
 # Convergence of the AIM on the in vivo aorta and heart -- the top panel
-# of Fig. 2, max|U^k| against k, for each iteration variant we have.
+# of Fig. 3, max|U^k| against k, for each iteration variant we have.
 #
 # AIM phase only.  The equilibration ladder that launch_tight.sh runs
 # afterwards answers a different question (what each iterate is worth);

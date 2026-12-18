@@ -190,7 +190,7 @@ def _report(results) -> None:
 
 
 def _figures(results, stretches, gauss_r, outdir: Path) -> None:
-    # Fig. 2 -- convergence
+    # Fig. 3 -- convergence
     fig, ax = plt.subplots(figsize=(3.4, 2.6))
     for name in results:
         d = np.load(outdir / f"aim_{name}.npz")
@@ -206,7 +206,7 @@ def _figures(results, stretches, gauss_r, outdir: Path) -> None:
     fig.savefig(outdir / "fig2_convergence.png")
     plt.close(fig)
 
-    # Fig. 4 -- principal prestretch through the wall
+    # Fig. 5 -- principal prestretch through the wall
     names = list(results)
     fig, axes = plt.subplots(len(names), 3, figsize=(7.2, 2.2 * len(names)),
                              squeeze=False, sharex=True)
@@ -233,7 +233,7 @@ def _figures(results, stretches, gauss_r, outdir: Path) -> None:
     fig.savefig(outdir / "fig4_prestretch.png")
     plt.close(fig)
 
-    # Fig. 3 -- residual displacement distribution at convergence
+    # Fig. 4 -- residual displacement distribution at convergence
     fig, ax = plt.subplots(figsize=(3.4, 2.6))
     for name in results:
         d = np.load(outdir / f"aim_{name}.npz")

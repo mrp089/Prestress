@@ -154,6 +154,17 @@ def equilibrated_residual(
     return float(np.abs(x - mesh.nodes).max()), x
 
 
+class InvertedEstimate(ValueError, RuntimeError):
+    """The map from an AIM iterate onto the imaged geometry is inside out.
+
+    A ``RuntimeError`` as well, because to the iteration it is the same event
+    as a configuration FEBio cannot load: ``run_aim`` halves the step that
+    produced it and tries again.  It happens on the first multisecant step
+    from the imaged mouse aorta, where the residual barely changes between
+    the first two iterates and the secant extrapolates past the axis.
+    """
+
+
 def mbe_reference_maps(model, X, x, fibers):
     """Where the homeostatic state sits, as the ``prestress_mbe`` maps.
 
@@ -177,7 +188,7 @@ def mbe_reference_maps(model, X, x, fibers):
     J_ref = np.linalg.det(F)
     if not np.all(J_ref > 0.0):
         n = int((J_ref <= 0.0).sum())
-        raise ValueError(
+        raise InvertedEstimate(
             f"{n} integration points have det(F_o) <= 0; the map from the AIM "
             "iterate onto the imaged geometry is inverted there")
 

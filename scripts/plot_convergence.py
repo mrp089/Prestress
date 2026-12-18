@@ -73,17 +73,20 @@ COLOR = {c: "black" for c in CASES}
 IDENTITY_COLOR = "#1f77b4"
 GEBAUER_COLOR = "#d62728"
 
-# The manuscript writes the residual as r_k = max||U^k|| with U a bold
-# upright tensor (\tens in manuscript.tex).  \mathbf is exactly what \tens
-# expands to and is the one spelling both LaTeX and mathtext understand, so
-# the axis and Eq. (14) set the same glyphs either way.
-LBL_U = r"AIM residual  $\max\Vert\mathbf{U}\Vert$  $[\mathrm{mm}]$"
+# The manuscript writes the AIM residual as ||U_k||_inf, the largest absolute
+# component of the nodal field, which is what run_aim stores
+# (np.abs(U).max()).  U is a bold upright tensor (\tens in manuscript.tex).
+# \mathbf is exactly what \tens expands to and is the one spelling both LaTeX
+# and mathtext understand, so the axis and the text set the same glyphs.
+LBL_U = (r"AIM residual  $\Vert\mathbf{U}_{k}\Vert_{\infty}$  "
+         r"$[\mathrm{mm}]$")
 # The bottom row is a residual too -- how far the mixture drifts from the
 # imaged geometry once it is allowed to equilibrate, rather than after one
 # forward solve -- so it carries U with a subscript, not u.  u is the
-# prestress itself, x - X_e, which Fig. 3 draws and which does NOT go to
-# zero: confusing the two makes the millimetres of Fig. 3 look like a
-# failure to converge.
+# prestress itself, x - X_e, which Fig. 4 draws and which does NOT go to
+# zero: confusing the two makes the millimetres of Fig. 4 look like a
+# failure to converge.  Its maximum is over nodal magnitudes, not components,
+# hence max||.|| here and ||.||_inf above.
 LBL_u = r"$\max\Vert\mathbf{U}_{\mathrm{G\&R}}\Vert$"
 # the bottom row's axis, said in one line: the reader already has "after
 # equilibrated G&R" from the caption, and the two-line label crowded the
@@ -605,8 +608,7 @@ def main() -> None:
             ax.legend(loc="lower left", fontsize=8.5 * fs, framealpha=0.9)
         # no marker per stop: every iterate is equilibrated now, so each
         # one is a stop and the squares would sit on every point
-        ax.set_xlabel(txt("AIM iteration" if args.bare
-                          else "AIM iteration   (0 = unprestressed)"))
+        ax.set_xlabel(txt("AIM iteration  ") + r"$k$")
         ax.set_xlim(*xlim_for(case))
         ax.set_ylim(*top_ylim)
         # iteration counts are integers; let matplotlib pick 5s or 10s but

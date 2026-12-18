@@ -677,7 +677,7 @@ def recover(angle_from: str, out: Path, n_theta: int, n_r: int, n_z: int,
             qn_filter: float = 0.0, scale: str | None = None,
             norm: str = "max", jfnk: bool = False, kmax: int = 12,
             fd_eps: float = 1e-3, end_load: str = "nodal",
-            restart: Path | None = None) -> None:
+            restart: Path | None = None, aitken_first: int = 0) -> None:
     """The 3D AIM run that recovers Table 1's deposition stretch.
 
     Two changes from the run that failed, and the first is the substantive
@@ -728,7 +728,7 @@ def recover(angle_from: str, out: Path, n_theta: int, n_r: int, n_z: int,
         aim = run_aim(mesh, solve, max_iter=max_iter, tol=tol, X0=X0,
                   beta0=beta0, beta_min=beta_min, beta_max=beta_max,
                   anderson=anderson, qn=qn, qn_filter=qn_filter,
-                  scale=scale, norm=norm,
+                  scale=scale, norm=norm, aitken_first=aitken_first,
                   verbose=True)
     X = aim.configs[-1]
     ref, spa = directed_stretches(model, X, x, frame)
@@ -763,7 +763,7 @@ def recover(angle_from: str, out: Path, n_theta: int, n_r: int, n_z: int,
                         residual=float(aim.residual[-1]),
                         residual_rel=float(aim.residual_rel[-1]),
                         # the whole trajectory, not just where it stopped:
-                        # the convergence panel of Fig. 2 needs the curve,
+                        # the convergence panel of Fig. 3 needs the curve,
                         # and re-running to recover it costs a FEBio job
                         history=[float(v) for v in aim.residual],
                         history_rel=[float(v) for v in aim.residual_rel],
@@ -918,6 +918,9 @@ def main() -> None:
                     help="carry the families as Fung fibres at their "
                          "deposition stretch instead of at prescribed "
                          "sigma_h; same fixed point, stable forward solve")
+    ap.add_argument("--aitken-first", type=int, default=0,
+                    help="Aitken updates for this many iterations before the "
+                         "multisecant one takes over (0 = from the start)")
     ap.add_argument("--restart", type=Path, default=None,
                     help="with --recover, start from the last X_e of this "
                          "run folder or .npz, on the same mesh")
@@ -971,7 +974,7 @@ def main() -> None:
                 qn_filter=args.qn_filter, scale=args.scale,
                 norm=args.norm, jfnk=args.jfnk, kmax=args.kmax,
                 fd_eps=args.fd_eps, end_load=args.end_load,
-                restart=args.restart)
+                restart=args.restart, aitken_first=args.aitken_first)
         return
 
     if args.seed_analytic:

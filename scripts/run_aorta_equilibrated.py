@@ -74,6 +74,9 @@ def main() -> None:
                          "the same thing on all three geometries; omit for "
                          "the absolute residual every stored run used")
     ap.add_argument("--norm", choices=("max", "rms"), default="max")
+    ap.add_argument("--aitken-first", type=int, default=0,
+                    help="Aitken updates for this many iterations before the "
+                         "multisecant one takes over (0 = from the start)")
     ap.add_argument("--max-stop-residual", type=float, default=float("inf"),
                     help="skip iterates looser than this [mm]; "
                          "the default keeps every one")
@@ -193,7 +196,8 @@ def main() -> None:
             print(f"continuation: starting from {args.start_from}")
         aim = run_aim(model, solve, max_iter=args.max_iter, tol=tol,
                       beta_max=args.beta_max, anderson=args.anderson, X0=X0,
-                      scale=args.scale, norm=args.norm, qn=args.qn)
+                      scale=args.scale, norm=args.norm, qn=args.qn,
+                      aitken_first=args.aitken_first)
         if not aim.converged:
             print(f"!! AIM did not reach {tol:.1e} mm "
                   f"(stopped at {aim.residual[-1]:.3e})")

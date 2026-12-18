@@ -376,6 +376,28 @@ def test_jfnk_rejects_nonsense():
         raise AssertionError(f"{kw} should have been rejected")
 
 
+def test_aitken_first_follows_aitken_then_converges():
+    """The first iterations are Aitken's, the end is the multisecant's."""
+    K = 6
+    plain, _ = _run(max_iter=K, tol=1e-30)
+    mixed, X_star = _run(anderson=6, qn="iqn-ils", aitken_first=K)
+    # identical while the window is empty: same steps, same residuals
+    assert np.allclose(plain.residual, mixed.residual[:K], rtol=0, atol=0), \
+        (plain.residual, mixed.residual[:K])
+    # and the scalar alone cannot do this spectrum (see the first test)
+    assert mixed.residual[-1] < 1e-10, mixed.residual[-1]
+    assert np.abs(mixed.X - X_star).max() < 1e-8
+
+
+def test_aitken_first_rejects_a_negative_count():
+    mesh, solve, _ = _problem()
+    try:
+        run_aim(mesh, solve, aitken_first=-1, verbose=False)
+    except ValueError:
+        return
+    raise AssertionError("aitken_first=-1 was accepted")
+
+
 if __name__ == "__main__":
     fns = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
     for fn in fns:
