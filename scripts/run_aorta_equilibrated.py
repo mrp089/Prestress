@@ -228,7 +228,8 @@ def main() -> None:
                       beta_max=args.beta_max, anderson=args.anderson, X0=X0,
                       scale=args.scale, norm=args.norm, qn=args.qn,
                       aitken_first=args.aitken_first,
-                      max_step=args.max_step)
+                      max_step=args.max_step,
+                      checkpoint=lambda c, r: save_iterates(outdir, c, r))
         if not aim.converged:
             print(f"!! AIM did not reach {tol:.1e} mm "
                   f"(stopped at {aim.residual[-1]:.3e})")

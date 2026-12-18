@@ -44,9 +44,13 @@ def save_iterates(outdir: Path, configs, residual) -> Path:
     outdir = Path(outdir)
     outdir.mkdir(parents=True, exist_ok=True)
     p = iterates_file(outdir)
-    np.savez_compressed(p, residual=np.asarray(residual, float),
+    # written beside and moved into place, so that a run killed while the
+    # AIM checkpoints every iteration leaves the last complete file
+    tmp = p.with_name(p.stem + ".partial.npz")
+    np.savez_compressed(tmp, residual=np.asarray(residual, float),
                         **{f"X{k:03d}": np.asarray(X, float)
                            for k, X in enumerate(configs, start=1)})
+    tmp.replace(p)
     return p
 
 

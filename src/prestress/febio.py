@@ -1272,7 +1272,7 @@ _STEP_RE = re.compile(r"^\*Step\s*=\s*(\d+)", re.M)
 
 def read_node_log(path, n_node: int, n_col: int = 3, step: int = -1) -> np.ndarray:
     """Read one data block of a FEBio ``node_data`` log file -> (n_node, n_col)."""
-    text = Path(path).read_text()
+    text = _read_log(path)
     blocks = _STEP_RE.split(text)[1:]          # [idx0, body0, idx1, body1, ...]
     bodies = blocks[1::2]
     body = bodies[step]
@@ -1292,9 +1292,28 @@ def read_node_log(path, n_node: int, n_col: int = 3, step: int = -1) -> np.ndarr
 _TIME_RE = re.compile(r"^\*Time\s*=\s*(\S+)", re.M)
 
 
+def _read_log(path, attempts: int = 6, wait: float = 10.0) -> str:
+    """The text of a FEBio log, read again while it holds NUL bytes.
+
+    On the cluster's NFS scratch a log FEBio has just written can read back
+    as NUL bytes where its data should be, until the client sees the data.
+    The heart's same-settings AIM died on this on 2026-12-18, at iteration 25
+    of 60.  A log that still holds them after a minute is reported as an
+    OSError, not as a failed solve, so that run_aim does not take it for a
+    step to halve.
+    """
+    import time
+    for _ in range(attempts):
+        text = Path(path).read_text()
+        if "\x00" not in text:
+            return text
+        time.sleep(wait)
+    raise OSError(f"{path} still holds NUL bytes after {attempts} reads")
+
+
 def read_node_log_all(path, n_node: int, n_col: int = 3):
     """Read every data block -> (n_step, n_node, n_col) and the solution times."""
-    text = Path(path).read_text()
+    text = _read_log(path)
     parts = _STEP_RE.split(text)[1:]
     out, times = [], []
     for body in parts[1::2]:

@@ -110,6 +110,21 @@ def main() -> None:
                          "enough that the default 'all' runs the lot in one "
                          "process; the phases exist so it can go out as a "
                          "Slurm array like the other two if it ever needs to")
+    ap.add_argument("--equil-start", choices=("ramp", "forward", "image"),
+                    default="ramp",
+                    help="as in run_aorta_equilibrated.py: ramp the load, or "
+                         "hold the nodes at the AIM's forward solution or at "
+                         "the image and let go.  The mouse aorta needs "
+                         "forward: its ramp passes a limit load and collapses")
+    ap.add_argument("--equil-release", choices=("fade", "jump"),
+                    default="fade")
+    ap.add_argument("--full-tangent", action="store_true",
+                    help="assemble the plugin's tangent unsymmetrised "
+                         "(prestress-mbe-solid domain); exact for the "
+                         "mass-balance law, where the symmetric part is not")
+    ap.add_argument("--release-rtol", type=float, default=None,
+                    help="release floor relative to the hold's first load "
+                         "step (growth.mbe_residual)")
     ap.add_argument("--iterate", type=int, default=None,
                     help="which AIM iterate to equilibrate (--phase equil)")
     ap.add_argument("--aim", choices=("elastin", "mbe"), default="mbe",
@@ -162,6 +177,8 @@ def main() -> None:
     feb_kw = dict(rtol=args.rtol, etol=args.etol,
                   min_residual=args.min_residual, max_ups=args.max_ups,
                   opt_iter=args.opt_iter, auto_step=True)
+    if args.full_tangent:
+        feb_kw["full_tangent"] = True
 
     if args.model == "mouse" and args.aim != "mbe":
         raise SystemExit("--model mouse needs --aim mbe")
@@ -192,7 +209,8 @@ def main() -> None:
         print("=" * 72)
         aim = run_aim(model, solve, max_iter=args.max_iter, tol=tol,
                       beta_max=args.beta_max, anderson=args.anderson,
-                      qn=args.qn, aitken_first=args.aitken_first)
+                      qn=args.qn, aitken_first=args.aitken_first,
+                      checkpoint=lambda c, r: save_iterates(outdir, c, r))
         if not aim.converged:
             print(f"!! AIM did not reach {tol:.1e} mm "
                   f"(stopped at {aim.residual[-1]:.3e})")
@@ -208,7 +226,15 @@ def main() -> None:
                   f"{args.max_stop_residual} mm cut; nothing to do")
             return None
         print(f"-- iterate {k}: equilibrating from {r_k:.3e} mm")
-        kw = dict(families=families, n_steps=args.n_steps, **feb_kw)
+        # An iterate far from the fixed point can fail to settle: with
+        # every family at sigma_h this wall is unstable, and the release
+        # from the image's first iterates inverts it.  Its row keeps the
+        # last state the solve reached, marked as not converged, as
+        # mouse_dta.py --equil does, and the figure draws it as such.
+        kw = dict(families=families, n_steps=args.n_steps,
+                  start=args.equil_start, release=args.equil_release,
+                  release_rtol=args.release_rtol, on_failure="return",
+                  **feb_kw)
         f_k = fibers(X_k) if callable(fibers) else fibers
         # mechanobiological equilibrium at fixed mass: what the forces route
         # solves and what the ladder has always reported
@@ -235,15 +261,26 @@ def main() -> None:
                    equilibrated_max=float(U.max()),
                    equilibrated_p50=float(np.percentile(U, 50)),
                    equilibrated_p99=float(np.percentile(U, 99)),
+                   equilibrated_converged=bool(info["converged"]),
+                   equilibrated_time=info["time"],
                    equil_iterations=len(hist))
         if grown is not None:
             G = np.linalg.norm(grown["x"] - mesh.nodes, axis=1)
             row.update(grown_max=float(G.max()),
                        grown_p99=float(np.percentile(G, 99)),
                        grown_p50=float(np.percentile(G, 50)),
-                       drift=grown["drift"], times=grown["times"])
+                       drift=grown["drift"], times=grown["times"],
+                       grown_converged=bool(grown["converged"]),
+                       grown_time=grown["time"])
             print(f"   with mass balance: max {G.max():.4e}  p99 "
                   f"{np.percentile(G, 99):.4e} mm")
+        if not info["converged"] or (grown is not None
+                                     and not grown["converged"]):
+            print(f"   !! a release did not settle (fixed mass to t = "
+                  f"{info['time']:.3f}"
+                  + ("" if grown is None else
+                     f", mass balance to t = {grown['time']:.3f}")
+                  + "); the row keeps the last state reached")
         m = residual_metrics(mesh.nodes, x_eq, model.elements,
                              model.elem_type)
         row.update(m)

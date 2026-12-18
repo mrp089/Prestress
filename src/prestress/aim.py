@@ -371,6 +371,7 @@ def run_aim(
     X0: np.ndarray | None = None,
     aitken_first: int = 0,
     max_step: float | None = None,
+    checkpoint: Callable[[list, list], None] | None = None,
 ) -> AIMResult:
     """Run Algorithm 1 and return the stress-free elastin configuration.
 
@@ -592,6 +593,11 @@ def run_aim(
     by IQN-ILS reach 1e-6 mm at iteration 40 and the same reference as a
     start from the thin-wall solution, to 5e-8 mm at every node.  0 keeps
     the multisecant update from the first iteration.
+
+    ``checkpoint(configs, residual)`` is called after every iteration with
+    the iterates so far, so that a run which dies late still leaves them.
+    The heart's same-settings AIM reached its floor at iteration 16 and
+    died at 25 on an unreadable log, with nothing stored.
     """
     x_target = mesh.nodes.copy()
     # X_1 <- x unless a starting reference is handed in.  Seeding from a
@@ -666,6 +672,8 @@ def run_aim(
         res.append(r)
         rel.append(r_rel)
         betas.append(beta)
+        if checkpoint is not None:
+            checkpoint(configs, res)
 
         # the change is measured on whatever the stopping test watches, so
         # that eps_c means the same thing with and without a scale

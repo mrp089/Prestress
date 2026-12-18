@@ -189,22 +189,46 @@ stiffequil () {                 # $1 = aorta | heart
 # without mass balance), which is Eq. 30's -156 kPa.
 #
 #   REPO=/home/mp2685/repos/Prestress-<name> ./launch_tight.sh same-cylinder same-aorta same-heart
+# NOT the paper's runs.  These targets use ten Aitken updates and then IQN-ILS,
+# all from the imaged geometry; the paper uses Aitken with Anderson acceleration
+# (Section 2.4) and starts the mouse aorta from the thin-wall solution, which
+# launch_cylinder.sh fig2 and the stiff targets above run (manuscript/README.md).
+# Anderson cannot start the mouse aorta from the image (docs/cylinder_vs_heart.md).
 same () {                       # $1 = cylinder | aorta | heart
   local L=${L:-$S} N=${SAME_NIT:-60} O=output/${1}_same M=64G T=${SAME_TIME:-24:00:00} D A B C
   local Q="-p ${PART:-priority} -A ${ACCT:-prio_mp2685} -q ${ACCT:-prio_mp2685}"
   local AIMF="--aim mbe --fiber-law constitutive --qn iqn-ils --anderson 15 \
       --aitken-first 10 --beta-max 2 --thresholds 1e-12 --max-iter $N --n-steps 10 $TOL"
+  # The equilibration of every iterate, the same for all three: held where
+  # the AIM's forward solve left it, let go gradually with each family at
+  # sigma_h, the release converged relative to the load, and the plugin's
+  # unsymmetrised tangent, which the mass-balance law needs
+  # (docs/cylinder_vs_heart.md).  The mouse aorta cannot be ramped: its
+  # ramp passes a limit load and collapses.
+  local EQF="--equil-start forward --equil-release fade --release-rtol 1e-15 \
+      --full-tangent"
   if [ $1 = cylinder ]; then
     # the mesh study as well, so that no cylinder result in the paper has
-    # other settings; n_r = 8 is the one the figures show
-    local n c
+    # other settings; n_r = 8 is the one the figures show, and only its
+    # iterates are equilibrated (Fig. 3, bottom)
+    local n c P
     for n in ${SAME_NRS:-3 4 6 8}; do
       c=$AIM_CPUS; [ $n -lt 8 ] && c=8
+      P="scripts/run_cylinder_equilibrated.py --model mouse --n-r $n"
       A=$(sbatch --parsable $Q -c $c --mem=$M -t $T -J sm_cyl_r$n \
           -o $L/same_cylinder_r${n}_aim_%j.log \
-          --wrap "$PRE; $PY scripts/run_cylinder_equilibrated.py --model mouse \
-                  --n-r $n --phase aim $AIMF --outdir ${O}_r$n")
+          --wrap "$PRE; $PY $P --phase aim $AIMF --outdir ${O}_r$n")
       echo "same settings, cylinder n_r = $n: aim $A  (${O}_r$n)"
+      [ $n = ${SAME_FIG_NR:-8} ] || continue
+      B=$(sbatch --parsable $Q --dependency=afterok:$A --array=1-$N%16 \
+          -c $EQ_CPUS --mem=$M -t 8:00:00 -J sm_cyl_eq \
+          -o $L/same_cylinder_r${n}_eq_%A_%a.log \
+          --wrap "$PRE; $PY $P --phase equil --iterate \$SLURM_ARRAY_TASK_ID \
+                  $AIMF $EQF --outdir ${O}_r$n")
+      C=$(sbatch --parsable $Q --dependency=afterany:$B -c 2 --mem=32G \
+          -t 0:30:00 -J sm_cyl_col -o $L/same_cylinder_r${n}_collect_%j.log \
+          --wrap "$PRE; $PY $P --phase collect $AIMF --outdir ${O}_r$n")
+      echo "  equil $B (1-$N) -> collect $C"
     done
     return
   fi
@@ -218,7 +242,7 @@ same () {                       # $1 = cylinder | aorta | heart
   B=$(sbatch --parsable $Q --dependency=afterok:$A --array=1-$N%16 -c $EQ_CPUS \
       --mem=$M -t 8:00:00 -J sm_${1}_eq -o $L/same_${1}_eq_%A_%a.log \
       --wrap "$PRE; $PY $D --phase equil --iterate \$SLURM_ARRAY_TASK_ID \
-              $AIMF --outdir $O")
+              $AIMF $EQF --outdir $O")
   C=$(sbatch --parsable $Q --dependency=afterany:$B -c 2 --mem=32G -t 0:30:00 \
       -J sm_${1}_col -o $L/same_${1}_collect_%j.log \
       --wrap "$PRE; $PY $D --phase collect $AIMF --outdir $O")
