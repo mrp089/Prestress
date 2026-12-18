@@ -61,7 +61,7 @@ cp output/prestretch_aorta.npz data/
 
 echo "--- manuscript figures"
 FIGS=manuscript/figures
-cp "$LOCAL/fig_prestress_aorta_displacement.pdf" $FIGS/figure4b.pdf
+cp "$LOCAL/fig_prestress_aorta_invariant.pdf" $FIGS/figure4b.pdf
 for j in 1 2 3; do
   cp "$LOCAL/fig_prestress_aorta_lambda$j.png" $FIGS/figure5b$j.png
 done

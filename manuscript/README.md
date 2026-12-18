@@ -95,12 +95,26 @@ Figures 1, 2, 3, 4 and 6 are vector; figures 4 and 5 carry a volume rendering
 inside them, which stays raster. The `figure5*` panels carry no text at all and are
 labelled by the LaTeX tabular that lays them out.
 
-`figure4{a,b,c}` are composed, not screenshotted: `--bar-below` (the default)
+`figure4{a,b,c}` are the `_invariant.pdf` panels: the elastin invariant
+`Ibar_1^e - 3`, computed at the integration points from the archived mesh and
+displacement and averaged per element. Each case has its own view
+(`INVARIANT_VIEW` in the script): the cylinder uncut, seen from 30 degrees
+above and drawn at 0.55 of the panel's model height, since it is a 1 mm
+segment beside a whole aorta and heart; the aorta whole; the heart cut on the
+four-chamber plane. Elements whose stretch is imposed are grey: the clamped
+boundaries, and the heart's great vessels, which `vtu/heart.vtu` marks in its
+`support` array (materials 3 and 4; see `HeartMesh.GREAT_VESSELS`). The
+`_displacement.pdf` panels, `||u||`, are still written but no longer in the
+paper.
+
+The panels are composed, not screenshotted: `--bar-below` (the default)
 renders the model with no colour bar, crops it to the ink, and places it in
 matplotlib over a horizontal bar typeset with the manuscript's own preamble, so
 the bar's numerals match the caption's. The panel is written at exactly
 `--panel-height` inches, which has to equal the height the `\includegraphics`
-asks for (2.5 in), or the type is scaled off its 9 pt on the page.
+asks for (2.5 in), or the type is scaled off its 9 pt on the page. (Until
+December 2026 plotstyle's `savefig.bbox = "tight"` overrode this and cropped
+the panels to 2.41 in.)
 
 The cylinder is Latorre's vessel on the 96x6x16 mesh with the planar loaded
 end, one run for all its panels: `output/cyl_planar_deep`, archived as

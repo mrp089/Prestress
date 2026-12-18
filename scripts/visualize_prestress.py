@@ -1,13 +1,18 @@
 #!/usr/bin/env python3
-"""Render the prestressed state: displacement, principal directions, histograms.
+"""Render the prestressed state: elastin strain, principal directions, histograms.
 
 The manuscript's figures plot the AIM *residual* on the geometry, which is a
 convergence diagnostic rather than a result -- once the algorithm has
 converged it is, by construction, noise at the solver tolerance.  What the
 reader wants is the prestress itself:
 
-  (a) the displacement from the stress-free elastin configuration to the
-      imaged one, which is what prestressing actually produces;
+  (a) how far elastin is stretched, as Ibar_1^e - 3: the isochoric first
+      invariant of C^e = G^eT G^e, the one strain measure elastin's energy
+      (Eq. 11) depends on, minus its value for unstretched elastin
+      (Fig. 4, the ``_invariant`` panel).  The displacement from the
+      stress-free configuration to the imaged one is drawn too
+      (``_displacement``); it measures how far the geometry moved, not how
+      much elastin is stretched;
   (b) one panel per principal direction, drawn as a sparse field of thick
       lines on a regular spatial grid, so the orientation is readable rather
       than a thicket of overlapping triads;
@@ -17,7 +22,10 @@ Elements that carry no prestretch at all are excluded from (b) and (c).  They
 are not a result: on the heart the great vessels carry no pressure and are
 pinned by stiff springs, so 4.4 % of the mesh sits at F = I exactly and puts a
 delta spike at lambda = 1 in every histogram.  Their principal directions are
-degenerate and meaningless.
+degenerate and meaningless.  In (a) the whole of the great vessels is grey:
+they are held by stiff springs, so their stretch is the springs' doing and
+not a prestretch to report, and the archive marks them in the ``support``
+array.
 
     python scripts/visualize_prestress.py --case aorta
 """
@@ -48,6 +56,32 @@ CASE_VIEW = {
     "aorta": dict(view="xz", azimuth=90.0, elevation=0.0),
     "heart": dict(view="xz", azimuth=0.0, elevation=0.0),
 }
+
+# How each case shows the elastin invariant (Fig. 4).  It varies most
+# through the wall, so the outer surface alone hides it where it matters.
+#   cut        draw only the half behind the clip plane, as Fig. 5 does,
+#              rather than the whole outer surface
+#   elevation  tilt the camera up from the clip plane's normal, in degrees
+#   scale      height of the model as a fraction of the panel's model block
+# The cylinder is seen from above, uncut: the outside is the adventitia and
+# the inside the lumen, so the gradient through the wall reads at a glance
+# without cutting it.  It is a 1 mm segment of a mouse aorta, so it is drawn
+# smaller than the human aorta and heart beside it instead of filling its
+# panel.  The heart is cut on the four-chamber plane, which opens all four
+# walls, so the field through them shows and not only on the epicardium.
+INVARIANT_VIEW = {
+    "cylinder": dict(cut=False, elevation=30.0, scale=0.55),
+    "aorta": dict(cut=False, elevation=0.0, scale=1.0),
+    "heart": dict(cut=True, elevation=0.0, scale=1.0),
+}
+
+# elements with no computed elastin prestretch to report, in Fig. 4
+SUPPORT_GREY = "#c8c8c8"
+# the invariant as drawn, grey where imposed; a rendering aid, not archived
+DRAWN = "_I1bar_e-3 drawn"
+
+VTK_TYPE = {"hex8": 12, "penta6": 13, "tet10": 24}
+NODES_PER_ELEMENT = {"hex8": 8, "penta6": 6, "tet10": 10}
 
 # below this an element has no prestretch at all: six orders under the
 # physical signal (lambda_1 - 1 ~ 2e-2), so nothing real is ever caught
@@ -86,8 +120,14 @@ def load_case(case: str, npz: Path | None, iterate: int | None = None):
         d = np.load(npz or "output/heart/aim_heart.npz")
         cen = np.array([h.nodes[np.unique(h.surfaces[c])].mean(axis=0)
                         for c in ("LV", "RV", "LA", "RA")])
+        extra = {"chambers": cen}
+        if h.material is not None:
+            # the great vessels, held by stiff springs: their stretch is
+            # what the springs impose, not a prestretch the AIM found
+            # (HeartMesh.GREAT_VESSELS says why these are materials 3, 4)
+            extra["support"] = np.isin(h.material, h.GREAT_VESSELS)
         return (h.nodes, m.elements, m.elem_type, d["X"],
-                "Pfaller19 four-chamber heart", {"chambers": cen})
+                "Pfaller19 four-chamber heart", extra)
     raise SystemExit(f"unknown case {case!r}")
 
 
@@ -278,25 +318,70 @@ def _crop_png(path, margin: int = 6) -> None:
     _plt.imsave(path, im[r0:r1, c0:c1])
 
 
+def _rotate(pl, name: str, angle: float) -> None:
+    """Swing the camera about the focal point by `angle` degrees.
+
+    pyvista exposes azimuth/elevation as properties on some versions and as
+    methods on others; both rotate the camera about the focal point.
+    """
+    if not angle:
+        return
+    attr = getattr(pl.camera, name)
+    if callable(attr):
+        attr(angle)
+    else:
+        setattr(pl.camera, name, attr + angle)
+    pl.camera.OrthogonalizeViewUp()
+
+
 def _camera(pl, view: str, azimuth: float = 0.0, elevation: float = 0.0):
     {"iso": pl.view_isometric, "xy": pl.view_xy,
      "xz": pl.view_xz, "yz": pl.view_yz}[view]()
-    # pyvista exposes azimuth/elevation as properties on some versions and as
-    # methods on others; both rotate the camera about the focal point.
     for name, angle in (("azimuth", azimuth), ("elevation", elevation)):
-        if not angle:
-            continue
-        attr = getattr(pl.camera, name)
-        if callable(attr):
-            attr(angle)
-        else:
-            setattr(pl.camera, name, attr + angle)
+        _rotate(pl, name, angle)
     pl.camera.zoom(1.3)
 
 
 def to_cells(values_gp: np.ndarray) -> np.ndarray:
     """Average a Gauss-point field over each element."""
     return values_gp.mean(axis=1)
+
+
+def grid_elements(grid) -> tuple[np.ndarray, str]:
+    """Connectivity and element type of an archived grid of one cell type."""
+    types = np.unique(np.asarray(grid.celltypes))
+    by_vtk = {v: k for k, v in VTK_TYPE.items()}
+    if len(types) != 1 or int(types[0]) not in by_vtk:
+        raise SystemExit(f"expected one of {sorted(VTK_TYPE)} cells, "
+                         f"got VTK types {types.tolist()}")
+    etype = by_vtk[int(types[0])]
+    npe = NODES_PER_ELEMENT[etype]
+    return np.asarray(grid.cells).reshape(-1, npe + 1)[:, 1:], etype
+
+
+def elastin_invariant(F: np.ndarray) -> np.ndarray:
+    """``Ibar_1^e - 3`` at every integration point, from ``G^e = dx/dX^e``.
+
+    Ibar_1^e = (J^e)^(-2/3) tr(C^e) is the only strain measure in elastin's
+    energy, phi^e c^e (Ibar_1^e - 3) + K/2 (ln J^e)^2 (Eq. 11), so it is
+    zero where elastin is free of stress and phi^e c^e times it is the
+    energy the prestretch stores in elastin.  It is invariant, so unlike a
+    principal stretch it needs no direction and no ordering.
+    """
+    J = np.linalg.det(F)
+    return J ** (-2.0 / 3.0) * np.einsum("...ij,...ij->...", F, F) - 3.0
+
+
+def scale_exponent(top: float) -> int:
+    """Power of ten that brings a colour bar ending at `top` to 1..10.
+
+    A scale from 0 to 0.002 in steps of 0.0005 is four zeros a label; the
+    same scale read as 0 to 2 times 10^-3 is one digit.  Bars that already
+    end above 0.1 are left alone.
+    """
+    if not np.isfinite(top) or top <= 0 or top >= 0.1:
+        return 0
+    return int(np.floor(np.log10(top)))
 
 
 
@@ -335,7 +420,8 @@ def nice_ticks(vmax: float, n: int = 4):
 
 def compose_bar(png: Path, out_pdf: Path, cmap: str, vmax: float,
                 ticks, label: str, height_in: float = 2.5,
-                min_width: float = 2.0, extend: str = "max") -> None:
+                min_width: float = 2.0, extend: str = "max",
+                model_scale: float = 1.0) -> None:
     """Put the rendered model over a horizontal colour bar, in LaTeX type.
 
     VTK draws its scalar bar into the raster, in its own font, at whatever
@@ -346,6 +432,10 @@ def compose_bar(png: Path, out_pdf: Path, cmap: str, vmax: float,
     redrawn by matplotlib under the manuscript's own preamble, so the bar's
     numerals are the caption's numerals.  The figure is written at its
     printed size, so 9 pt here is 9 pt on the page.
+
+    `model_scale` shrinks the model within the block above the bar and
+    centres it there, so a small object need not fill its panel as if it
+    were as large as its neighbours.
     """
     from prestress.plotstyle import use
 
@@ -356,14 +446,16 @@ def compose_bar(png: Path, out_pdf: Path, cmap: str, vmax: float,
     im = plt.imread(png)
     h, w = im.shape[:2]
     bar_block = 0.21                      # of the printed height, for the bar
-    img_w = height_in * (1.0 - bar_block) * (w / h)
+    img_h = (1.0 - bar_block) * model_scale          # of the printed height
+    img_w = height_in * img_h * (w / h)
     # A tall narrow model (the aorta) would otherwise leave a colour bar an
     # inch wide with five numbers on it.  The bar sets a floor on the panel
     # width and the model is centred over it.
     fig_w = max(img_w, min_width)
     fig = plt.figure(figsize=(fig_w, height_in))
-    ax = fig.add_axes(((1.0 - img_w / fig_w) / 2.0, bar_block,
-                       img_w / fig_w, 1.0 - bar_block))
+    ax = fig.add_axes(((1.0 - img_w / fig_w) / 2.0,
+                       bar_block + 0.5 * (1.0 - bar_block - img_h),
+                       img_w / fig_w, img_h))
     ax.imshow(im, interpolation="antialiased")
     ax.set_axis_off()
 
@@ -377,10 +469,14 @@ def compose_bar(png: Path, out_pdf: Path, cmap: str, vmax: float,
     cax.tick_params(length=2.0, width=0.6, pad=1.5)
     # written at exactly `height_in`, with no tight bounding box: the whole
     # point is that \includegraphics[height=2.5in] scales it by one, so the
-    # 9 pt set here is 9 pt on the page
+    # 9 pt set here is 9 pt on the page.  bbox_inches=None alone is not
+    # enough, because it falls back on plotstyle's savefig.bbox = "tight",
+    # which cropped these panels to 2.41 in and would crop away the margin
+    # that keeps a model drawn at model_scale < 1 small.
     out_pdf = Path(out_pdf).with_suffix(".pdf")
     out_pdf.parent.mkdir(parents=True, exist_ok=True)
-    fig.savefig(out_pdf, bbox_inches=None, pad_inches=0.0)
+    with plt.rc_context({"savefig.bbox": "standard"}):
+        fig.savefig(out_pdf, bbox_inches=None, pad_inches=0.0)
     plt.close(fig)
 
 
@@ -431,6 +527,10 @@ def main() -> None:
     ap.add_argument("--panel-min-width", type=float, default=2.0,
                     help="floor on the composed panel's printed width, in "
                          "inches, so a tall model still gets a readable bar")
+    ap.add_argument("--model-scale", type=float, default=None,
+                    help="height of the model in the invariant panel, as a "
+                         "fraction of the block above its bar (default: "
+                         "per case, INVARIANT_VIEW)")
     ap.add_argument("--panel-height", type=float, default=2.5,
                     help="printed height of the composed panel, in inches, "
                          "so its type comes out at the manuscript's size")
@@ -489,6 +589,19 @@ def main() -> None:
         J = np.asarray(grid.cell_data["J"])
         live = np.asarray(grid.cell_data["prestressed"]).astype(bool)
         flat = ~live
+        # the mesh and the displacement are the whole kinematics, so G^e at
+        # the integration points comes back exactly, not from the averaged
+        # stretches (an element's mean lambda is not its mean invariant)
+        elements, etype = grid_elements(grid)
+        x = np.asarray(grid.points, float)
+        F = deformation_gradients(x - u, x, elements, etype)
+        support = (np.asarray(grid.cell_data["support"]).astype(bool)
+                   if "support" in grid.cell_data
+                   else np.zeros(grid.n_cells, bool))
+        if args.case == "heart" and not support.any():
+            print("  WARNING: this archive does not mark the great vessels "
+                  "(no 'support' array), so the invariant panel colours "
+                  "them as if they held elastin prestress")
         title = str(grid.field_data["title"][0])
         if "chambers" in grid.field_data:
             # the four-chamber camera is fixed from these, so they have to
@@ -508,6 +621,8 @@ def main() -> None:
     else:
         x, elements, etype, X, title, extra = load_case(args.case, args.npz,
                                                         args.iterate)
+        support = np.asarray(extra.pop("support", np.zeros(len(elements),
+                                                           bool)), bool)
 
         # --- kinematics ---------------------------------------------------------
         diag_hint = float(np.linalg.norm(x.max(axis=0) - x.min(axis=0)))
@@ -543,7 +658,7 @@ def main() -> None:
                   f"{(held & ~at_identity).sum()} on the held boundary")
 
         # --- grid ---------------------------------------------------------------
-        vtk_type = {"hex8": 12, "penta6": 13, "tet10": 24}[etype]
+        vtk_type = VTK_TYPE[etype]
         npe = elements.shape[1]
         cells = np.c_[np.full(len(elements), npe), elements].ravel()
         grid = pv.UnstructuredGrid(cells, np.full(len(elements), vtk_type, np.uint8), x)
@@ -571,6 +686,22 @@ def main() -> None:
         grid.field_data["clip_origin"] = np.asarray(plane[0], float)
         grid.field_data["clip_normal"] = np.asarray(plane[1], float)
 
+    # --- the elastin invariant ----------------------------------------------
+    # Elements that are a support rather than tissue (the heart's great
+    # vessels, held by stiff springs) have no elastin prestretch of the
+    # AIM's to report: they are archived as such.  The panel greys them
+    # and, as Fig. 5 leaves them out, the elements on a clamped boundary,
+    # whose stretch is imposed rather than computed: the heart's clamped
+    # base would otherwise set its colour scale.
+    grid.cell_data["support"] = support.astype(np.uint8)
+    tissue = ~support
+    i1_gp = elastin_invariant(F)
+    i1 = to_cells(i1_gp)
+    grid.cell_data["I1bar_e-3"] = np.where(tissue, i1, np.nan)
+    drawn = tissue & live
+    grid.cell_data[DRAWN] = np.where(drawn, i1, np.nan)    # not archived
+    del F
+
     surf = grid.extract_surface()
     centres = grid.cell_centers().points
 
@@ -591,11 +722,12 @@ def main() -> None:
     else:
         shown = surf
 
-    def set_cam(pl) -> None:
+    def set_cam(pl, elevation: float = 0.0) -> None:
         """Camera for every panel of this case.
 
         With a cut, look straight down its normal: a four-chamber section is
         only worth cutting if the section itself faces the reader.
+        `elevation` then tilts the camera up from that normal.
         """
         if clip:
             origin, normal = plane
@@ -614,10 +746,11 @@ def main() -> None:
                 up = up / np.linalg.norm(up)
             pl.camera_position = [tuple(focus + normal * diag * 1.6),
                                   tuple(focus), tuple(up / np.linalg.norm(up))]
+            _rotate(pl, "elevation", elevation)
             pl.reset_camera()        # fit the whole cut model in the frame
             pl.camera.zoom(1.0)
         else:
-            _camera(pl, view, azim, elev)
+            _camera(pl, view, azim, elev + elevation)
 
     win = (int(900 * args.render_scale), int(1100 * args.render_scale))
 
@@ -660,6 +793,57 @@ def main() -> None:
                     extend="max" if umag.max() > top * (1 + 1e-9) else "neither")
         print(f"  colour bar: 0 to {top:g} mm in {len(ticks) - 1} steps "
               f"(99th percentile {p99:.4g}, max {umag.max():.4g})")
+
+    # --- panel 1b: the elastin invariant (Fig. 4) ---------------------------
+    # Its own scale per case, like the displacement: the mouse aorta's
+    # elastin is stretched by a factor of two, the heart's by a few percent,
+    # and Ibar_1 - 3 grows with the square of the strain, so one scale
+    # would leave two of the three panels a single colour.
+    iv = INVARIANT_VIEW[args.case]
+    i1_drawn = i1[drawn]
+    p99_i = float(np.percentile(i1_drawn, 99))
+    top_i, ticks_i = nice_ticks(p99_i, args.bar_ticks)
+    e10 = scale_exponent(top_i)
+    pl = pv.Plotter(off_screen=True, window_size=win)
+    lab_i = r"\overline{I}_{1}^{\,e} - 3"
+    bar_kw_i = {} if args.bar_below else dict(
+        scalar_bar_args=dict(title="I1bar_e - 3", vertical=True,
+                             position_x=0.84, position_y=0.25,
+                             height=0.5, width=0.06,
+                             title_font_size=int(18 * bar_f),
+                             label_font_size=int(15 * bar_f)))
+    # A colour map is read off the colour, so the lighting is kept soft:
+    # full diffuse shading turns the lumen of the cylinder, lit from
+    # behind, two shades darker than the same value on the outside.
+    pl.add_mesh(shown if (clip and iv["cut"]) else surf,
+                scalars=DRAWN, preference="cell", cmap="viridis",
+                clim=(0.0, top_i if args.bar_below else p99_i),
+                above_color="#fde725", nan_color=SUPPORT_GREY,
+                ambient=0.6, diffuse=0.4, specular=0.0,
+                show_scalar_bar=not args.bar_below, **bar_kw_i)
+    pl.background_color = "white"
+    set_cam(pl, iv["elevation"])
+    png_i = out.with_name(out.name + "_invariant.png")
+    pl.screenshot(str(png_i))
+    pl.close()
+    pdf_i = None
+    if args.bar_below:
+        _crop_png(png_i, margin=args.margin)
+        pdf_i = png_i.with_suffix(".pdf")
+        f10 = 10.0 ** e10
+        compose_bar(png_i, pdf_i, "viridis", top_i / f10,
+                    np.round(ticks_i / f10, 10),
+                    rf"$10^{{{-e10}}}\,({lab_i})$" if e10 else f"${lab_i}$",
+                    height_in=args.panel_height,
+                    min_width=args.panel_min_width,
+                    extend="max" if i1_drawn.max() > top_i * (1 + 1e-9)
+                    else "neither",
+                    model_scale=(iv["scale"] if args.model_scale is None
+                                 else args.model_scale))
+        print(f"  invariant colour bar: 0 to {top_i:g} in "
+              f"{len(ticks_i) - 1} steps (99th percentile {p99_i:.4g}, "
+              f"max {i1_drawn.max():.4g})"
+              + (f", labelled in units of 1e{e10}" if e10 else ""))
 
     # --- panels 2-4: one per principal direction ----------------------------
     # length is amplified about lambda = 1, because the stretches live within
@@ -765,8 +949,10 @@ def main() -> None:
     fig.savefig(png_h.with_suffix(".pdf"))
     plt.close(fig)
 
+    grid.cell_data.pop(DRAWN)
     grid.save(str(out.with_suffix(".vtu")), binary=True)
-    print(f"wrote {pdf_u or png_u}")
+    print(f"wrote {pdf_i or png_i}  (Fig. 4)")
+    print(f"      {pdf_u or png_u}")
     for p in dir_pngs:
         print(f"      {p}")
     print(f"      {png_h}  (+ .pdf)")
@@ -778,6 +964,13 @@ def main() -> None:
               f"[{v.min():.5f}, {v.max():.5f}]")
     print(f"  J        median {np.median(J[live]):.6f}  "
           f"max |J-1| {np.abs(J[live] - 1).max():.3e}")
+    v = i1_gp[tissue].ravel()
+    q = np.percentile(v, [1, 50, 99])
+    print(f"  Ibar1e-3 at {v.size} integration points"
+          + (f" ({support.sum()} support elements left out)"
+             if support.any() else "")
+          + f": median {q[1]:.4g}  [{q[0]:.4g}, {q[2]:.4g}] (1-99 %)  "
+          f"[{v.min():.4g}, {v.max():.4g}]")
 
 
 if __name__ == "__main__":

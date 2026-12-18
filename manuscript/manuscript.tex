@@ -724,6 +724,9 @@ ring at each end, and its soft bending modes are unrestrained.
 
 \bmhead{Four-chamber heart}
 
+%% PENDING: 117242 is materials 1-4, which take in the great vessels (3, 4); the
+%% remainder, material 5, is an epicardial layer, not the vessels
+%% (HeartMesh.GREAT_VESSELS in src/prestress/heart.py).
 The four-chamber heart of Pfaller et al.\ \cite{ref33} was discretized into
 $167232$ ten-node tetrahedral elements, of which $117242$ are myocardium and
 the remainder the great vessels. The tissue was modeled as a constrained
@@ -1053,21 +1056,36 @@ equilibrium, which a G\&R simulation would leave.
 
 For all three geometries, the stress-free configuration of elastin was smaller
 than the \textit{in vivo} configuration, mainly through a reduction in
-diameter (Fig.~\ref{fig:4}). This quantity,
-$\left\|\tens{u}\right\| = \left\|\tens{x} - \tens{X}^{e}\right\|$, is the
-prestress itself and not the residual of Fig.~\ref{fig:3}: it is the distance
-between the imaged geometry and the unloaded reference the method returns, and
-it does not decrease as the iteration converges. In the cylinder it had a
-median of $0.369\unit{mm}$ and a maximum of $0.524\unit{mm}$. It was uniform
-around the circumference and grew along the axis from the end held in the
-axial direction, because the stress-free segment is also $38\%$ shorter than
-the \textit{in vivo} one (Fig.~\ref{fig:4}A). In the aorta it had a median of
-$0.586\unit{mm}$ and a maximum of $3.64\unit{mm}$, was largest along the
-descending aorta, and fell to zero at the inlet, outlet and branch ends, which
-were fixed (Fig.~\ref{fig:4}B). In the heart it had a median of
-$0.272\unit{mm}$ and a maximum of $1.40\unit{mm}$, was largest over the
-ventricular free walls, and fell to almost zero on the great vessels, which
-carry a stiff elastic support (Fig.~\ref{fig:4}C).
+diameter. The prestress displacement
+$\left\|\tens{u}\right\| = \left\|\tens{x} - \tens{X}^{e}\right\|$ is the
+distance between the imaged geometry and the unloaded reference the method
+returns, not the residual of Fig.~\ref{fig:3}, and it does not decrease as the
+iteration converges. Its median was $0.369$, $0.586$ and $0.272\unit{mm}$ and
+its maximum $0.524$, $3.64$ and $1.40\unit{mm}$ in the cylinder, the aorta and
+the heart. It grows with the distance from where the wall is held, however, and
+so does not show where elastin is stretched. In the cylinder, for instance, it
+grew along the axis from the end held in the axial direction, because the
+stress-free segment is $38\%$ shorter than the \textit{in vivo} one, although
+the prestretch does not vary along the axis.
+
+Figure~\ref{fig:4} therefore shows the stretch of elastin itself, as
+$\overline{I}_{1}^{\,e} - 3$. This is the invariant on which the strain energy
+of elastin depends (Eq.~\ref{eq:11}). It is zero where elastin is free of
+stress, and multiplied by $\varphi^{e} c^{e}$ it is the isochoric part of the
+energy that the prestretch stores in elastin. In the cylinder it did not vary
+around the circumference or along the axis and fell through the wall, from
+$4.42$ at the integration points nearest the lumen to $2.60$ nearest the
+adventitia, with a median of $3.24$ (Fig.~\ref{fig:4}A). In the aorta it was
+almost three orders of magnitude smaller, with a median of
+$4.6 \times 10^{-3}$ and $98\%$ of the integration points between
+$6.8 \times 10^{-4}$ and $1.8 \times 10^{-2}$, and it varied in patches over
+the whole vessel (Fig.~\ref{fig:4}B). In the heart it was another order of
+magnitude smaller, with a median of $2.8 \times 10^{-4}$ ($2.0 \times 10^{-5}$
+to $1.8 \times 10^{-3}$) outside the great vessels. Elastin was stretched more
+in the left heart than in the right: next to the endocardium, the median was
+$5.2 \times 10^{-4}$ in the left ventricle and $4.2 \times 10^{-4}$ in the left
+atrium, against $2.0 \times 10^{-4}$ in both right chambers
+(Fig.~\ref{fig:4}C).
 
 \begin{figure}[p]
   \centering
@@ -1097,19 +1115,19 @@ carry a stiff elastic support (Fig.~\ref{fig:4}C).
     \includegraphics[height=2.5in]{figures/figure4c.pdf} \\[-2pt]
     \textbf{A} & \textbf{B} & \textbf{C}
   \end{tabular}
-  \caption{Magnitude of the prestress displacement
-  $\left\|\tens{u}\right\| = \left\|\tens{x} - \tens{X}^{e}\right\|$ in
-  $\mathrm{mm}$ at convergence, drawn on the \textit{in vivo} configuration
-  $\tens{x}$ for (\textbf{A}) the cylinder, (\textbf{B}) the aorta and
-  (\textbf{C}) the heart, each with its own scale. The scale is clipped just
-  above the $99$th percentile and the arrow marks where it is clipped; the
-  maxima are $0.524\unit{mm}$, $3.64\unit{mm}$ and $1.40\unit{mm}$. This
-  is the prestress, not the residual of Fig.~\ref{fig:3}, and it does not go
-  to zero with the iteration. The gradient along the cylinder is not a
-  gradient of prestretch, which does not vary along its axis: the axial part
-  of $\tens{u}$ is the uniform axial prestretch integrated from the symmetry
-  plane at the bottom, which is the one place the wall cannot move
-  axially.}
+  \caption{Stretch of elastin at convergence, as $\overline{I}_{1}^{\,e} - 3$
+  (Eq.~\ref{eq:11}), which is zero where elastin is free of stress, averaged
+  over each element and drawn on the \textit{in vivo} configuration $\tens{x}$
+  for (\textbf{A}) the cylinder, (\textbf{B}) the aorta and (\textbf{C}) the
+  heart, each with its own scale. The scale is clipped just above the $99$th
+  percentile and the arrow marks where it is clipped. Grey elements have their
+  stretch imposed rather than computed: those on the clamped boundaries and, in
+  the heart, the great vessels, which are held by stiff springs. The cylinder is
+  seen from above, so that both its outside, the adventitia, and its inside,
+  the lumen, are visible, and the heart is cut on the four-chamber plane as in
+  Fig.~\ref{fig:5}. The panels are not drawn to one scale: the cylinder is
+  $1.4\unit{mm}$ across, the aorta $222\unit{mm}$ tall and the heart
+  $160\unit{mm}$.}
   \label{fig:4}
 \end{figure}
 
@@ -1142,6 +1160,11 @@ compressed along the third. The full ranges were $1.000$--$1.171$,
 $0.932$--$1.046$ and $0.863$--$0.999$. The ten elements with the largest first
 principal stretch all lay at the origin of one supra-aortic branch.
 
+%% PENDING: these numbers and the heart row of Fig. 6 count materials 1-4 of the
+%% mesh as myocardium.  By where they sit, 3 and 4 are the great vessels and 5 is
+%% an epicardial layer (HeartMesh.GREAT_VESSELS in src/prestress/heart.py), so the
+%% count takes in the vessels and leaves out material 5.  Fig. 4 and its numbers
+%% leave out 3 and 4 only.
 The myocardium showed the same pattern an order of magnitude smaller. Over its
 $937936$ integration points the medians were $1.009$ ($1.002$--$1.025$), $1.000$
 ($0.994$--$1.007$) and $0.993$ ($0.976$--$0.999$), with full ranges $0.998$--$1.082$,
