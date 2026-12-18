@@ -345,14 +345,14 @@ averaged first.
 $n_r$ & $3$ & $4$ & $6$ & $8$ & $12$\\
 $n_\theta\times n_z$ & $48\times8$ & $64\times11$ & $96\times16$ & $128\times21$ & $192\times32$\\
 \midrule
-$e_X$ & $0.795\%$ & $0.446\%$ & $0.197\%$ & $0.110\%$ & $(0.056\%)$\\
+$e_X$ & $0.795\%$ & $0.446\%$ & $0.197\%$ & $0.110\%$ & $0.048\%$\\
 \quad exact positions at the nodes & $0.738\%$ & $0.414\%$ & $0.184\%$ & $0.104\%$ & $0.046\%$\\
-\quad order & & $2.01$ & $2.01$ & $2.03$ & $(1.65)$\\
-$e_G$ & $4.777\%$ & $3.549\%$ & $2.350\%$ & $1.758\%$ & $(1.171\%)$\\
+\quad order & & $2.01$ & $2.01$ & $2.03$ & $2.06$\\
+$e_G$ & $4.777\%$ & $3.549\%$ & $2.350\%$ & $1.758\%$ & $1.170\%$\\
 \quad exact positions at the nodes & $4.740\%$ & $3.533\%$ & $2.345\%$ & $1.756\%$ & $1.170\%$\\
-\quad order & & $1.03$ & $1.02$ & $1.01$ & $(1.00)$\\
+\quad order & & $1.03$ & $1.02$ & $1.01$ & $1.00$\\
 \midrule
-AIM residual, mm & $3\times10^{-10}$ & $1\times10^{-10}$ & $2\times10^{-8}$ & $5\times10^{-9}$ & $9\times10^{-6}$\\
+AIM residual, mm & $3\times10^{-10}$ & $1\times10^{-10}$ & $2\times10^{-8}$ & $5\times10^{-9}$ & $6\times10^{-7}$\\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -361,12 +361,13 @@ With the AIM converged, the positions converge at second order and the stretch
 $\mathbf G_e$ at first order. Both errors stay within $8\%$ of what the exact
 positions sampled at the nodes give.
 
-\emph{The $n_r=12$ column is provisional.} There $e_X$ is a fifth above the sampled
-solution, and the AIM was flat over the last seven of its $30$ iterations, with the
-relaxation at its lower bound. The end load is not the cause: widening the window
-to $z<0.35\,l$ changes $e_X$ by less than $0.001$ percentage points. The run is being
-continued from where it ended. At second order from $n_r=8$, $e_X$ would be
-$0.049\%$.
+\emph{The $n_r=12$ column needed the restart.} The first run stopped at
+$9\times10^{-6}$ mm with $e_X=0.056\%$, a fifth above the sampled solution. Continued
+from there for another $30$ iterations, it reached $6\times10^{-7}$ mm, and $e_X$
+fell to $0.048\%$, within $4\%$ of the sampled solution. Between iterations $20$ and
+$30$ it still moved by $0.0005$ percentage points, about $1\%$ of its value; $e_G$
+moved by $10^{-5}$. The end load was not the cause of the first value: widening the
+window to $z<0.35\,l$ changes $e_X$ by less than $0.001$ percentage points.
 
 How far the AIM must go: stopping at $3\times10^{-6}$ mm on $n_r=8$ gave
 $e_X=0.107\%$ instead of $0.110\%$, and an order of $2.06$ from $n_r=4$ instead of
@@ -385,7 +386,7 @@ reach $4\times10^{-8}$, $5\times10^{-8}$ and $5\times10^{-9}$ mm.
   $K$, with Eqs.~\eqref{eq:P}--\eqref{eq:F} as the incompressible limit.
   \emph{Decided.}
 \item \textbf{Error measure:} $L^2$ norms of $\mathbf X_e$ and $\mathbf G_e$,
-  Eq.~\eqref{eq:L2}. \emph{Decided; the finest mesh is still running.}
+  Eq.~\eqref{eq:L2}. \emph{Decided, and measured on all five meshes.}
 \item \textbf{Forward solve on the cylinder:} constitutive fibers, since
   Eq.~\eqref{eq:stab} rules out constant stress. \emph{Follows from 2.}
 \item \textbf{Manuscript Fig.~2, bottom:} no cylinder panel. It loads each iterate
@@ -394,7 +395,8 @@ reach $4\times10^{-8}$, $5\times10^{-8}$ and $5\times10^{-9}$ mm.
 \item \textbf{Forward solve on the aorta and the heart:} constitutive fibers as well,
   so the paper has one method. The bottom row of Fig.~2 still equilibrates under
   constant fiber stress. \emph{Decided. The aorta has converged, to a geometry within
-  $3\times10^{-9}$ mm of the one found under constant stress; the heart is running.}
+  $3\times10^{-9}$ mm of the one found under constant stress, and the heart within
+  $2\times10^{-10}$ mm after $14$ iterations.}
 \item \textbf{Heart parameters:} the set derived for diastasis, which every heart
   simulation behind the figures used, and not Gebauer's. \emph{Decided.} Values are
   in Section~\ref{sec:heart}.
