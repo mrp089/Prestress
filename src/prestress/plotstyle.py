@@ -73,6 +73,23 @@ def latex_available() -> bool:
     return ok
 
 
+def _embed_whole_type1_fonts() -> None:
+    """Undo matplotlib 3.11's subsetting of Type 1 fonts under usetex.
+
+    The subset loses the glyph at character code 0, which in the symbol font
+    of newtxmath is the minus sign: every ``10^{-8}`` on a log axis prints as
+    ``10^{8}`` with a gap, and nothing warns about it.  Version 3.10 embedded
+    the fonts whole; this goes back to that, for a few tens of kilobytes.
+    """
+    try:
+        from matplotlib import _type1font
+        if hasattr(_type1font.Type1Font, "subset"):
+            _type1font.Type1Font.subset = lambda self, *_: self
+    except ImportError:                                 # moved or renamed
+        print("  plot style: cannot turn off Type 1 subsetting; check the "
+              "minus signs on log axes")
+
+
 def use(latex: bool | None = None, quiet: bool = False) -> bool:
     """Apply the paper style.  Returns whether LaTeX rendering is on."""
     import matplotlib
@@ -110,6 +127,7 @@ def use(latex: bool | None = None, quiet: bool = False) -> bool:
     })
     if tex:
         plt.rcParams["text.latex.preamble"] = PREAMBLE
+        _embed_whole_type1_fonts()
     if not quiet:
         print(f"  plot style: {'LaTeX' if tex else 'mathtext (no usable latex)'}")
     return tex

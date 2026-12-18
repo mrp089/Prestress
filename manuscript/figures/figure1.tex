@@ -1,22 +1,14 @@
-%% Figure 1, drawn in TikZ.
+%% Figure 1, drawn in TikZ and \input into the float, so it sets in the
+%% document's own fonts.  Every symbol below is one the text defines.
 %%
-%% Replaces figure1.png, the bitmap extracted from the .docx.  That bitmap
-%% drew the formulation the manuscript no longer uses: it split the nodal
-%% force into F_in vivo and F_ef, both surface integrals of a traction, and
-%% called their difference F_effective.  The fiber traction t^ef was old
-%% Eq. 7, which has been deleted; the prescribed fiber stresses now enter the
-%% *internal* nodal force T_a as a volume integral against grad N_a.  So
-%% F_in vivo, F_ef, F_effective and t^ef appeared nowhere in the text but
-%% this figure.  Every symbol below is one the text defines.
+%%   A  which configurations enter, and which map is unknown
+%%   B  the nodal force balance of Eq. (eq:9)
+%%   C  what the AIM and the G&R code exchange in one iteration
 %%
-%% Two things carry meaning beyond the labels.  Colour: orange is prescribed
-%% and known (the fiber families), grey is computed constitutively (elastin),
-%% white is the applied load -- two of the three terms are known before the
-%% solve, which is why only elastin is left to iterate on.  Arrow length: the
-%% three force fields are drawn on one scale and the lengths add, 0.40 +
-%% 0.32 = 0.72, so the figure says what the equation under it says.  All
-%% three point the same way; the minus sign is in the equation, not in the
-%% arrows.
+%% Colour carries meaning: orange is a fiber family, whose state homeostasis
+%% prescribes; grey is elastin, whose stress-free configuration is sought;
+%% white is the applied load.  In B the arrow lengths are to one scale and
+%% add, 0.34 = 0.62 - 0.28, so the drawing says what the equation says.
 \definecolor{fibfill}{rgb}{0.957,0.769,0.651}
 \definecolor{fibline}{rgb}{0.769,0.439,0.231}
 \definecolor{elafill}{rgb}{0.863,0.878,0.902}
@@ -24,19 +16,25 @@
 
 \begin{tikzpicture}[
   font=\small,
-  >={Stealth[length=4.4pt,width=3.2pt]},
+  >={Stealth[length=4.4pt,width=3.4pt]},
   trac/.style={->,line width=0.55pt},
+  map/.style={-{Stealth[length=6pt,width=5pt]},line width=0.9pt},
   blob/.style={line width=0.7pt,draw=black},
-  role/.style={font=\scriptsize,align=center,text width=2.9cm},
-  %% the body, drawn once and reused at every scale
+  note/.style={font=\footnotesize,align=center},
+  box/.style={draw=black,line width=0.6pt,rounded corners=2pt,
+              inner sep=4pt,font=\footnotesize},
+  fib/.style={fibline,line width=0.9pt},
+  crimp/.style={fib,decorate,
+                decoration={snake,amplitude=0.42mm,segment length=2.0mm}},
   body/.pic={\path[#1] plot[smooth cycle,tension=0.85]
       coordinates {(-1.00,0.32) (-0.52,1.00) (0.35,1.04) (0.94,0.50)
                    (0.87,-0.35) (0.15,-0.72) (-0.72,-0.39)};},
 ]
 
-%% Outward nodal forces at five points of the boundary, at a given length
-%% and in a given colour.  One length scale for all three panels, so the
-%% arrows can be compared across the equals sign.
+\newcommand{\panel}[2]{\node[anchor=north west,inner sep=0pt,
+  font=\normalsize\bfseries] at (#1) {#2};}
+
+%% nodal forces at five points of the boundary, at a given length
 \newcommand{\nodalforces}[2]{%
   \foreach \px/\py/\dx/\dy in {%
       -0.76/0.78/-0.70/0.71, 0.22/1.04/0.20/0.98, 0.94/0.22/0.98/0.17,
@@ -44,106 +42,111 @@
     \draw[trac,draw=#2] (\px,\py) -- ++({#1*\dx},{#1*\dy});}
 
 %% ------------------------------------------------------------- panel A
-%% The tissue in kappa_o, and the mixture at a point in it.
-\begin{scope}[shift={(0,1.15)},scale=1.25]
+\panel{0,5.35}{A}
 
-  \pic {body={blob}};
-
-  %% the in vivo traction on the boundary
-  \draw[trac] (-0.18,1.03) -- (-0.14,1.58);
-  \draw[trac] (0.20,1.02) -- (0.34,1.54);
-  \draw[trac] (0.58,0.84) -- (0.84,1.30);
-  \node[anchor=south west,inner sep=1pt] at (0.78,1.28) {$\tens{t}$};
-
-  %% the surface element the traction acts on
-  \draw[line width=1.7pt,fibline]
-    plot[smooth,tension=0.9] coordinates {(0.08,1.04) (0.35,1.04) (0.60,0.88)};
-  \node[anchor=west,inner sep=2.5pt] at (0.78,0.74) {$\dd s$};
-
-  %% the volume element
-  \draw[line width=0.5pt] (-0.19,0.00) rectangle (0.01,0.20);
-  \node[anchor=east,inner sep=3pt] at (-0.21,0.10) {$\dd v$};
-
-  \node[anchor=east,inner sep=4pt] at (-1.02,0.32) {$\kappa_{o}$};
-
-  %% what sits in that volume element
-  \draw[line width=0.4pt,-{Stealth[length=3.6pt,width=2.6pt]}]
-    (-0.09,-0.02) -- (0.03,-1.26);
-
-  \begin{scope}[shift={(-0.72,-1.72)}]
-    \foreach \y in {0.17,0.00,-0.17}
-      \draw[fibline,line width=0.8pt,decorate,
-            decoration={snake,amplitude=0.45mm,segment length=2.2mm}]
-        (-0.42,\y) -- (0.42,\y);
-    \node[anchor=north,inner sep=4pt] at (0,-0.26) {$ef$};
-  \end{scope}
-
-  \node at (0.06,-1.72) {$+$};
-
-  \begin{scope}[shift={(0.86,-1.72)}]
-    \draw[blob,draw=elaline,fill=elafill,rounded corners=1pt]
-      (-0.38,-0.26) rectangle (0.38,0.26);
-    \node[anchor=north,inner sep=4pt] at (0,-0.32) {$e$};
-  \end{scope}
-
+%% elastin, free of stress
+\begin{scope}[shift={(2.15,3.45)},scale=0.82]
+  \pic[transform shape] {body={blob,draw=elaline,fill=elafill}};
+  \node at (0,0.18) {$\tens{X}^{e}$};
 \end{scope}
+\node[note,anchor=north] at (2.15,2.50)
+  {elastin, free of stress\\\textbf{unknown}};
+
+%% the mixture in vivo
+\begin{scope}[shift={(8.15,3.25)},scale=1.28]
+  \pic[transform shape] {body={fill=elafill}};
+  \begin{scope}
+    \clip plot[smooth cycle,tension=0.85]
+      coordinates {(-1.00,0.32) (-0.52,1.00) (0.35,1.04) (0.94,0.50)
+                   (0.87,-0.35) (0.15,-0.72) (-0.72,-0.39)};
+    \foreach \s in {-2.8,-2.4,...,2.8} {
+      \draw[fib] (\s-2.1,-1.05) -- (\s+2.1,1.37);
+      \draw[fib] (\s-2.1,1.37) -- (\s+2.1,-1.05);}
+  \end{scope}
+  \pic[transform shape] {body={blob}};
+  \node[fill=white,draw=none,rounded corners=1.5pt,inner sep=2pt] at (0,0.18)
+    {$\tens{x}$ in $\kappa_{o}$};
+  %% the in vivo traction on its loaded surface
+  \foreach \px/\py/\dx/\dy in {-0.72/0.84/-0.22/0.30, -0.36/1.03/-0.10/0.36,
+      0.02/1.07/0.02/0.37, 0.40/1.02/0.14/0.35}
+    \draw[trac] (\px,\py) -- ++(\dx,\dy);
+  \node[anchor=south west,inner sep=1.5pt] at (0.54,1.28) {$\tens{t}$};
+\end{scope}
+\node[note,anchor=north] at (8.15,2.12)
+  {mixture \textit{in vivo}\\\textbf{imaged}};
+
+%% the natural configuration of the fiber families
+\begin{scope}[shift={(14.15,3.60)}]
+  \foreach \y in {0.46,0.22}
+    \draw[crimp] (-0.50,\y-0.13) -- (0.50,\y+0.13);
+  \foreach \y in {-0.22,-0.46}
+    \draw[crimp] (-0.50,\y+0.13) -- (0.50,\y-0.13);
+\end{scope}
+\node[note,anchor=north] at (14.15,2.50)
+  {fiber families, free of stress\\\textbf{renewed by turnover}};
+
+\draw[map] (3.35,3.62) -- node[above,note]
+  {$\tens{G}^{e} = \partial\tens{x}/\partial\tens{X}^{e}$}
+  node[below,note] {\textbf{unknown}} (6.60,3.62);
+\draw[map,fibline] (13.20,3.62) -- node[above,note,text=black]
+  {$\lambda_{h}^{f}$}
+  node[below,note,text=black] {\textbf{given by}\\\textbf{homeostasis}}
+  (9.65,3.62);
 
 %% ------------------------------------------------------------- panel B
-%% The discrete balance at a node, and which of its terms are known.
-\begin{scope}[shift={(5.75,1.45)}]
+\panel{0,0.75}{B}
 
-  %% --- elastin's internal nodal force: the unknown, and the short arrows
+\begin{scope}[shift={(1.20,-1.05)},scale=0.78]
   \begin{scope}
-    \pic {body={blob,fill=elafill}};
-    \nodalforces{0.40}{elaline}
+    \pic[transform shape] {body={blob,draw=elaline,fill=elafill}};
+    \nodalforces{0.34}{elaline}
     \node at (0,0.18) {$\tens{T}_{a}^{e}$};
   \end{scope}
-
-  \node at (2.20,0.18) {$=$};
-
-  %% --- the external nodal force: the in vivo traction, the long arrows
-  \begin{scope}[shift={(4.40,0)}]
-    \pic {body={blob,fill=white}};
-    \nodalforces{0.72}{black}
+  \node at (1.70,0.18) {$=$};
+  \begin{scope}[shift={(3.48,0)}]
+    \pic[transform shape] {body={blob,fill=white}};
+    \nodalforces{0.62}{black}
     \node at (0,0.18) {$\tens{F}_{a}$};
   \end{scope}
-
-  \node at (6.60,0.18) {$-$};
-
-  %% --- the fiber families: prescribed by Eq. 3, and the rest of the length
-  \begin{scope}[shift={(8.80,0)}]
-    \pic {body={blob,fill=fibfill}};
-    \nodalforces{0.32}{fibline}
-    \node at (0,0.18) {$\tens{T}_{a}^{ef}$};
+  \node at (5.46,0.18) {$-$};
+  \begin{scope}[shift={(7.15,0)}]
+    \pic[transform shape] {body={blob,draw=fibline,fill=fibfill}};
+    \nodalforces{0.28}{fibline}
+    \node at (0,0.18) {$\tens{T}_{a}^{f}$};
   \end{scope}
-
-  %% --- what each term is
-  \node[role,draw=elaline,fill=elafill,rounded corners=1.5pt,
-        inner sep=3pt,anchor=north] at (0,-1.45)
-    {computed from $\psi^{e}(\tens{G}_{e})$\\[1pt]\textbf{the only unknown}};
-  \node[role,draw=black,rounded corners=1.5pt,
-        inner sep=3pt,anchor=north] at (4.40,-1.45)
-    {the \textit{in vivo} traction $\tens{t}$\\[1pt]\textbf{known}};
-  \node[role,draw=fibline,fill=fibfill,rounded corners=1.5pt,
-        inner sep=3pt,anchor=north] at (8.80,-1.45)
-    {prescribed by Eq.~\ref{eq:3}\\[1pt]\textbf{known \textit{a priori}}};
-
-  %% --- the same statement, as the integrals of Eq. 9
-  \node[anchor=north,inner sep=0pt] at (4.40,-2.80) {$\displaystyle
-    \underbrace{\int \tsigma{}_{\mathrm{t}}^{e}\,
-      \nabla\mathrm{N}_{a}\ \dd v^{el}}_{\textstyle\tens{T}_{a}^{e}}
-    \;=\;
-    \underbrace{\int \mathrm{N}_{a}\,\tens{t}\
-      \dd s^{el}}_{\textstyle\tens{F}_{a}}
-    \;-\;
-    \underbrace{\sum_{ef=1}^{N-1} \int \tsigma{}_{\mathrm{t}}^{ef}\,
-      \nabla\mathrm{N}_{a}\ \dd v^{el}}_{\textstyle\tens{T}_{a}^{ef}}$};
-
-  \node[anchor=north,font=\scriptsize\itshape,inner sep=0pt]
-    at (4.40,-5.05)
-    {both volume integrals are formed anew on $\tens{x}^{k}$ in every
-     iteration};
-
 \end{scope}
+\node[note,anchor=north] at (1.20,-2.30) {elastin\\\textbf{unknown}};
+\node[note,anchor=north] at (3.91,-2.30) {load\\\textbf{known}};
+\node[note,anchor=north] at (6.78,-2.30) {fibers\\\textbf{known}};
+
+%% ------------------------------------------------------------- panel C
+\panel{8.35,0.75}{C}
+
+\node[box,anchor=west,align=left,minimum height=2.75cm,text width=2.62cm]
+  (aim) at (8.35,-1.35)
+  {\textbf{AIM}\\[3pt]
+   $\tens{U}_{k} = \tens{x}_{k} - \tens{x}$\\[2pt]
+   $\tens{X}_{k+1}$ by Eq.~\ref{eq:anderson}\\[2pt]
+   $k \leftarrow k+1$\\[2pt]
+   $\tens{G}_{o} = \partial\tens{x}/\partial\tens{X}_{k}$};
+\node[box,anchor=east,align=left,minimum height=2.75cm,text width=2.62cm]
+  (code) at (16.40,-1.35)
+  {\textbf{G\&R code}\\[3pt]
+   elastin: Eq.~\ref{eq:elastinstress}\\[1pt]
+   fibers: Eq.~\ref{eq:forward}\\[2pt]
+   turnover off\\[2pt]
+   $\tens{t}$ and fiber stress\\increase together};
+\draw[map] ([yshift=0.62cm]aim.east) -- node[above,note]
+  {$\tens{X}_{k}$}
+  node[below,note] {$J_{o}$, $\left\|\tens{G}_{o}\tens{m}^{f}\right\|$}
+  ([yshift=0.62cm]code.west);
+\draw[map] ([yshift=-0.85cm]code.west) -- node[above,note]
+  {$\tens{x}_{k}$} ([yshift=-0.85cm]aim.east);
+
+%% what goes in once and what comes out
+\draw[map] ([yshift=0.50cm]aim.north) node[above,note,inner sep=2pt]
+  {$\tens{x}$, $\tens{X}_{0}$} -- (aim.north);
+\draw[map] (aim.south) -- ++(0,-0.50) node[below,note,inner sep=2pt]
+  {$\tens{X}^{e}$ once $\tens{x}_{k} = \tens{x}$};
 
 \end{tikzpicture}

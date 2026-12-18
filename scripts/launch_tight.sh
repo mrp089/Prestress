@@ -131,7 +131,7 @@ heart() {
 # depend on the choice, so "check" starts each AIM at the stored answer of the
 # Eq. 3 run and takes one step: the residual has to come back at that run's own
 # floor, 2.7e-9 mm on the aorta and 1.0e-10 on the heart.  "aim" then runs from
-# the image, for Fig. 2.  REF is where the Eq. 3 runs are.
+# the image, for Fig. 3.  REF is where the Eq. 3 runs are.
 stiff () {                      # $1 = check | aim
   local REF=${REF:-/nfs/roberts/scratch/pi_mp2685/mp2685/Prestress/output}
   local L=${L:-$S} N T J
@@ -156,8 +156,8 @@ stiff () {                      # $1 = check | aim
   done
 }
 
-# Fig. 2's bottom row for those iterates: each one loaded under Eq. 3 and left
-# to settle, as in aorta() and heart(), then the rows collected.  Fig. 2 stops
+# Fig. 3's bottom row for those iterates: each one loaded under Eq. 3 and left
+# to settle, as in aorta() and heart(), then the rows collected.  Fig. 3 stops
 # at iteration 40 on the aorta and 15 on the heart.  At most 16 at a time.
 stiffequil () {                 # $1 = aorta | heart
   local L=${L:-$S} O=output/${1}_stiff_aim N=40 M=64G B C D
@@ -176,6 +176,79 @@ stiffequil () {                 # $1 = aorta | heart
   echo "stiffening fibers, $1: equil $B (1-$N) -> collect $C  ($O)"
 }
 
+# All three cases with one set of settings, for the paper.  Same AIM on each:
+# the mixture as forward model with stiffening fibres, IQN-ILS with a window of
+# 15 after ten Aitken iterations (beta in [0.05, 2]), from the imaged geometry,
+# 10 load steps with FEBio's auto stepper, the solver tolerances of TOL, run to
+# SAME_NIT iterations.  The mouse aorta needs the Aitken start: from its imaged
+# geometry IQN-ILS ends within six iterations on a configuration FEBio cannot
+# load (scripts/mouse_dta.py runs, 2026-12-17), and the other two take it too
+# so that nothing differs.  The aorta and the heart then equilibrate every
+# iterate under Eq. 3; the mouse aorta does not, since it collapses there even
+# from the converged answer (inner radius 0.17 against 0.647 mm, with and
+# without mass balance), which is Eq. 30's -156 kPa.
+#
+#   REPO=/home/mp2685/repos/Prestress-<name> ./launch_tight.sh same-cylinder same-aorta same-heart
+# NOT the paper's runs.  These targets use ten Aitken updates and then IQN-ILS,
+# all from the imaged geometry; the paper uses Aitken with Anderson acceleration
+# (Section 2.4) and starts the mouse aorta from the thin-wall solution, which
+# launch_cylinder.sh fig2 and the stiff targets above run (manuscript/README.md).
+# Anderson cannot start the mouse aorta from the image (docs/cylinder_vs_heart.md).
+same () {                       # $1 = cylinder | aorta | heart
+  local L=${L:-$S} N=${SAME_NIT:-60} O=output/${1}_same M=64G T=${SAME_TIME:-24:00:00} D A B C
+  local Q="-p ${PART:-priority} -A ${ACCT:-prio_mp2685} -q ${ACCT:-prio_mp2685}"
+  local AIMF="--aim mbe --fiber-law constitutive --qn iqn-ils --anderson 15 \
+      --aitken-first 10 --beta-max 2 --thresholds 1e-12 --max-iter $N --n-steps 10 $TOL"
+  # The equilibration of every iterate, the same for all three: held where
+  # the AIM's forward solve left it, let go gradually with each family at
+  # sigma_h, the release converged relative to the load, and the plugin's
+  # unsymmetrised tangent, which the mass-balance law needs
+  # (docs/cylinder_vs_heart.md).  The mouse aorta cannot be ramped: its
+  # ramp passes a limit load and collapses.
+  local EQF="--equil-start forward --equil-release fade --release-rtol 1e-15 \
+      --full-tangent"
+  if [ $1 = cylinder ]; then
+    # the mesh study as well, so that no cylinder result in the paper has
+    # other settings; n_r = 8 is the one the figures show, and only its
+    # iterates are equilibrated (Fig. 3, bottom)
+    local n c P
+    for n in ${SAME_NRS:-3 4 6 8}; do
+      c=$AIM_CPUS; [ $n -lt 8 ] && c=8
+      P="scripts/run_cylinder_equilibrated.py --model mouse --n-r $n"
+      A=$(sbatch --parsable $Q -c $c --mem=$M -t $T -J sm_cyl_r$n \
+          -o $L/same_cylinder_r${n}_aim_%j.log \
+          --wrap "$PRE; $PY $P --phase aim $AIMF --outdir ${O}_r$n")
+      echo "same settings, cylinder n_r = $n: aim $A  (${O}_r$n)"
+      [ $n = ${SAME_FIG_NR:-8} ] || continue
+      B=$(sbatch --parsable $Q --dependency=afterok:$A --array=1-$N%16 \
+          -c $EQ_CPUS --mem=$M -t 8:00:00 -J sm_cyl_eq \
+          -o $L/same_cylinder_r${n}_eq_%A_%a.log \
+          --wrap "$PRE; $PY $P --phase equil --iterate \$SLURM_ARRAY_TASK_ID \
+                  $AIMF $EQF --outdir ${O}_r$n")
+      C=$(sbatch --parsable $Q --dependency=afterany:$B -c 2 --mem=32G \
+          -t 0:30:00 -J sm_cyl_col -o $L/same_cylinder_r${n}_collect_%j.log \
+          --wrap "$PRE; $PY $P --phase collect $AIMF --outdir ${O}_r$n")
+      echo "  equil $B (1-$N) -> collect $C"
+    done
+    return
+  fi
+  case $1 in
+    aorta)    D="scripts/run_aorta_equilibrated.py --k-outer 1 --pressure-mmhg 130" ;;
+    heart)    D="scripts/run_heart_equilibrated.py --homeostasis diastasis"; M=120G ;;
+  esac
+  A=$(sbatch --parsable $Q -c $AIM_CPUS --mem=$M -t $T -J sm_${1}_aim \
+      -o $L/same_${1}_aim_%j.log \
+      --wrap "$PRE; $PY $D --phase aim $AIMF --outdir $O")
+  B=$(sbatch --parsable $Q --dependency=afterok:$A --array=1-$N%16 -c $EQ_CPUS \
+      --mem=$M -t 8:00:00 -J sm_${1}_eq -o $L/same_${1}_eq_%A_%a.log \
+      --wrap "$PRE; $PY $D --phase equil --iterate \$SLURM_ARRAY_TASK_ID \
+              $AIMF $EQF --outdir $O")
+  C=$(sbatch --parsable $Q --dependency=afterany:$B -c 2 --mem=32G -t 0:30:00 \
+      -J sm_${1}_col -o $L/same_${1}_collect_%j.log \
+      --wrap "$PRE; $PY $D --phase collect $AIMF --outdir $O")
+  echo "same settings, $1: aim $A -> equil $B (1-$N) -> collect $C  ($O)"
+}
+
 for what in "$@"; do
   case "$what" in
     aorta130) aorta 130 ;;
@@ -184,6 +257,9 @@ for what in "$@"; do
     stiffaim)   stiff aim   ;;
     stiffequil-aorta) stiffequil aorta ;;
     stiffequil-heart) stiffequil heart ;;
+    same-cylinder) same cylinder ;;
+    same-aorta)    same aorta    ;;
+    same-heart)    same heart    ;;
     *) echo "unknown target: $what" >&2; exit 1 ;;
   esac
 done

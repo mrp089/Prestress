@@ -93,7 +93,8 @@ prestressed reference configuration for constrained mixture modeling}
 \nocite{ref01,ref02,ref03,ref04,ref05,ref06,ref07,ref08,ref09,ref10,
         ref11,ref12,ref13,ref14,ref15,ref16,ref17,ref18,ref19,ref20,
         ref21,ref22,ref23,ref24,ref25,ref26,ref27,ref28,ref29,ref30,
-        ref31,ref32,ref33,ref34,ref35}
+        ref31,ref32,ref33,ref34,ref35,ref36,ref37,ref38,ref39,ref40,
+        ref41}
 
 \maketitle
 
@@ -171,8 +172,8 @@ deposition stretch when the mixture reaches the imaged geometry. Once the
 iteration has converged, the loaded mixture coincides with the imaged geometry,
 and each of these constituents carries its homeostatic stress. The elastic
 stretches follow from the nodal positions before each solve, so no prestretch or
-other internal variable has to be updated inside the solve, and the only quantity
-passed from one iteration to the next remains the nodal displacement field. The
+other internal variable has to be updated inside the solve, and the only
+quantities passed from one iteration to the next remain nodal fields. The
 algorithm therefore wraps a constrained mixture solver: it calls the forward solve
 that such a code already performs, reads the nodal positions it returns, and
 updates the reference configuration from them. Neither the constitutive model nor
@@ -199,27 +200,33 @@ constituent that turns over (Section~\ref{sec:mechanobio}). We reduced the
 second problem to the first by varying only the prestretch of the constituent
 that does not turn over, elastin. We discretized the reduced problem with finite
 elements (Section~\ref{sec:fem}) and solved it by adapting the AIM
-(Section~\ref{sec:aim}). Finally, the method was applied to a cylindrical
-vessel, a human aorta and a four-chamber heart (Section~\ref{sec:examples}). The
-result for the cylinder was verified against two analytical solutions. The first
-assumes a thin wall and allows a comparison with the prestretch published for
-this vessel. The second resolves the wall thickness and is the solution that the
-finite element model should approach as its mesh is refined.
+(Section~\ref{sec:aim}). The method was then applied to a cylindrical
+vessel, a human aorta and a four-chamber heart (Section~\ref{sec:examples}). For
+the cylinder, two analytical solutions are available
+(Section~\ref{sec:analytic} and Appendix~\ref{app:cylinder}). The first assumes a thin wall and allows a
+comparison with the prestretch published for this vessel. The second resolves the
+wall thickness and is the solution that the finite element model should approach
+as its mesh is refined.
+
+Throughout, superscripts name the constituent ($e$ for elastin, $f$ for a family
+of embedded fibers) and the subscript $k$ counts the iterations. The subscript
+$o$ marks the \textit{in vivo} state. $\left\|\cdot\right\|$ is the Euclidean norm
+of a vector and $\left\|\cdot\right\|_{\infty}$ the largest absolute component
+of a nodal field.
 
 \subsection{Traditional prestressing: mechanical equilibrium}\label{sec:mech}
 
-Let $\kappa_o$ be the \textit{in vivo} configuration of a soft tissue, obtained
-from medical images, with material points $\tens{x}$ (Fig.~\ref{fig:1}). In the
+Let $\kappa_{o}$ be the \textit{in vivo} configuration of a soft tissue, obtained
+from medical images, with material points $\tens{x}$ (Fig.~\ref{fig:1}A). In the
 absence of body forces and inertia, the tissue is in mechanical equilibrium with
 the \textit{in vivo} traction $\tens{t}$ if
-
 \begin{equation}\label{eq:1}
-  \nabla \cdot \tsigma{} = \tens{0} \quad \text{in } \kappa_o,
+  \nabla \cdot \tsigma{} = \tens{0} \quad \text{in } \kappa_{o},
   \qquad
   \tsigma{}\,\bm{\upnu} = \tens{t} \quad \text{on its loaded surface},
 \end{equation}
-
-where $\tsigma{}$ is the Cauchy stress and $\bm{\upnu}$ the outward unit normal.
+where $\tsigma{}$ is the Cauchy stress, $\nabla$ the gradient with respect to
+$\tens{x}$ and $\bm{\upnu}$ the outward unit normal.
 In a hyperelastic tissue with a single stress-free configuration $\tens{X}$, the
 stress follows from the prestretch $\partial \tens{x} / \partial \tens{X}$
 \cite{ref24}. The imaged positions $\tens{x}$ and the traction $\tens{t}$ are
@@ -230,41 +237,52 @@ imaged geometry under the \textit{in vivo} load.
 
 Sellier \cite{ref21} solved it with a fixed-point iteration, which Rausch et
 al.\ \cite{ref18} extended to the AIM. Both methods start from an initial
-estimate of the stress-free configuration, $\tens{X}^{1}$, typically the imaged
-geometry itself. In each iteration $k$, a finite element solver $S$ applies the
-\textit{in vivo} traction to the current estimate, which yields the deformed
-configuration $\tens{x}^{k} = S(\tens{X}^{k}, \tens{t})$. The residual
-displacement field is the difference between the deformed and the target
-geometry, $\tens{U}^{k} = \tens{x}^{k} - \tens{x}$, and the estimate is
-corrected by it, $\tens{X}^{k+1} = \tens{X}^{k} - \beta \tens{U}^{k}$. The step
-size $\beta$ is constant in Sellier's method. The AIM updates it in every
-iteration from the last two residuals (Algorithm~\ref{alg:aim}), which reduced
-the number of iterations required for convergence \cite{ref18}.
+estimate of the stress-free configuration, $\tens{X}_{0}$, typically the imaged
+geometry itself. In iteration $k$, a finite element solver $\mathcal{S}$ applies
+the \textit{in vivo} traction to the current estimate and returns the deformed
+configuration $\tens{x}_{k}$. The residual displacement $\tens{U}_{k}$ is the
+difference between the deformed and the imaged geometry, and the estimate is
+corrected by it:
+\begin{equation}\label{eq:sellier}
+  \tens{x}_{k} = \mathcal{S}(\tens{X}_{k}, \tens{t}), \qquad
+  \tens{U}_{k} = \tens{x}_{k} - \tens{x}, \qquad
+  \tens{X}_{k+1} = \tens{X}_{k} - \beta_{k}\,\tens{U}_{k}.
+\end{equation}
+
+The step size $\beta_{k}$ is constant in Sellier's method. The AIM updates it in
+every iteration from the last two residuals by Aitken's method,
+\begin{equation}\label{eq:aitken}
+  \beta_{k} = -\beta_{k-1}\,
+  \frac{\tens{U}_{k-1} : \left(\tens{U}_{k} - \tens{U}_{k-1}\right)}
+       {\left(\tens{U}_{k} - \tens{U}_{k-1}\right) :
+        \left(\tens{U}_{k} - \tens{U}_{k-1}\right)},
+\end{equation}
+which reduced the number of iterations required for convergence \cite{ref18}. The
+double contraction sums over all nodes and their three components.
 
 \subsection{Prestressing for G\&R: mechanobiological
 equilibrium}\label{sec:mechanobio}
 
-According to constrained mixture theory, the tissue consists of
-$\alpha = 1 \dots N$ structurally significant constituents, which are
+According to constrained mixture theory, the tissue consists of several
+structurally significant constituents $\alpha$, which are
 represented in a locally averaged sense \cite{ref13,ref23}. The constituents
-deform together, but each has its own prestretch $\tens{G}_{\alpha}$ in
-$\kappa_o$. The stress of the tissue is the sum of their contributions,
-
+deform together, but each has its own prestretch $\tens{G}^{\alpha}$ in
+$\kappa_{o}$. The stress of the tissue is the sum of their contributions,
 \begin{equation}\label{eq:2}
-  \tsigma{} = \sum_{\alpha=1}^{N}
-  \tsigma{}_{\mathrm{t}}^{\alpha}\left(\tens{G}_{\alpha}\right),
+  \tsigma{} = \sum_{\alpha}
+  \tsigma{}_{\mathrm{t}}^{\alpha}\left(\tens{G}^{\alpha}\right),
 \end{equation}
-
-where $\tsigma{}_{\mathrm{t}}^{\alpha}$ is the Cauchy stress of constituent
-$\alpha$ at the tissue level, i.e.\ weighted by its mass fraction. Mechanical
+where the subscript $\mathrm{t}$ denotes the tissue level:
+$\tsigma{}_{\mathrm{t}}^{\alpha}$ is the Cauchy stress of constituent
+$\alpha$ weighted by its mass fraction $\varphi^{\alpha}$. Mechanical
 equilibrium (Eq.~\ref{eq:1}) is still required, but it no longer determines the
-prestress, because the same equations now contain $N$ prestretches. Many
-combinations of them balance the \textit{in vivo} load. Most of these
-combinations would cause the model to grow and remodel even under constant
+prestress, because the same three equations now contain one prestretch for every
+constituent. Many combinations of prestretches balance the \textit{in vivo} load.
+Most of them would cause the model to grow and remodel even under constant
 loading.
 
 A G\&R simulation should therefore start from mechanobiological equilibrium
-\cite{ref05,ref08}, which imposes two conditions on $\kappa_o$. First, the tissue
+\cite{ref05,ref08}, which imposes two conditions on $\kappa_{o}$. First, the tissue
 is in mechanical equilibrium. Second, every constituent that turns over is in its
 homeostatic state, so that its production balances its removal and no net G\&R
 occurs.
@@ -282,33 +300,40 @@ all other constituents remain in their homeostatic state, where they act on
 elastin as a given load.
 
 We describe elastin ($e$) as an isotropic ground substance and the constituents
-that turn over as $N-1$ embedded fiber families ($ef$). In $\kappa_o$, each family
-carries its homeostatic Cauchy stress $\sigma_{h}^{ef}$ along its direction
-$\tens{n}^{ef}$,
-
+that turn over as embedded fiber families ($f$). A family has the unit direction
+$\tens{n}^{f}$ in $\kappa_{o}$ and is deposited at the stretch
+$\lambda_{h}^{f}$, where the subscript $h$ stands for homeostatic. Its Cauchy
+stress response $\sigma^{f}$ (Eq.~\ref{eq:13}), evaluated at this stretch, is the
+homeostatic stress $\sigma_{h}^{f} = \sigma^{f}(\lambda_{h}^{f})$, a known
+constant. In $\kappa_{o}$, the family therefore contributes
 \begin{equation}\label{eq:3}
-  \tsigma{}_{\mathrm{t}}^{ef} = \varphi_{ef}\,
-  \sigma_{h}^{ef}\left(\tens{n}^{ef} \otimes \tens{n}^{ef}\right),
+  \tsigma{}_{\mathrm{t}}^{f} = \varphi^{f}\,
+  \sigma_{h}^{f}\left(\tens{n}^{f} \otimes \tens{n}^{f}\right).
 \end{equation}
 
-where $\varphi_{ef}$ is its mass fraction. The homeostatic stress follows from
-the constitutive description of the family evaluated at its deposition stretch
-(Eq.~\ref{eq:13}) and is therefore a known constant. For elastin we assume, as in
-traditional prestressing, a single stress-free configuration $\tens{X}_{e}$. Its
-prestretch $\tens{G}_{e} = \partial \tens{x} / \partial \tens{X}_{e}$ gives the
-stress $\tsigma{}_{\mathrm{t}}^{e} = \frac{2}{J} \tens{G}_{e} \frac{\partial
-\psi^{e}}{\partial \tens{C}_{e}} \tens{G}_{e}^{T}$, with $J = \det\tens{G}_{e}$,
-$\tens{C}_{e} = \tens{G}_{e}^{T} \tens{G}_{e}$ and the strain energy density
-$\psi^{e}$. Inserting Eqs.~\ref{eq:2} and \ref{eq:3} into Eq.~\ref{eq:1} and
-moving the known terms to the right-hand side yields
+For elastin we assume, as in
+traditional prestressing, a single stress-free configuration $\tens{X}^{e}$. With
+the prestretch $\tens{G}^{e}$, the volume ratio $J^{e}$, the right Cauchy--Green
+tensor $\tens{C}^{e}$ and the strain energy density $\psi^{e}$ that elastin
+contributes to the mixture (Eq.~\ref{eq:11}), its stress is
+\begin{equation}\label{eq:elastinstress}
+  \tsigma{}_{\mathrm{t}}^{e} = \frac{2}{J^{e}}\, \tens{G}^{e}\,
+  \frac{\partial \psi^{e}}{\partial \tens{C}^{e}}\, \tens{G}^{e\,\mathsf{T}},
+  \qquad
+  \tens{G}^{e} = \frac{\partial \tens{x}}{\partial \tens{X}^{e}}, \qquad
+  J^{e} = \det\tens{G}^{e}, \qquad
+  \tens{C}^{e} = \tens{G}^{e\,\mathsf{T}} \tens{G}^{e}.
+\end{equation}
 
+Inserting Eqs.~\ref{eq:2} and \ref{eq:3} into Eq.~\ref{eq:1} and
+moving the known terms to the right-hand side yields
 \begin{equation}\label{eq:elastin}
 \begin{aligned}
-  \nabla \cdot \tsigma{}_{\mathrm{t}}^{e}\left(\tens{X}_{e}\right)
-    &= - \nabla \cdot \sum_{ef=1}^{N-1} \tsigma{}_{\mathrm{t}}^{ef}
-    && \text{in } \kappa_o, \\
-  \tsigma{}_{\mathrm{t}}^{e}\left(\tens{X}_{e}\right) \bm{\upnu}
-    &= \tens{t} - \sum_{ef=1}^{N-1} \tsigma{}_{\mathrm{t}}^{ef}\,\bm{\upnu}
+  \nabla \cdot \tsigma{}_{\mathrm{t}}^{e}\left(\tens{X}^{e}\right)
+    &= - \nabla \cdot \sum_{f} \tsigma{}_{\mathrm{t}}^{f}
+    && \text{in } \kappa_{o}, \\
+  \tsigma{}_{\mathrm{t}}^{e}\left(\tens{X}^{e}\right) \bm{\upnu}
+    &= \tens{t} - \sum_{f} \tsigma{}_{\mathrm{t}}^{f}\,\bm{\upnu}
     && \text{on the loaded surface}.
 \end{aligned}
 \end{equation}
@@ -316,231 +341,323 @@ moving the known terms to the right-hand side yields
 This problem has the form of Eq.~\ref{eq:1}: one stress-free configuration is
 unknown, and equilibrium provides one equation for each of its components. Only
 the load differs, because elastin carries the \textit{in vivo} load minus the
-share that the fiber families carry at homeostasis (Fig.~\ref{fig:1}). Its
-solution $\tens{X}_{e}$ satisfies both conditions of mechanobiological
+share that the fiber families carry at homeostasis (Fig.~\ref{fig:1}B). A
+solution $\tens{X}^{e}$ satisfies both conditions of mechanobiological
 equilibrium.
 
-Two parts of the given load can depend on $\tens{X}_{e}$. Fiber directions may be
-prescribed in the stress-free configuration, as $\tens{m}^{ef}$, instead of in
-$\kappa_o$. The direction of the fiber stress then follows from
-
+Two parts of the given load can depend on $\tens{X}^{e}$. Fiber directions may be
+prescribed in the stress-free configuration, as unit vectors $\tens{m}^{f}$,
+instead of in $\kappa_{o}$. The direction of the fiber stress then follows from
 \begin{equation}\label{eq:dir}
-  \tens{n}^{ef} = \frac{\tens{G}_{e}\,\tens{m}^{ef}}
-  {\left\|\tens{G}_{e}\,\tens{m}^{ef}\right\|},
+  \tens{n}^{f} = \frac{\tens{G}^{e}\,\tens{m}^{f}}
+  {\left\|\tens{G}^{e}\,\tens{m}^{f}\right\|},
 \end{equation}
-
 while its magnitude remains given. Likewise, the traction of an elastic support
-depends on the displacement $\tens{u} = \tens{x} - \tens{X}_{e}$. Both are
-updated with every new estimate of $\tens{X}_{e}$.
+depends on the prestress displacement $\tens{u} = \tens{x} - \tens{X}^{e}$. Both
+are updated with every new estimate of $\tens{X}^{e}$.
 
 Gebauer et al.\ \cite{ref08} also left only the prestretch of elastin open, but
 updated it as an independent tensor at each integration point. Here it follows
-from the nodal positions $\tens{X}_{e}$, so a fixed-point method such as the AIM
+from the nodal positions $\tens{X}^{e}$, so a fixed-point method such as the AIM
 can determine it.
 
 \begin{figure}[h]
   \centering
   \input{figures/figure1.tex}
-  \caption{Prestressing for mechanobiological equilibrium. \textbf{Left}: the
-  \textit{in vivo} configuration $\kappa_o$, with the traction $\tens{t}$ acting
-  on a surface element $\dd s$, and a volume element $\dd v$ that holds elastin
-  ($e$), which does not turn over, and embedded fiber families ($ef$), which do.
-  \textbf{Right}: the nodal force balance of Eq.~\ref{eq:9} at a node $a$. Each
-  family that turns over is in its homeostatic state and carries the stress of
-  Eq.~\ref{eq:3}, so its share of the internal nodal force,
-  $\tens{T}_{a}^{ef}$, is given, as is the external nodal force $\tens{F}_{a}$.
-  Elastin carries the difference, $\tens{T}_{a}^{e}$, which is the only unknown.
-  $\mathrm{N}_{a}$ and $\nabla \mathrm{N}_{a}$ are the interpolation
-  functions and their gradient, and $\dd v^{el}$ and $\dd s^{el}$ the volume
-  and surface elements of one finite element. The three force fields are
-  drawn to one scale, so the arrow lengths add. Both volume integrals are
-  formed anew on the current configuration $\tens{x}^{k}$ in every iteration,
-  because $\tsigma{}_{\mathrm{t}}^{ef}$ follows the fiber directions and the
-  volume change the deformation produces.}
+  \caption{Prestressing for mechanobiological equilibrium. (\textbf{A})
+  Configurations of the mixture. The \textit{in vivo} configuration $\kappa_{o}$
+  with the positions $\tens{x}$ and the traction $\tens{t}$ is known. Each fiber
+  family ($f$, orange) turns over and is at its deposition stretch
+  $\lambda_{h}^{f}$ in $\kappa_{o}$. Elastin ($e$, gray) does not turn over, and its
+  stress-free configuration $\tens{X}^{e}$ and prestretch $\tens{G}^{e}$ are sought.
+  (\textbf{B}) Balance of the nodal forces (Eq.~\ref{eq:9}). The fiber force
+  $\tens{T}_{a}^{f}$ and the external force $\tens{F}_{a}$ at node $a$ are known,
+  and elastin has to carry the difference $\tens{T}_{a}^{e}$. The arrow lengths are
+  drawn to one scale. (\textbf{C}) One iteration of the adapted AIM. The AIM passes
+  the current estimate $\tens{X}_{k}$ to the G\&R code, together with the volume ratio
+  $J_{o}$ and the fiber stretches $\left\|\tens{G}_{o}\,\tens{m}^{f}\right\|$ of the
+  map $\tens{G}_{o}$ from this estimate to the imaged geometry, where $\tens{m}^{f}$
+  is the fiber direction in the estimate. The code loads the mixture and returns its
+  deformed positions $\tens{x}_{k}$, from which the AIM computes the residual
+  $\tens{U}_{k}$ and the next estimate.}
   \label{fig:1}
 \end{figure}
 
 \subsection{Finite element formulation}\label{sec:fem}
 
-The weak form of Eq.~\ref{eq:elastin} follows from the principle of virtual work
-\cite{ref25}. Multiplying by a virtual displacement $\delta\tens{u}$, integrating
-over the volume $v$ of $\kappa_o$ and applying the divergence theorem yields
-
+We derived the discrete form of the problem from the principle of virtual work
+\cite{ref25}. Multiplying the first line of Eq.~\ref{eq:elastin} by a virtual
+displacement $\delta\tens{u}$, integrating over the volume $v$ of $\kappa_{o}$ and
+applying the divergence theorem to the elastin and the fiber stress gives a
+surface integral of $(\tsigma{}_{\mathrm{t}}^{e} + \sum_{f}
+\tsigma{}_{\mathrm{t}}^{f})\,\bm{\upnu}$, which the second line replaces by
+$\tens{t}$. What remains is
 \begin{equation}\label{eq:6}
-  \int \tsigma{}_{\mathrm{t}}^{e} : \delta\tvarepsilon{}\ \dd v
-  = \int \tens{t} \cdot \delta\tens{u}\ \dd s
-  - \int \sum_{ef=1}^{N-1} \tsigma{}_{\mathrm{t}}^{ef} :
+  \int_{v} \tsigma{}_{\mathrm{t}}^{e} : \delta\tvarepsilon{}\ \dd v
+  = \int_{s} \tens{t} \cdot \delta\tens{u}\ \dd s
+  - \int_{v} \sum_{f} \tsigma{}_{\mathrm{t}}^{f} :
   \delta\tvarepsilon{}\ \dd v,
 \end{equation}
-
-where $\dd v$ and $\dd s$ are the volume and surface elements of the tissue
-(Fig.~\ref{fig:1}) and $\delta\tvarepsilon{} = \frac{1}{2}\left(\nabla
-\delta\tens{u} + {\nabla \delta\tens{u}}^{T}\right)$ is the virtual strain tensor.
-The divergence and the surface traction of the fiber stress combine into the last
-integral, so neither has to be evaluated. In each finite element ($el$), the
-virtual displacement is interpolated from its nodal values,
-$\delta\tens{u} = \sum_{a} \mathrm{N}_{a}\,\delta\tens{u}_{a}$, with the
-interpolation functions $\mathrm{N}_{a}$. Because the nodal values are arbitrary
-at every free node $a$, assembling all elements $el \ni a$ that share the node
-leads to
-
+where $s$ is the loaded surface and $\delta\tvarepsilon{} =
+\frac{1}{2}\left(\nabla \delta\tens{u} + {\nabla
+\delta\tens{u}}^{\mathsf{T}}\right)$ the virtual strain. Neither the
+divergence nor the surface traction of the fiber stress has to be evaluated. The
+virtual displacement is interpolated from its nodal values $\delta\tens{u}_{a}$
+with the interpolation functions $\mathrm{N}_{a}$,
+\begin{equation}\label{eq:interp}
+  \delta\tens{u} = \sum_{a} \mathrm{N}_{a}\,\delta\tens{u}_{a}
+  \quad\Rightarrow\quad
+  \tsigma{} : \delta\tvarepsilon{} = \tsigma{} : \nabla\delta\tens{u}
+  = \sum_{a} \delta\tens{u}_{a} \cdot \tsigma{}\,\nabla\mathrm{N}_{a},
+\end{equation}
+where the first equality on the right holds because $\tsigma{}$ is symmetric. The
+nodal values are arbitrary at every free node $a$, so Eq.~\ref{eq:6} has to hold
+for each of them separately:
 \begin{equation}\label{eq:9}
 \begin{gathered}
-  \tens{T}_{a}^{e} = \tens{F}_{a} - \tens{T}_{a}^{ef}, \\
-  \tens{T}_{a}^{e} = \sum_{el\, \ni\, a} \int \tsigma{}_{\mathrm{t}}^{e}\,
-    \nabla \mathrm{N}_{a}\ \dd v^{el}, \quad
-  \tens{F}_{a} = \sum_{el\, \ni\, a} \int \mathrm{N}_{a}\,\tens{t}\
-    \dd s^{el}, \quad
-  \tens{T}_{a}^{ef} = \sum_{el\, \ni\, a} \int \sum_{ef=1}^{N-1}
-    \tsigma{}_{\mathrm{t}}^{ef}\, \nabla \mathrm{N}_{a}\ \dd v^{el}.
+  \tens{T}_{a}^{e} = \tens{F}_{a} - \tens{T}_{a}^{f}, \\
+  \tens{T}_{a}^{e} = \int_{v} \tsigma{}_{\mathrm{t}}^{e}\,
+    \nabla \mathrm{N}_{a}\ \dd v, \qquad
+  \tens{F}_{a} = \int_{s} \mathrm{N}_{a}\,\tens{t}\ \dd s, \qquad
+  \tens{T}_{a}^{f} = \int_{v} \sum_{f}
+    \tsigma{}_{\mathrm{t}}^{f}\, \nabla \mathrm{N}_{a}\ \dd v.
 \end{gathered}
 \end{equation}
 
 Equation~\ref{eq:9} is the discrete form of the reduced problem
-(Fig.~\ref{fig:1}). The external
-force $\tens{F}_{a}$ and the fiber force $\tens{T}_{a}^{ef}$ are given, and the
-elastin force $\tens{T}_{a}^{e}$ is the only unknown. In a constrained mixture
-code, elastin and fibers contribute to the same internal nodal force
-$\tens{T}_{a} = \tens{T}_{a}^{e} + \tens{T}_{a}^{ef}$, and Eq.~\ref{eq:9} is the
-balance $\tens{T}_{a} = \tens{F}_{a}$ that such a code already solves.
+(Fig.~\ref{fig:1}B). The external force $\tens{F}_{a}$ and the fiber force
+$\tens{T}_{a}^{f}$ are given, and the elastin force $\tens{T}_{a}^{e}$ is the
+only unknown. In a constrained mixture code, elastin and fibers contribute to the
+same internal nodal force $\tens{T}_{a} = \tens{T}_{a}^{e} + \tens{T}_{a}^{f}$,
+and Eq.~\ref{eq:9} is the balance $\tens{T}_{a} = \tens{F}_{a}$ that such a code
+already solves.
 
 \subsection{Adaptation of the AIM to constrained mixture models}\label{sec:aim}
 
-Equation~\ref{eq:9} describes the mixture in $\kappa_o$. Until the iteration has
-converged, the loaded mixture does not coincide with $\kappa_o$, so the forward
-solve also needs the fiber stress away from the homeostatic state. How the fibers
-respond there is a choice of the algorithm. Any fiber law that returns
-Eq.~\ref{eq:3} in $\kappa_o$ has the same solution $\tens{X}_{e}$, but the law
-decides whether the iteration can reach it.
+We kept the structure of the AIM and replaced its forward solve. The solver
+$\mathcal{S}$ of Eq.~\ref{eq:sellier} now loads the whole mixture instead of a
+single hyperelastic material (Algorithm~\ref{alg:aim}, Fig.~\ref{fig:1}C). Until
+the iteration has converged, the loaded mixture does not coincide with
+$\kappa_{o}$, so this solve also needs the fiber stress away from the homeostatic
+state. Any fiber law that returns Eq.~\ref{eq:3} in $\kappa_{o}$ leads to the same
+solution $\tens{X}^{e}$, but the law decides whether the iteration can reach it.
 
-\bmhead{Forward solve of the mixture}
+\bmhead{Fiber stress during the iteration}
 
-We kept the update of the AIM and the \textit{in vivo} traction $\tens{t}$ as the
-applied load, and replaced the forward solve $S$ by one of the whole mixture
-(Algorithm~\ref{alg:aim}). No constituent turns over during this solve, so the
-mixture responds as a hyperelastic solid. In every iteration $k$, the finite
-element model is built on the current estimate $\tens{X}^{k}$. The map from that
-estimate to the imaged geometry, $\tens{G}_{o} = \partial \tens{x} / \partial
-\tens{X}^{k}$, is evaluated at each integration point and held fixed during the
-solve. It provides the volume ratio $J_{o} = \det\tens{G}_{o}$ and the stretch
-$\left\|\tens{G}_{o}\,\tens{m}^{ef}\right\|$ of each fiber family in the imaged
-geometry, where the family should be at its deposition stretch $\lambda$. When
-the solve has deformed the mixture by $\tens{G} = \partial \tens{x}^{k} /
-\partial \tens{X}^{k}$, with $J = \det\tens{G}$, the elastic stretch of the
-family is therefore
+We let the fibers respond with the constitutive law they have in the G\&R model.
+To do so, each family needs a natural configuration. It follows from the
+requirement that the family is at its deposition stretch $\lambda_{h}^{f}$ once
+the mixture has reached the imaged geometry. The map from the current
+estimate to this geometry and its volume ratio are
+\begin{equation}\label{eq:maps}
+  \tens{G}_{o} = \frac{\partial \tens{x}}{\partial \tens{X}_{k}}, \qquad
+  J_{o} = \det\tens{G}_{o}.
+\end{equation}
 
+The line element of a family along $\tens{m}^{f}$ is stretched by
+$\left\|\tens{G}_{o}\,\tens{m}^{f}\right\|$ on the way to $\kappa_{o}$. Its elastic
+stretch there is $\lambda_{h}^{f}$ if it already has the stretch
+$\lambda_{h}^{f} / \left\|\tens{G}_{o}\,\tens{m}^{f}\right\|$ in the estimate
+$\tens{X}_{k}$. No constituent turns over during the solve, so this stretch is
+carried along. When the solve has deformed the mixture by
+$\tens{G} = \partial \tens{x}_{k} / \partial \tens{X}_{k}$, with the volume ratio
+$J = \det\tens{G}$, the elastic stretch of the family is
 \begin{equation}\label{eq:stretch}
-  \lambda^{ef} = \lambda\,
-  \frac{\left\|\tens{G}\,\tens{m}^{ef}\right\|}
-       {\left\|\tens{G}_{o}\,\tens{m}^{ef}\right\|},
+  \lambda^{f} = \lambda_{h}^{f}\,
+  \frac{\left\|\tens{G}\,\tens{m}^{f}\right\|}
+       {\left\|\tens{G}_{o}\,\tens{m}^{f}\right\|},
 \end{equation}
-
 and its contribution to the stress of the mixture is
-
 \begin{equation}\label{eq:forward}
-  \tsigma{}_{\mathrm{t}}^{ef} = \varphi_{ef}\,\frac{J_{o}}{J}\,
-  \sigma^{ef}\!\left(\lambda^{ef}\right)
-  \left(\tens{n}^{ef} \otimes \tens{n}^{ef}\right),
+  \tsigma{}_{\mathrm{t}}^{f} = \varphi^{f}\,\frac{J_{o}}{J}\,
+  \sigma^{f}\!\left(\lambda^{f}\right)
+  \left(\tens{n}^{f} \otimes \tens{n}^{f}\right),
   \qquad
-  \tens{n}^{ef} = \frac{\tens{G}\,\tens{m}^{ef}}
-  {\left\|\tens{G}\,\tens{m}^{ef}\right\|},
+  \tens{n}^{f} = \frac{\tens{G}\,\tens{m}^{f}}
+  {\left\|\tens{G}\,\tens{m}^{f}\right\|}.
 \end{equation}
 
-where $\sigma^{ef}$ is the stress response of the family (Eq.~\ref{eq:13}) and
-the factor $J_{o}/J$ its current volume fraction relative to the homeostatic one.
-During the solve, fibers and elastin thus both respond constitutively.
+The factor $J_{o}/J$ accounts for the mass of the family, which is constant during
+the solve while the volume is not.
 
-The fields $J_{o}$ and $\left\|\tens{G}_{o}\,\tens{m}^{ef}\right\|$ are rebuilt
-from the current estimate before each solve, from the nodal positions alone. The
-same holds for $\tens{m}^{ef}$ if the fiber directions are known in the imaged
-configuration, as they are for the cylinder: they are pulled back to each new
-estimate with $\tens{G}_{o}^{-1}$. Everything else the iteration needs is what a
-constrained mixture code already holds: the fiber architecture, the constitutive
-response and deposition stretch of each family, and one forward solve per
-iteration. Nothing is read from or written to the solver's internal variables
-during a solve. The only quantity passed between iterations is the nodal
-displacement field, so the method can be implemented as a loop around an existing
-G\&R code.
+\bmhead{Interface between the AIM and the G\&R code}
+
+The AIM runs outside the G\&R code and calls it once per iteration. Before each
+call it passes three items: the nodal positions $\tens{X}_{k}$, which become the
+coordinates of the mesh, and the fields $J_{o}$ and
+$\left\|\tens{G}_{o}\,\tens{m}^{f}\right\|$ at the integration points, of which
+the second sets the natural configuration of every family. Both fields follow from
+the nodal positions $\tens{X}_{k}$ and $\tens{x}$ and the interpolation functions
+(Eq.~\ref{eq:maps}). Fiber directions that are known \textit{in vivo} are passed
+as well, after they have been pulled back to the estimate, $\tens{m}^{f} \propto
+\tens{G}_{o}^{-1} \tens{n}^{f}$. This applies to the cylinder. The directions of
+the aorta and the heart were prescribed in the stress-free configuration and
+remained constant.
+
+Everything else is already part of the G\&R model and does not change between
+iterations: the mass fractions, the constitutive laws, the deposition stretches,
+the loads and the boundary conditions. The code returns the nodal positions
+$\tens{x}_{k}$. Stresses, stretches and other internal variables are neither read
+nor overwritten during a solve. The requirements on the code are therefore that
+its mesh coordinates can be replaced and that the prestretch of each family can be
+initialized as a field, which G\&R codes allow because every simulation starts
+from deposition stretches.
+
+After the last iteration, a G\&R simulation can be started from the same input. Its
+mesh is $\tens{X}^{e}$, its families carry the last fields $J_{o}$ and
+$\left\|\tens{G}_{o}\,\tens{m}^{f}\right\|$, and loading it returns the imaged
+geometry with every family at its deposition stretch. Only then is turnover
+switched on.
+
+\bmhead{Forward solve in one iteration}
+
+Each call of $\mathcal{S}$ is a static analysis of the mixture with turnover
+switched off. The mixture then responds as a hyperelastic solid with the elastin of
+Eq.~\ref{eq:elastinstress} and the fibers of Eq.~\ref{eq:forward}, and the solve
+amounts to the loading step with which a G\&R simulation begins, before any time
+has passed. It starts from the undeformed mesh $\tens{X}_{k}$ in every iteration
+and has no memory of the previous one.
+
+In the estimate $\tens{X}_{k}$, elastin is free of stress, but the families are
+not: each has the stretch $\lambda_{h}^{f} /
+\left\|\tens{G}_{o}\,\tens{m}^{f}\right\|$ and would deform the mesh before the
+pressure can balance it. We therefore applied the fiber stress and all loads
+together, scaled by one factor that increased from zero to one in $10$ load steps,
+which FEBio subdivided where Newton's method did not converge. Each load step was
+solved with a full Newton method, in which the pressure followed the deformed
+surface, until the relative norms of the residual and of the energy fell below
+$10^{-15}$ and $10^{-16}$. Only
+the state at the full load enters the AIM. All solves were performed in FEBio
+\cite{ref37}, to which we added the mixture as a material plugin.
+
+\bmhead{Update of the stress-free configuration}
+
+The Aitken update of Eq.~\ref{eq:aitken} applies a single step size to the whole
+mesh. It is efficient if the residual decays at a similar rate everywhere. On the
+aorta it does not, and the Aitken update alone stalled. We therefore mixed it over
+previous iterations by Anderson acceleration \cite{ref38}. It retains the last $q$
+changes of the residual and of the estimate as the columns of two matrices and looks
+for the combination $\bm{\upgamma}_{k}$ of residual changes that comes closest to the
+current residual:
+\begin{equation}\label{eq:anderson}
+\begin{gathered}
+  \Delta\tens{U} = \left[\tens{U}_{k} - \tens{U}_{k-1},\ \dots,\
+    \tens{U}_{k-q+1} - \tens{U}_{k-q}\right], \qquad
+  \Delta\tens{X} = \left[\tens{X}_{k} - \tens{X}_{k-1},\ \dots,\
+    \tens{X}_{k-q+1} - \tens{X}_{k-q}\right], \\
+  \bm{\upgamma}_{k} = \arg\min_{\bm{\upgamma}}
+    \left\|\tens{U}_{k} - \Delta\tens{U}\,\bm{\upgamma}\right\|, \qquad
+  \tens{X}_{k+1} = \tens{X}_{k} - \Delta\tens{X}\,\bm{\upgamma}_{k}
+    - \beta_{k}\left(\tens{U}_{k} - \Delta\tens{U}\,\bm{\upgamma}_{k}\right).
+\end{gathered}
+\end{equation}
+
+Here $\tens{U}_{k}$ and $\tens{X}_{k}$ are written as vectors of all nodal
+components. The term $\Delta\tens{X}\,\bm{\upgamma}_{k}$ is the correction that the
+previous iterations predict, so different parts of the mesh can take steps of
+different size. The last term applies the Aitken update to the part of the residual
+that they cannot explain. With $\beta_{k} = 1$, Eq.~\ref{eq:anderson} is the
+interface quasi-Newton method with a least-squares model of the inverse Jacobian
+(IQN-ILS) \cite{ref36}, which has also been used to couple fluid and G\&R solvers
+\cite{ref23}. Fewer than $q$ columns are used in the first $q - 1$ updates, and the
+first update, for which no changes are available yet, is Eq.~\ref{eq:sellier} with
+$\beta_{0} = 0.5$, a value within the range tested by Rausch et al.\ \cite{ref18},
+who found the number of iterations virtually independent of it. Two safeguards were
+added, neither of which touches the fixed point: $\beta_{k}$ was limited to the range
+from $0.05$ to $2$, and if $\mathcal{S}$ could not load an estimate, or if the
+estimate inverted an element, the last update was halved and the solve repeated, at
+most four times. We used $q = 15$ for all three geometries.
 
 \bmhead{Fixed point}
 
-At the fixed point of the iteration, $\tens{x}^{k} = \tens{x}$, so
-$\tens{G} = \tens{G}_{o}$, $J = J_{o}$ and $\lambda^{ef} = \lambda$ for every
-family. Equation~\ref{eq:forward} then returns the homeostatic stress
-$\sigma_{h}^{ef} = \sigma^{ef}(\lambda)$ and becomes Eq.~\ref{eq:3}. The
+At the fixed point of the iteration, $\tens{x}_{k} = \tens{x}$, so
+$\tens{G} = \tens{G}_{o}$, $J = J_{o}$ and $\lambda^{f} = \lambda_{h}^{f}$ for
+every family. Equation~\ref{eq:forward} then returns the homeostatic stress
+$\sigma_{h}^{f}$ and becomes Eq.~\ref{eq:3}. The
 converged configuration thus satisfies both conditions of
 Section~\ref{sec:mechanobio}: the mixture is in mechanical equilibrium, and every
-family that turns over carries exactly its homeostatic stress.
+family that turns over carries exactly its homeostatic stress. This does not
+depend on the update, which only determines the path to the fixed point.
 
 Each family could also be held at its homeostatic stress throughout the forward
-solve, with $\sigma_{h}^{ef}$ in place of $\sigma^{ef}(\lambda^{ef})$ in
+solve, with $\sigma_{h}^{f}$ in place of $\sigma^{f}(\lambda^{f})$ in
 Eq.~\ref{eq:forward}. The fixed point is the same. The fibers then do not stiffen
 when they are stretched, however, and elastin alone has to stabilize the
 pressurized wall. It cannot do so in the cylinder considered here
-(Section~\ref{sec:examples}), so we used Eq.~\ref{eq:forward} for all three
+(Section~\ref{sec:analytic}), so we used Eq.~\ref{eq:forward} for all three
 geometries.
 
 \bmhead{Convergence}
 
-The iterations were continued until the maximum residual displacement,
-$r_{k} = \max\left\|\tens{U}^{k}\right\|$, reached a numerical floor, i.e., until
-further iterations no longer reduced the residual. To detect this floor, the
-relative change in the residual between consecutive iterations was computed as
-$c_{k} = |r_{k} - r_{k-1}| / r_{k-1}$. The floor was considered reached when
-$c_{k}$ remained below a stagnation limit $\epsilon_{c} = 0.1$ for two consecutive
-iterations. The configuration of that iteration was taken as the stress-free
-configuration of elastin, $\tens{X}_{e}$.
+The iterations were continued until the residual $\left\|\tens{U}_{k}\right\|_{\infty}$
+reached a numerical floor, i.e., until
+further iterations no longer reduced it. To detect this floor, we computed
+the relative change of the residual between consecutive iterations,
+$\epsilon_{k} = \bigl|\left\|\tens{U}_{k}\right\|_{\infty} -
+\left\|\tens{U}_{k-1}\right\|_{\infty}\bigr| /
+\left\|\tens{U}_{k-1}\right\|_{\infty}$. The floor was considered reached when
+$\epsilon_{k}$ remained below $\epsilon_{\mathrm{tol}} = 0.1$ for two consecutive
+iterations. The estimate of that iteration was taken as the stress-free
+configuration of elastin, $\tens{X}^{e}$.
 
 We also measured how far each iterate is from mechanobiological equilibrium.
-Every $\tens{X}^{k}$ was loaded by $\tens{t}$ a second time, now with each
+Every $\tens{X}_{k}$ was loaded by $\tens{t}$ a second time, now with each
 family held at its homeostatic stress as described above. The nodes were first
-held at the solution of the forward problem for $\tens{X}^{k}$, and the forces
+held at the solution of the forward problem for $\tens{X}_{k}$, and the forces
 holding them were then released gradually, so that the mixture settles at the
 equilibrium nearest that solution. Its distance from the imaged geometry is the
-residual $\tens{U}_{\mathrm{G\&R}}$. For the aorta and the heart, this is where
-a G\&R simulation started from $\tens{X}^{k}$ would come to rest under constant
-loading. For the cylinder, the equilibrium is unstable: its radius decreases
-when the pressure is raised, and the cylinder loaded from its stress-free state
-comes to rest at another equilibrium, far from the imaged geometry. There,
-$\tens{U}_{\mathrm{G\&R}}$ only measures the distance to the unstable
+residual $\tens{U}_{\mathrm{G\&R}}$, of which we report the largest magnitude over
+all nodes, $\max\left\|\tens{U}_{\mathrm{G\&R}}\right\|$. For the aorta and the
+heart, this is where a G\&R simulation started from $\tens{X}_{k}$ would come to
+rest under constant loading. For the cylinder, the equilibrium is unstable
+(Section~\ref{sec:analytic}): its radius decreases when the pressure is raised,
+and the cylinder loaded from its stress-free state comes to rest at another
+equilibrium, with an inner radius of $0.17\unit{mm}$ instead of $0.647\unit{mm}$.
+There, $\tens{U}_{\mathrm{G\&R}}$ only measures the distance to the unstable
 equilibrium.
 
 \begin{algorithm}[h]
 \caption{Augmented iterative method, adapted from \cite{ref18} to determine
 the stress-free configuration of elastin at mechanobiological equilibrium.
-Lines~\ref{alg:map} and \ref{alg:solve} adapt it to the mixture.}
+Lines~\ref{alg:map} and \ref{alg:solve} adapt it to the mixture, and
+line~\ref{alg:update} mixes its Aitken update (Eq.~\ref{eq:aitken}) over previous
+iterations by Anderson acceleration.}
 \label{alg:aim}
 \begin{algorithmic}[1]
-  \State Initialize: $\tens{X}^{1} \leftarrow \tens{x}$ or another estimate;
-         $\beta$; $\epsilon_{c}$
-  \State set $k = 0$;\ \ converged $\leftarrow$ false
-  \While{not converged}
-    \State update counter, $k \leftarrow k+1$
-    \State\label{alg:map} update reference map, $\tens{G}_{o} \leftarrow \partial
-           \tens{x} / \partial \tens{X}^{k}$;
-           $J_{o} \leftarrow \det\tens{G}_{o}$
-    \State\label{alg:solve} solve $\tens{x}^{k} = S(\tens{X}^{k},
-           \tens{t})$ \Comment{mixture of Eq.~\ref{eq:forward}}
-    \State $\tens{U}^{k} = \tens{x}^{k} - \tens{x}$;
-           $r_{k} = \max\left\|\tens{U}^{k}\right\|$
-    \If{$k > 1$}
-      \State $c_{k} = |r_{k} - r_{k-1}| / r_{k-1}$
-      \State $\beta \leftarrow - \beta \dfrac{\tens{U}^{k-1} :
-             [\tens{U}^{k} - \tens{U}^{k-1}]}
-             {\left[\tens{U}^{k} - \tens{U}^{k-1}\right] :
-             [\tens{U}^{k} - \tens{U}^{k-1}]}$
+  \Require imaged geometry $\tens{x}$, traction $\tens{t}$, window $q$, initial
+           step $\beta_{0}$, limit $\epsilon_{\mathrm{tol}}$
+  \State initialize $\tens{X}_{0} \leftarrow \tens{x}$ or another estimate;\ \
+         $k \leftarrow 0$
+  \Loop
+    \State\label{alg:map} $\tens{G}_{o} \leftarrow \partial
+           \tens{x} / \partial \tens{X}_{k}$;\ \
+           $J_{o} \leftarrow \det\tens{G}_{o}$;\ \ pull back $\tens{n}^{f}$ if
+           given \textit{in vivo} \Comment{Eq.~\ref{eq:maps}}
+    \State\label{alg:solve} $\tens{x}_{k} \leftarrow \mathcal{S}(\tens{X}_{k},
+           \tens{t};\, J_{o}, \left\|\tens{G}_{o}\,\tens{m}^{f}\right\|)$
+           \Comment{G\&R code, Eqs.~\ref{eq:elastinstress} and \ref{eq:forward}}
+    \State $\tens{U}_{k} \leftarrow \tens{x}_{k} - \tens{x}$
+    \If{$k \ge 1$}
+      \State $\epsilon_{k} \leftarrow \bigl|\left\|\tens{U}_{k}\right\|_{\infty} -
+             \left\|\tens{U}_{k-1}\right\|_{\infty}\bigr| /
+             \left\|\tens{U}_{k-1}\right\|_{\infty}$
     \EndIf
-    \If{$k > 2$ \textbf{and} $c_{k-1} < \epsilon_{c}$ \textbf{and}
-        $c_{k} < \epsilon_{c}$}
-      \State converged $\leftarrow$ true
+    \If{$k \ge 2$ \textbf{and} $\epsilon_{k-1} < \epsilon_{\mathrm{tol}}$
+        \textbf{and} $\epsilon_{k} < \epsilon_{\mathrm{tol}}$}
+      \State \textbf{return} $\tens{X}^{e} \leftarrow \tens{X}_{k}$,\ \
+             $\tens{G}^{e} \leftarrow \partial\tens{x} / \partial\tens{X}^{e}$
+    \EndIf
+    \If{$k = 0$}
+      \State $\tens{X}_{1} \leftarrow \tens{X}_{0} - \beta_{0}\,\tens{U}_{0}$
+             \Comment{Eq.~\ref{eq:sellier}}
     \Else
-      \State $\tens{X}^{k+1} \leftarrow \tens{X}^{k} -
-             \beta \tens{U}^{k}$
+      \State $\beta_{k} \leftarrow$ Aitken value, limited to $[0.05, 2]$
+             \Comment{Eq.~\ref{eq:aitken}}
+      \State\label{alg:update} $\tens{X}_{k+1} \leftarrow$ Anderson update with the
+             last $\min(k, q)$ changes \Comment{Eq.~\ref{eq:anderson}}
     \EndIf
-  \EndWhile
-  \State $\tens{X}_{e} = \tens{X}^{k}$
-  \State $\tens{G}_{e} = \frac{\partial \tens{x}}{\partial
-         \tens{X}_{e}}$
+    \State $k \leftarrow k + 1$
+  \EndLoop
 \end{algorithmic}
 \end{algorithm}
 
@@ -552,45 +669,36 @@ and analytical solutions exist. The second was a patient-specific human aorta, t
 demonstrate the applicability of the method to complex geometries. The third was
 a four-chamber human heart, to show that the method is not restricted to
 vessels. The material parameters of all three are listed in
-Table~\ref{tab:params}.
-
-The initial step size was set
-to $\beta = 0.5$, which lies within the range of initial values tested by Rausch
-et al.\ \cite{ref18}. They showed that the number of iterations required by the
-AIM is virtually independent of this initial value. We therefore used the same
-initial value for all three geometries. Two safeguards were added to the Aitken
-update, neither of which touches the fixed point: $\beta$ was clipped to
-$[0.05, 2]$, and a trial configuration the solver
-could not load was recovered by halving the step and solving again. The Aitken
-update applies a single step size to the whole mesh. On the aorta this alone
-stalled, so the update was additionally mixed over previous iterates by Anderson
-acceleration on the residual vectors, using up to the last fifteen iterates.
+Table~\ref{tab:params}. All three were run with the forward solve and the update
+described above, with the same tolerances and window.
 
 \bmhead{Mouse aorta}
 
 The vessel was the descending thoracic aorta of the mouse, with the geometry and
-the parameters of Latorre and Humphrey \cite{ref07}. It was modeled as a cylinder
-with an \textit{in vivo} inner radius of $r_{ivo} = 0.647\unit{mm}$ and a wall
-thickness of $h_{ivo} = 0.040\unit{mm}$. Because its state does not vary along
-the axis, a segment of $l_{ivo} = 1\unit{mm}$ was sufficient. The wall consisted of
-elastin, circumferential smooth muscle and four collagen families, of which one
-was circumferential, one axial and two diagonal, at $\pm 29.9^{\circ}$ to the
-axial direction \textit{in vivo}. One end of the segment was held in the axial direction. The other
-end was kept planar, its nodes constrained to a common axial displacement, and
-carried the axial force $f$ that tethers the vessel \textit{in vivo}, applied as a
-force of constant magnitude and direction. A free end would deform under the
-force and disturb the state along the whole segment. The pressure
-$P_{cyl} = 13.91\unit{kPa}$ ($104.4\unit{mmHg}$) and the force
-$f = 41.87\unit{mN}$ follow from the published prestretch of elastin, as
-described below.
+the parameters of Latorre and Humphrey \cite{ref13} (Table~\ref{tab:params}), which
+we also used in \cite{ref23}. It was modeled as a cylinder
+with an \textit{in vivo} inner radius of $r_{\mathrm{in}} = 0.647\unit{mm}$ and a wall
+thickness of $h = 0.040\unit{mm}$. Because its state does not vary along
+the axis, a segment of \textit{in vivo} length $l = 1\unit{mm}$ was sufficient. The
+wall consisted of elastin, circumferential smooth muscle and four collagen
+families, of which one was circumferential, one axial and two diagonal, at
+$\pm 29.9^{\circ}$ to the axial direction \textit{in vivo}. One end of the segment
+was held in the axial direction. The other end was kept planar, its nodes
+constrained to a common axial displacement, and carried the axial force $F$ that
+tethers the vessel \textit{in vivo}, applied as a force of constant magnitude and
+direction. A free end would deform under the force and disturb the state along the
+whole segment. The pressure $P = 13.91\unit{kPa}$ ($104.4\unit{mmHg}$) and the
+force $F = 41.87\unit{mN}$ follow from the published prestretch of elastin
+(Section~\ref{sec:analytic}).
 
-The mesh was refined in all three directions together, with $n_{r} = 3$, $4$,
-$6$, $8$ and $12$ eight-node hexahedral elements through the wall, $16\,n_{r}$
-around the circumference and about $\frac{8}{3}\,n_{r}$ along the axis. This gave
-between $1152$ and $73728$ elements. The iteration was started from the
-thin-wall solution below instead of from the imaged geometry. The elastin of this
+The mesh was refined in all three directions together, with $n_{r}$ eight-node
+hexahedral elements through the wall, $16\,n_{r}$ around the circumference and about
+$\frac{8}{3}\,n_{r}$ along the axis. We used $n_{r} = 3$, $4$, $6$ and $8$, which gave
+between $1152$ and $21504$ elements. Figures~\ref{fig:3} to \ref{fig:6} show
+$n_{r} = 6$. The iteration was started from the thin-wall solution
+(Section~\ref{sec:analytic}) instead of from the imaged geometry. The elastin of this
 vessel is stretched to almost twice its unloaded circumference, so the imaged
-geometry is a poor first estimate of $\tens{X}_{e}$.
+geometry is a poor first estimate of $\tens{X}^{e}$.
 
 \bmhead{Human aorta}
 
@@ -600,20 +708,25 @@ lumen surface only. We remeshed this surface with uniform triangles of
 $1.4\unit{mm}$ edge length and extruded a wall outwards from it in two layers
 at a local thickness of $10\%$ of the local radius, giving $48782$ six-node
 wedge elements and $36843$ nodes. The wall consisted of
-elastin ($\varphi_{e} = 0.60$) and two families of embedded fibers
-($\varphi_{ef} = 0.20$ each), oriented at $\pm 30^{\circ}$ with respect to
-the axial direction in the stress-free configuration, in line with the diagonal
-fiber families used for aortic tissue \cite{ref27,ref28}. The wall was loaded by
-a pressure of $P_{human} = 130\unit{mmHg}$ \cite{ref26}. All nodes on the inlet, outlet and branch-end
-surfaces were fixed in all directions. The adventitia carried a Robin
-condition $\tens{t} = -k\,\tens{u}$ along the surface normal, with
-$k = 1\unit{kPa/mm}$, standing for the tissue surrounding the vessel
-\cite{ref31,ref32}. Without it, the only support for a long unclamped span
-such as the descending aorta is the fixed ring at each end, and its soft
-bending modes are unrestrained.
+elastin ($\varphi^{e} = 0.60$) and two families of embedded fibers
+($\varphi^{f} = 0.20$ each), oriented at $\pm 30^{\circ}$ to the circumferential
+direction in the stress-free configuration, in line with the diagonal fiber families
+fitted to the human ascending aorta \cite{ref27,ref28}. The ratio of elastin to
+fibers lies within the range measured for elastin and collagen in the human thoracic
+aorta \cite{ref39}. The wall was loaded by
+a pressure of $130\unit{mmHg}$ \cite{ref26}. All nodes on the inlet, outlet and
+branch-end surfaces were fixed in all directions. The adventitia carried the
+traction of an elastic support, $\tens{t} = -k_{s} \left(\tens{u} \cdot
+\bm{\upnu}\right) \bm{\upnu}$, with the stiffness $k_{s} = 1\unit{kPa/mm}$, which
+represents the tissue surrounding the vessel \cite{ref31,ref32}. Without it, the
+only support for a long unclamped span such as the descending aorta is the fixed
+ring at each end, and its soft bending modes are unrestrained.
 
 \bmhead{Four-chamber heart}
 
+%% PENDING: 117242 is materials 1-4, which take in the great vessels (3, 4); the
+%% remainder, material 5, is an epicardial layer, not the vessels
+%% (HeartMesh.GREAT_VESSELS in src/prestress/heart.py).
 The four-chamber heart of Pfaller et al.\ \cite{ref33} was discretized into
 $167232$ ten-node tetrahedral elements, of which $117242$ are myocardium and
 the remainder the great vessels. The tissue was modeled as a constrained
@@ -621,24 +734,26 @@ mixture with the constituents of Gebauer et al.\ \cite{ref08}: elastin, one
 myocyte family along the local fiber direction, and four collagen families lying
 in the plane of the myocytes at $0$, $90$ and $\pm 45^{\circ}$ to the fiber
 direction. The fiber and sheet directions were taken from the mesh. The great
-vessels were given the same mixture and were held by stiff springs of
-$1000\unit{kPa/mm}$. All four
+vessels were given the same mixture and were held by springs of
+$1000\unit{kPa/mm}$ in all directions. All four
 chambers were pressurized to their diastatic values, $8$ and $6\unit{mmHg}$
 for the left and right ventricle and $6$ and $4\unit{mmHg}$ for the left and
-right atrium, and the epicardium carried the same Robin condition as the
-aortic adventitia with $k = 2\unit{kPa/mm}$, standing for the pericardium
+right atrium. The epicardium carried the same elastic support as the
+aortic adventitia with $k_{s} = 2\unit{kPa/mm}$, which represents the pericardium
 \cite{ref33}.
 
 Gebauer et al.\ \cite{ref08} adopted the mass fractions and deposition stretches
 of an arterial model and assigned them to a left ventricle at a systolic pressure
 of $120\unit{mmHg}$. The heart considered here was imaged at diastasis. With
 their values its fibers would carry a total stress
-$\sum_{ef} \varphi_{ef}\,\sigma_{h}^{ef}$ of $24.7\unit{kPa}$, about eleven times
+$\sum_{f} \varphi^{f}\,\sigma_{h}^{f}$ of $24.7\unit{kPa}$, about eleven times
 the end-diastolic myofiber stress of $2.21 \pm 0.58\unit{kPa}$ estimated for
 normal human left ventricles \cite{ref34}. We therefore kept the parameters
-$c_{1}$ and $c_{2}$ of their fiber families and the stiffness
-$\varphi_{e}\,c_{e}$ of their elastin, and changed the mass fractions and
-deposition stretches to the values in Table~\ref{tab:params}. The total fiber
+$c_{1}^{f}$ and $c_{2}^{f}$ of their fiber families and the stiffness
+$\varphi^{e}\,c^{e}$ of their elastin, and changed the mass fractions and
+deposition stretches to the values in Table~\ref{tab:params}. Myocytes take
+$70\%$ of the volume of the myocardium \cite{ref40}, and collagen less than $3\%$ in a
+normal left ventricle \cite{ref41}. The total fiber
 stress is then $2.16\unit{kPa}$. The myocytes carry two thirds of it, in line
 with the observation that titin, and not collagen, determines the passive tension
 of cardiac muscle at short sarcomere lengths \cite{ref35}. These values are an
@@ -646,222 +761,246 @@ estimate for this loading state and were not calibrated against measurements.
 
 \bmhead{Constitutive behavior}
 
-The strain energy functions of the embedded fibers and of elastin were given by
-\cite{ref13,ref26},
-
+The strain energy density of a fiber family, per unit volume of the family, and
+the contribution of elastin to the strain energy density of the mixture were
+\cite{ref13,ref26}
 \begin{equation}\label{eq:10}
-  \psi^{ef} = \frac{c_{1}}{4c_{2}}
-  \left(\exp\left(c_{2}\left(\tens{C}_{ef} : \tens{m} \otimes
-  \tens{m} - 1\right)^{2}\right) - 1\right),
+  \psi^{f} = \frac{c_{1}^{f}}{4c_{2}^{f}}
+  \left\{\exp\left(c_{2}^{f}\left[(\lambda^{f})^{2} - 1\right]^{2}\right)
+  - 1\right\},
 \end{equation}
 \begin{equation}\label{eq:11}
-  \psi^{e} = \varphi_{e} c_{e} \left(\overline{I}_{1,e} - 3\right)
-  + \frac{1}{2} K (\ln J_{e})^{2},
+  \psi^{e} = \varphi^{e} c^{e} \left(\overline{I}_{1}^{\,e} - 3\right)
+  + \frac{K}{2} \left(\ln J^{e}\right)^{2}.
 \end{equation}
 
-where $\tens{C}_{ef}$ is the elastic right Cauchy--Green tensor of
-embedded fibers, $\tens{m}$ the orientation of the fibers, $J_{e}$ the
-determinant of the deformation gradient of elastin $=
-\det\left(\tens{G}_{e}\right)$, and $\overline{I}_{1,e}$ the
-first invariant of the isochoric right Cauchy--Green tensor of elastin ($=
-J_{e}^{-2/3} \tens{C}_{e} : \tens{I}$; $\tens{I}$ is the
-second order identity tensor). The energy $\psi^{ef}$ is that of the fiber family
-itself, and its mass fraction enters through Eqs.~\ref{eq:3} and
-\ref{eq:forward}; $\psi^{e}$ is the contribution of elastin to the mixture. The parameters $c_{1}$ and $c_{2}$ are the
-stiffness-like and nonlinearity parameters of embedded fibers, $c_{e}$ is the
-stiffness of elastin, which contributes a shear modulus of
-$2\,\varphi_{e}\,c_{e}$ to the mixture, and $K$ is a bulk-modulus-like penalty
-parameter that enforces near-incompressibility. In $\kappa_o$ (\textit{cf}.\
-Figure~\ref{fig:1}), the elastic deformation of embedded fibers is given by its
-deposition stretch tensor, $\tens{G}_{ef} = \lambda\,(\tens{m}
-\otimes \tens{m}) + (\tens{I} - \tens{m} \otimes
-\tens{m})$ \cite{ref08}, with $\lambda$ the deposition stretch of the
-fiber, such that $\tens{C}_{ef} = \tens{G}_{ef}^{T} \cdot
-\tens{G}_{ef}$ and $\tens{C}_{ef} : \tens{m} \otimes \tens{m} = \lambda^{2}$.
-Away from $\kappa_o$, the current elastic stretch $\lambda^{ef}$ of
-Eq.~\ref{eq:stretch} takes the place of $\lambda$. The Cauchy stress of a family
-along its own direction is thus
+Here $c_{1}^{f}$ is the stiffness and $c_{2}^{f}$ the nonlinearity parameter of
+the family, and $\lambda^{f}$ its elastic stretch (Eq.~\ref{eq:stretch}). The
+stiffness $c^{e}$ of elastin contributes the shear modulus
+$\mu = 2\,\varphi^{e}\,c^{e}$ to the mixture. The first invariant of the isochoric
+part of $\tens{C}^{e}$ is $\overline{I}_{1}^{\,e} = (J^{e})^{-2/3}\,\mathrm{tr}\,
+\tens{C}^{e}$, where $\mathrm{tr}$ is the trace, and $K$ is a penalty parameter with the role of a bulk modulus that
+keeps the mixture nearly incompressible. Equations~\ref{eq:elastinstress} and
+\ref{eq:11} describe elastin \textit{in vivo}. In the forward solve, where the
+mixture is still away from $\kappa_{o}$, $\tens{G}$ and $J$ take the place of
+$\tens{G}^{e}$ and $J^{e}$.
 
+Equation~\ref{eq:10} gives the Cauchy stress of a family along its own direction,
 \begin{equation}\label{eq:13}
-  \sigma^{ef}(\lambda^{ef}) = 2\,(\lambda^{ef})^{2}\,
-  \frac{\partial \psi^{ef}}{\partial (\lambda^{ef})^{2}}
-  = c_{1}\,(\lambda^{ef})^{2}\left[(\lambda^{ef})^{2} - 1\right]
-  \exp\!\left(c_{2}\left[(\lambda^{ef})^{2} - 1\right]^{2}\right),
+  \sigma^{f}(\lambda^{f}) = \lambda^{f}\,
+  \frac{\partial \psi^{f}}{\partial \lambda^{f}}
+  = c_{1}^{f}\,(\lambda^{f})^{2}\left[(\lambda^{f})^{2} - 1\right]
+  \exp\left(c_{2}^{f}\left[(\lambda^{f})^{2} - 1\right]^{2}\right),
 \end{equation}
-
-and its homeostatic stress is $\sigma_{h}^{ef} = \sigma^{ef}(\lambda)$.
-
-In the finite element model, the volumetric and the deviatoric response are
-uncoupled: the deviatoric parts of the elastin and fiber stresses are combined
-with the pressure $K \ln J / J$.
+and $\sigma_{h}^{f} = \sigma^{f}(\lambda_{h}^{f})$ is its homeostatic stress.
+The finite element model separates the stress into a deviatoric and a volumetric
+part,
+\begin{equation}\label{eq:split}
+  \tsigma{} = \mathrm{dev}\left(\tsigma{}_{\mathrm{t}}^{e}
+  + \sum_{f} \tsigma{}_{\mathrm{t}}^{f}\right)
+  + K\,\frac{\ln J}{J}\,\tens{I},
+\end{equation}
+where $\mathrm{dev}(\cdot)$ is the deviatoric part of a tensor and $\tens{I}$ the
+identity tensor. The mean stress of the mixture thus comes from
+the penalty term alone. This has no effect on the solution in the incompressible
+limit, in which the mean stress follows from equilibrium.
 
 \begin{table}[h]
-  \caption{Material parameters of the three examples. The stiffness is $c_{e}$
-  (Eq.~\ref{eq:11}) for elastin and $c_{1}$ (Eq.~\ref{eq:10}) for the fiber
-  families, $\lambda$ is the deposition stretch and $\sigma_{h}^{ef}$ the
-  homeostatic stress that follows from Eq.~\ref{eq:13}. Where several families
-  share a row, $\varphi$ is their sum. Angles are measured from the axial
-  direction in the vessels and from the myocyte direction in the heart. The bulk modulus was $K = 1000\,c_{e}$ for the two
-  vessels and $K = 150\unit{kPa}$ for the heart. Sources: cylinder \cite{ref07},
-  whose elastin shear modulus of $89.71\unit{kPa}$ equals $2\,c_{e}$ here; human
-  aorta, $c_{e}$ \cite{ref26}, $c_{1}$ and $c_{2}$ \cite{ref13}, $\lambda$
-  \cite{ref29}; heart, adapted from \cite{ref08} as described in the text}
+  \caption{Material parameters of the three examples. The stiffness is $c^{e}$
+  (Eq.~\ref{eq:11}) for elastin and $c_{1}^{f}$ (Eq.~\ref{eq:10}) for the fiber
+  families, $\lambda_{h}^{f}$ is the deposition stretch and $\sigma_{h}^{f}$ the
+  homeostatic stress that follows from it with Eq.~\ref{eq:13}. Where several
+  families share a row, the mass fraction $\varphi^{\alpha}$ is their sum. Angles are
+  measured from the axial direction in the vessels, \textit{in vivo} for the mouse
+  aorta and in the stress-free configuration for the human aorta, and from the
+  myocyte direction in the heart. The $\pm 60^{\circ}$ of the human aorta are the
+  $\pm 30^{\circ}$ from the circumferential direction that \cite{ref27,ref28} report.
+  The reference behind a value is its source; values
+  without one were chosen here (Section~\ref{sec:examples}). The mouse aorta is
+  the complete published set, with its \textit{in vivo} inner radius
+  $r_{\mathrm{in}}$, thickness $h$, length $l$ and pressure $P$; our models used a
+  segment of $l = 1\unit{mm}$ and the pressure of $13.91\unit{kPa}$ that reproduces
+  the published prestretch of elastin (Section~\ref{sec:analytic}). Its $c^{e}$ is
+  half the published shear modulus of elastin, $89.71\unit{kPa}$, and its collagen
+  fractions are the published fraction of all collagen, $0.33$, times the published
+  share of each family. The fractions of the human aorta divide its wall between
+  elastin and collagen in the ratio $60{:}40$, within the range from $65{:}35$ to
+  $50{:}50$ measured in the media of the human descending thoracic aorta from the
+  youngest to the oldest donors \cite{ref39}. In the heart, elastin takes the
+  remainder of the mixture. For the heart, $c_{1}^{f} = 2\rho\,a^{f}$ and
+  $\varphi^{e} c^{e} = \rho\,\xi^{e} a^{e}$, with the constants $a$ and mass fractions
+  $\xi$ that \cite{ref08} give per unit mass and $\rho = 1050\unit{kg/m^{3}}$. The
+  penalty parameter was $K = 1000\,c^{e}$ for the two vessels and
+  $K = 150\unit{kPa}$ for the heart.}
   \label{tab:params}
   \small
+  \newcommand{\src}[1]{\,\cite{#1}}
   \begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}llccccc@{}}
     \toprule
-    Constituent & Direction & $\varphi$ & $c_{e}$ or $c_{1}$ [kPa] & $c_{2}$
-      & $\lambda$ & $\sigma_{h}^{ef}$ [kPa] \\
+    Constituent & Direction & $\varphi^{\alpha}$ & $c^{e}$ or $c_{1}^{f}$ [kPa]
+      & $c_{2}^{f}$ & $\lambda_{h}^{f}$ & $\sigma_{h}^{f}$ [kPa] \\
     \midrule
-    \multicolumn{7}{@{}l}{\textit{Cylinder (mouse aorta)}} \\
-    Elastin       & isotropic          & $0.34$  & $44.86$ &        &        &         \\
-    Smooth muscle & $90^{\circ}$       & $0.33$  & $261.4$ & $0.24$ & $1.20$ & $173.5$ \\
-    Collagen      & $90^{\circ}$       & $0.018$ & $234.9$ & $4.08$ & $1.25$ & $750.7$ \\
-    Collagen      & $0^{\circ}$        & $0.022$ & $234.9$ & $4.08$ & $1.25$ & $750.7$ \\
-    Collagen      & $\pm 29.9^{\circ}$ & $0.289$ & $234.9$ & $4.08$ & $1.25$ & $750.7$ \\
+    \multicolumn{7}{@{}l}{\textit{Mouse aorta}: $r_{\mathrm{in}} = 0.647\unit{mm}$,
+      $h = 0.040\unit{mm}$, $l = 15\unit{mm}$, $P = 13.98\unit{kPa}$
+      ($104.9\unit{mmHg}$)\src{ref13}} \\
+    Elastin       & isotropic                      & $0.34$\src{ref13}  & $44.86$\src{ref13} &                    &                    &         \\
+    Smooth muscle & $90^{\circ}$\src{ref13}        & $0.33$\src{ref13}  & $261.4$\src{ref13} & $0.24$\src{ref13}  & $1.20$\src{ref13}  & $173.5$ \\
+    Collagen      & $90^{\circ}$\src{ref13}        & $0.018$\src{ref13} & $234.9$\src{ref13} & $4.08$\src{ref13}  & $1.25$\src{ref13}  & $750.7$ \\
+    Collagen      & $0^{\circ}$\src{ref13}         & $0.022$\src{ref13} & $234.9$\src{ref13} & $4.08$\src{ref13}  & $1.25$\src{ref13}  & $750.7$ \\
+    Collagen      & $\pm 29.9^{\circ}$\src{ref13}  & $0.289$\src{ref13} & $234.9$\src{ref13} & $4.08$\src{ref13}  & $1.25$\src{ref13}  & $750.7$ \\
     \midrule
-    \multicolumn{7}{@{}l}{\textit{Human aorta}} \\
-    Elastin       & isotropic          & $0.60$  & $1000$  &        &        &         \\
-    Fibers        & $\pm 30^{\circ}$   & $0.40$  & $235$   & $4.08$ & $1.10$ & $71.5$  \\
+    \multicolumn{7}{@{}l}{\textit{Human aorta}: $P = 130\unit{mmHg}$\src{ref26}} \\
+    Elastin       & isotropic                      & $0.60$\src{ref39} & $1000$\src{ref26}  &                    &                    &         \\
+    Fibers        & $\pm 60^{\circ}$\src{ref27,ref28} & $0.40$\src{ref39} & $235$\src{ref13}   & $4.08$\src{ref13}  & $1.10$\src{ref29}  & $71.5$  \\
     \midrule
-    \multicolumn{7}{@{}l}{\textit{Heart}} \\
-    Elastin       & isotropic          & $0.27$  & $84.0$  &        &        &         \\
-    Myocytes      & $0^{\circ}$        & $0.70$  & $15.96$ & $11.4$ & $1.05$ & $2.03$  \\
-    Collagen      & $0^{\circ}$, $90^{\circ}$, $\pm 45^{\circ}$
-                                       & $0.03$  & $1192.8$ & $11.2$ & $1.01$ & $24.6$ \\
+    \multicolumn{7}{@{}l}{\textit{Heart}: $P = 8$, $6$, $6$ and $4\unit{mmHg}$ in the left and
+      right ventricle and the left and right atrium} \\
+    Elastin       & isotropic                      & $0.27$             & $84.0$\src{ref08}  &                    &                    &         \\
+    Myocytes      & $0^{\circ}$\src{ref08}         & $0.70$\src{ref40} & $15.96$\src{ref08} & $11.4$\src{ref08}  & $1.05$             & $2.03$  \\
+    Collagen      & $0^{\circ}$, $90^{\circ}$, $\pm 45^{\circ}$\src{ref08}
+                                                   & $0.03$\src{ref41} & $1192.8$\src{ref08} & $11.2$\src{ref08} & $1.01$             & $24.6$  \\
     \bottomrule
   \end{tabular*}
 \end{table}
 
-\bmhead{Analytical solutions for the cylinder}
+\subsection{Analytical solutions for the cylinder}\label{sec:analytic}
 
-In both analytical solutions, the \textit{in vivo} geometry, the loads and the
-fiber stresses are known, and the stress-free dimensions of elastin are sought.
-\textit{In vivo}, each fiber family carries its homeostatic stress at an angle
-$\alpha_{ef}$ to the axial direction. The fiber stress is therefore uniform
-through the wall, with the circumferential and axial components
+For the cylinder, the stress-free state of elastin also follows without finite
+elements from the \textit{in vivo} geometry, the loads and the fiber stresses.
+Appendix~\ref{app:cylinder} derives the two solutions we used. Lowercase letters
+denote \textit{in vivo} dimensions and uppercase letters the corresponding
+stress-free ones: the inner radii $r_{\mathrm{in}}$ and $R_{\mathrm{in}}$, the
+thicknesses $h$ and $H$ and the lengths $l$ and $L$. A material point at the radius
+$r$ \textit{in vivo} lies at the radius $R$ when elastin is free of stress, so the
+circumferential and axial prestretches of elastin are
+$\lambda_{\theta}^{e} = r/R$ and $\lambda_{z}^{e} = l/L$.
 
-\begin{equation}\label{eq:12}
-  S_{\theta} = \sum_{ef} \varphi_{ef}\,\sigma_{h}^{ef} \sin^{2}\alpha_{ef},
-  \qquad
-  S_{z} = \sum_{ef} \varphi_{ef}\,\sigma_{h}^{ef} \cos^{2}\alpha_{ef},
-\end{equation}
+The thin-wall solution of Latorre and Humphrey \cite{ref13} assigns one stretch to
+the whole wall. They report $\lambda_{\theta}^{e} = 1.90$ and
+$\lambda_{z}^{e} = 1.62$ for this vessel \cite{ref13}, but not the axial force. We
+inserted these prestretches into the thin-wall equations to obtain the loads
+$P = 13.91\unit{kPa}$ and $F = 41.87\unit{mN}$, which we applied in all models of
+the cylinder.
 
-which are $125.1$ and $179.9\unit{kPa}$ for this vessel. Elastin has the shear
-modulus $\mu = 2\,\varphi_{e}\,c_{e} = 30.5\unit{kPa}$ and the prestretches
-$\lambda_{\theta}^{e} = r/R$, $\lambda_{r}^{e} = \dd r/\dd R$ and
-$\lambda_{z}^{e} = l_{ivo}/L_{o}$, where $R$ is the radius in the stress-free
-configuration that belongs to the \textit{in vivo} radius $r$, and $L_{o}$ the
-stress-free length. For an incompressible wall, the stress differences are
-
-\begin{equation}\label{eq:diff}
-\begin{aligned}
-  \sigma_{\theta\theta} - \sigma_{rr} &= \mu\left[(\lambda_{\theta}^{e})^{2}
-    - (\lambda_{r}^{e})^{2}\right] + S_{\theta}, \\
-  \sigma_{zz} - \sigma_{rr} &= \mu\left[(\lambda_{z}^{e})^{2}
-    - (\lambda_{r}^{e})^{2}\right] + S_{z}.
-\end{aligned}
-\end{equation}
-
-\textit{Thin wall.} Latorre and Humphrey \cite{ref13} used a single stretch for
-the whole wall and replaced the radial stress by its mean value, so that
-
-\begin{equation}\label{eq:thin}
-  \sigma_{rr} = -\frac{P_{cyl}}{2}, \qquad
-  \sigma_{\theta\theta} = \frac{P_{cyl}\,r_{ivo}}{h_{ivo}}, \qquad
-  \sigma_{zz} = \frac{f}{\pi h_{ivo}\left(2 r_{ivo} + h_{ivo}\right)}.
-\end{equation}
-
-Inserting Eq.~\ref{eq:thin} into Eq.~\ref{eq:diff} and requiring
-$\lambda_{r}^{e} \lambda_{\theta}^{e} \lambda_{z}^{e} = 1$ leaves one cubic
-equation for $x = (\lambda_{r}^{e})^{2}$:
-
-\begin{equation}\label{eq:14}
-\begin{gathered}
-  x\,(x + A)\,(x + B) = 1, \\
-  A = \frac{1}{\mu}\left[P_{cyl}\left(\frac{r_{ivo}}{h_{ivo}}
-      + \frac{1}{2}\right) - S_{\theta}\right], \qquad
-  B = \frac{1}{\mu}\left[\frac{f}{\pi h_{ivo}\left(2 r_{ivo}
-      + h_{ivo}\right)} + \frac{P_{cyl}}{2} - S_{z}\right],
-\end{gathered}
-\end{equation}
-
-with $(\lambda_{\theta}^{e})^{2} = x + A$ and $(\lambda_{z}^{e})^{2} = x + B$.
-Exactly one root makes all three squared stretches positive, because their
-product then increases from $0$ to $\infty$ with $x$. Latorre and Humphrey report
-the prestretches $\lambda_{\theta}^{e} = 1.90$ and $\lambda_{z}^{e} = 1.62$, but
-not the axial force. We therefore used Eqs.~\ref{eq:diff} and \ref{eq:thin} with
-these prestretches to obtain the loads $P_{cyl} = 13.91\unit{kPa}$ and
-$f = 41.87\unit{mN}$, and applied them in all models of the cylinder. The pressure
-is within $0.5\%$ of the $13.98\unit{kPa}$ ($104.9\unit{mmHg}$) that they
-give for this vessel \cite{ref13}.
-
-\textit{Thick wall.} This wall is thin \textit{in vivo}, with
-$h_{ivo}/r_{ivo} = 0.06$, but not when it is unloaded, where it is about $0.12\unit{mm}$
-thick at an inner radius of $0.29\unit{mm}$. The prestretch therefore varies through the
-wall, which a thin-walled solution cannot represent. As the reference for the finite element
-results, we resolved the radius and used the same bulk modulus $K$ as in the finite element
-model. With $J = \lambda_{r}^{e} \lambda_{\theta}^{e} \lambda_{z}^{e}$, the state of the wall is
-given by
-
-\begin{equation}\label{eq:thick}
-\begin{gathered}
-  \frac{\dd R}{\dd r} = \frac{\lambda_{\theta}^{e} \lambda_{z}^{e}}{J}, \qquad
-  \frac{\dd \sigma_{rr}}{\dd r} = \frac{1}{r}\left\{\mu J^{-5/3}
-    \left[(\lambda_{\theta}^{e})^{2} - (\lambda_{r}^{e})^{2}\right]
-    + S_{\theta}\right\}, \\
-  K\,\frac{\ln J}{J} = \sigma_{rr} - \frac{\mu J^{-5/3}}{3}
-    \left[2 (\lambda_{r}^{e})^{2} - (\lambda_{\theta}^{e})^{2}
-    - (\lambda_{z}^{e})^{2}\right] + \frac{S_{\theta} + S_{z}}{3}.
-\end{gathered}
-\end{equation}
-
-The two differential equations were integrated from
-$\sigma_{rr}(r_{ivo}) = -P_{cyl}$ outwards. The stress-free inner radius
-$R(r_{ivo})$ and the axial prestretch $\lambda_{z}^{e}$, which is uniform, were chosen such that
-$\sigma_{rr}(r_{ivo} + h_{ivo}) = 0$ and the axial stress integrates to $f$.
-
-The solution provides the exact stress-free positions $\tens{X}_{e}$ and the exact
-$\tens{G}_{e}$. We measured the error of the finite element results
-$\tens{X}_{e}^{h}$ and $\tens{G}_{e}^{h}$ relative to the prestress itself,
-
+The thick-wall solution resolves the wall thickness. The wall is thin
+\textit{in vivo}, with $h/r_{\mathrm{in}} = 0.06$, but its unloaded thickness is three
+times larger, so the prestretch varies through it. We solved the thick wall with
+the penalty parameter $K$ of the finite element model, which makes it the solution
+the finite element model should approach as the mesh is refined. It provides the
+exact stress-free positions $\tens{X}^{e}$ and the exact prestretch $\tens{G}^{e}$ at
+every point of the wall. We measured the error of the finite element results
+$\tens{X}^{e}_{\mathrm{FE}}$ and $\tens{G}^{e}_{\mathrm{FE}}$ in the $L^{2}$ norm,
+relative to the prestress itself,
 \begin{equation}\label{eq:error}
-  e_{X} = \frac{\left\|\tens{X}_{e}^{h} - \tens{X}_{e}\right\|_{L^{2}}}
-               {\left\|\tens{x} - \tens{X}_{e}\right\|_{L^{2}}},
+  \mathcal{E}_{X} = \frac{\left\|\tens{X}^{e}_{\mathrm{FE}}
+      - \tens{X}^{e}\right\|_{L^{2}}}
+    {\left\|\tens{x} - \tens{X}^{e}\right\|_{L^{2}}},
   \qquad
-  e_{G} = \frac{\left\|\tens{G}_{e}^{h} - \tens{G}_{e}\right\|_{L^{2}}}
-               {\left\|\tens{G}_{e} - \tens{I}\right\|_{L^{2}}},
+  \mathcal{E}_{G} = \frac{\left\|\tens{G}^{e}_{\mathrm{FE}}
+      - \tens{G}^{e}\right\|_{L^{2}}}
+    {\left\|\tens{G}^{e} - \tens{I}\right\|_{L^{2}}},
 \end{equation}
+over the quarter of the segment farthest from the loaded end. There, the state is
+not affected by how the end force is distributed over the cross section. For linear
+hexahedral elements, $\mathcal{E}_{X}$ should decrease with the second and
+$\mathcal{E}_{G}$ with the first power of the element size.
 
-over the quarter of the segment farthest from the loaded end. For linear
-hexahedral elements, these errors should decrease with the second and the first
-power of the element size, respectively.
-
-\bmhead{Stability of the forward solve}
-
-A pressurized vessel can be held in equilibrium by a prescribed pressure only if
-its pressure rises with its radius. For the thin wall at constant length, this
-requires
-
-\begin{equation}\label{eq:stability}
-  4 \mu (\lambda_{r}^{e})^{2} + \sum_{ef} \varphi_{ef}
-  \left(\left.\frac{\dd \sigma^{ef}}{\dd \ln \lambda^{ef}}\right|_{\lambda}
-  - 2 \sigma_{h}^{ef}\right) \sin^{4}\alpha_{ef} > 0.
-\end{equation}
-
-If every family is held at its homeostatic stress during the solve, the
-derivative is zero, and each family in tension lowers the stability of the wall.
-The left-hand side is then $-156\unit{kPa}$ for this vessel, and the imaged
-geometry is not a stable state of the forward solve. With fibers that stiffen
-according to Eq.~\ref{eq:forward}, it is $965\unit{kPa}$.
+The analytical model also shows why the fibers have to stiffen during the forward
+solve. With every family held at its homeostatic stress, the condition under which a
+pressurized vessel is stable (Eq.~\ref{eq:stability}) is violated for this vessel:
+its left-hand side is $-156\unit{kPa}$, so the imaged geometry is not a stable state
+of the forward solve. With fibers that stiffen according to Eq.~\ref{eq:forward}, it
+is $965\unit{kPa}$.
 
 \section{Results}
 
+%% PENDING: the human aorta in Figs. 3-6, in the Results and in the Discussion is
+%% main's run with its fibers at +/-30 deg to the axial direction.  The Methods and
+%% Table 1 now give +/-30 deg to the circumferential direction: rerun the aorta (AIM
+%% and equilibrations, main's update) and replace its numbers.  Everything else
+%% from "Convergence and residuals" on is main's runs, with the update of Section 2.4.
+\bmhead{Analytical verification}
+
+The thin-wall solution reproduces the mechanical state that Latorre and Humphrey
+report for this vessel. The loads were derived from their prestretches, so the
+agreement in $\lambda_{\theta}^{e}$ and $\lambda_{z}^{e}$ is a check of the
+equations only (Table~\ref{tab:verification}). Two other published values are
+independent. The pressure of $13.91\unit{kPa}$ is $0.5\%$ below the
+$13.98\unit{kPa}$ ($104.9\unit{mmHg}$) that they give \cite{ref13}, which is within
+the rounding of their parameters: changing the deposition stretch of collagen from
+$1.25$ to $1.255$ raises it by $2.7\%$. The Lagrange multiplier that enforces
+incompressibility in their model, $\mu (\lambda_{r}^{e})^{2} + P/2$, is
+$10.21\unit{kPa}$ at their pressure, equal to the published value.
+
+In the thick wall, the circumferential prestretch of elastin falls from $2.23$ at the
+lumen to $1.66$ at the adventitia (Fig.~\ref{fig:2}A), although the stress of the
+fibers is uniform. The AIM recovered this profile. Averaged over the cross section,
+its prestretch was $1.894$, $0.3\%$ below the published $1.90$. Two effects of opposite
+sign explain this difference. Resolving the thickness lowers the mean by $0.62\%$, and
+the finite penalty parameter $K$ raises it by $0.27\%$.
+
+The error of the AIM relative to the thick-wall solution decreased with the element
+size at the expected rates (Fig.~\ref{fig:2}B). Between $n_{r} = 3$ and $8$, the error
+of the stress-free positions, $\mathcal{E}_{X}$, fell from $0.80\%$ to $0.11\%$ with an
+order of $2.0$, and the error of the prestretch, $\mathcal{E}_{G}$, from $4.8\%$ to
+$1.8\%$ with an order of $1.0$. Both were within $8\%$ of the error that remains when
+the exact positions are assigned to the nodes. The AIM therefore adds little to the
+error of the mesh. On the mesh of Figs.~\ref{fig:3} to \ref{fig:6} ($n_{r} = 6$), the
+errors were $0.20\%$ and $2.35\%$.
+
+\begin{table}[h]
+  \caption{Elastin prestretch and stress-free dimensions of the mouse aorta under the
+  same loads. The mean is taken over the cross section. Latorre and Humphrey give the
+  \textit{in vivo} dimensions and the prestretches, but no stress-free dimensions; the
+  thin-wall row derives these from the same two prestretches. The nearly incompressible
+  wall has the penalty
+  parameter $K = 1000\,c^{e}$ of the finite element model. For the AIM, the values are
+  those of the mesh with $n_{r} = 8$.}
+  \label{tab:verification}
+  \small
+  \begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lccccccc@{}}
+    \toprule
+    & \multicolumn{3}{c}{$\lambda_{\theta}^{e}$} & $\lambda_{z}^{e}$
+      & $R_{\mathrm{in}}$ & $H$ & $L/l$ \\
+    \cmidrule(lr){2-4}
+    & mean & lumen & adventitia & & [mm] & [mm] & \\
+    \midrule
+    Published \cite{ref13}           & $1.90$  &         &         & $1.62$  & & & \\
+    Thin wall (Eq.~\ref{eq:14})      & $1.900$ &         &         & $1.620$ & $0.2895$ & $0.1231$ & $0.617$ \\
+    Thick wall, incompressible (Eq.~\ref{eq:thickloads})
+                                     & $1.888$ & $2.219$ & $1.660$ & $1.617$ & $0.2916$ & $0.1223$ & $0.619$ \\
+    Thick wall, nearly incompressible (Eq.~\ref{eq:thick})
+                                     & $1.893$ & $2.227$ & $1.663$ & $1.621$ & $0.2905$ & $0.1225$ & $0.617$ \\
+    AIM                              & $1.894$ & $2.227$ & $1.663$ & $1.622$ & $0.2905$ & $0.1226$ & $0.617$ \\
+    \bottomrule
+  \end{tabular*}
+\end{table}
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[scale=1.04]{figures/figure2.pdf}
+  \caption{Verification of the AIM on the mouse aorta. (\textbf{A}) Circumferential
+  prestretch of elastin, $\lambda_{\theta}^{e}$, over the distance from the lumen: the
+  thin-wall solution (Eq.~\ref{eq:14}), the nearly incompressible thick-wall solution
+  (Eq.~\ref{eq:thick}) and the AIM at the nodes of the mesh with $n_{r} = 8$ elements
+  through the wall. (\textbf{B}) Relative errors of the stress-free positions,
+  $\mathcal{E}_{X}$, and of the prestretch, $\mathcal{E}_{G}$ (Eq.~\ref{eq:error}),
+  against $n_{r}$. The blue lines have the slopes expected for linear elements,
+  $2{:}1$ and $1{:}1$.}
+  \label{fig:2}
+\end{figure}
+%% Fig. 2 and Table 2 are local runs from the thin-wall solution (n_r = 3, 4, 6, 8,
+%% end loaded by nodal forces, IQN-ILS), each below 1e-8 mm, which reproduce the
+%% errors of the cluster runs in docs/derivations/cylinder.tex.  The fixed point
+%% does not depend on the update, and the planar end changes e_X by 0.003
+%% percentage points at n_r = 8.  The comparison of updates that was panel C is
+%% kept in figure2.json (plot_cylinder_verification.py without --no-update-panel).
+
 \bmhead{Convergence and residuals}
 
-The AIM converged for all three geometries (Fig.~\ref{fig:2}, top). For the
-cylinder, the maximum residual displacement $\max\left\|\tens{U}^{k}\right\|$
-was $1.2 \times 10^{-3}\unit{mm}$ at the thin-walled estimate. It decreased to
+The AIM converged for all three geometries (Fig.~\ref{fig:3}, top). For the
+cylinder, the maximum residual displacement $\left\|\tens{U}_{k}\right\|_{\infty}$
+was $1.2 \times 10^{-3}\unit{mm}$ at the thin-wall estimate. It decreased to
 $6.9 \times 10^{-10}\unit{mm}$ after $16$ iterations, rose once by $72\%$, and
 reached $2.0 \times 10^{-12}\unit{mm}$ after $20$ iterations, where it stayed.
 For the aortic geometry, the residual decreased monotonically from
@@ -884,10 +1023,10 @@ The converged configuration is an equilibrium of the mixture, and not only of
 the iteration that produced it. Loading each
 prestressed configuration as a constrained mixture and letting it reach
 mechanobiological equilibrium gives a second residual,
-$\tens{U}_{\mathrm{G\&R}}$ (Fig.~\ref{fig:2}, bottom). For the aorta and the
+$\tens{U}_{\mathrm{G\&R}}$ (Fig.~\ref{fig:3}, bottom). For the aorta and the
 heart, it is the displacement that a G\&R simulation started from that
 configuration would produce with the loading held constant. It measures the
-same error as $\tens{U}^{k}$, but after full equilibration rather than after a
+same error as $\tens{U}_{k}$, but after full equilibration rather than after a
 single forward solve, so the two can be compared directly. Every equilibration
 converged. On the aorta and the heart,
 $\max\left\|\tens{U}_{\mathrm{G\&R}}\right\|$ tracked the AIM residual at
@@ -917,30 +1056,45 @@ equilibrium, which a G\&R simulation would leave.
 
 For all three geometries, the stress-free configuration of elastin was smaller
 than the \textit{in vivo} configuration, mainly through a reduction in
-diameter (Fig.~\ref{fig:3}). This quantity,
-$\left\|\tens{u}\right\| = \left\|\tens{x} - \tens{X}_{e}\right\|$, is the
-prestress itself and not the residual of Fig.~\ref{fig:2}: it is the distance
-between the imaged geometry and the unloaded reference the method returns, and
-it does not decrease as the iteration converges. In the cylinder it had a
-median of $0.369\unit{mm}$ and a maximum of $0.524\unit{mm}$. It was uniform
-around the circumference and grew along the axis from the end held in the
-axial direction, because the stress-free segment is also $38\%$ shorter than
-the \textit{in vivo} one (Fig.~\ref{fig:3}A). In the aorta it had a median of
-$0.586\unit{mm}$ and a maximum of $3.64\unit{mm}$, was largest along the
-descending aorta, and fell to zero at the inlet, outlet and branch ends, which
-were fixed (Fig.~\ref{fig:3}B). In the heart it had a median of
-$0.272\unit{mm}$ and a maximum of $1.40\unit{mm}$, was largest over the
-ventricular free walls, and fell to almost zero on the great vessels, which
-carry a stiff elastic support (Fig.~\ref{fig:3}C).
+diameter. The prestress displacement
+$\left\|\tens{u}\right\| = \left\|\tens{x} - \tens{X}^{e}\right\|$ is the
+distance between the imaged geometry and the unloaded reference the method
+returns, not the residual of Fig.~\ref{fig:3}, and it does not decrease as the
+iteration converges. Its median was $0.369$, $0.586$ and $0.272\unit{mm}$ and
+its maximum $0.524$, $3.64$ and $1.40\unit{mm}$ in the cylinder, the aorta and
+the heart. It grows with the distance from where the wall is held, however, and
+so does not show where elastin is stretched. In the cylinder, for instance, it
+grew along the axis from the end held in the axial direction, because the
+stress-free segment is $38\%$ shorter than the \textit{in vivo} one, although
+the prestretch does not vary along the axis.
+
+Figure~\ref{fig:4} therefore shows the stretch of elastin itself, as
+$\overline{I}_{1}^{\,e} - 3$. This is the invariant on which the strain energy
+of elastin depends (Eq.~\ref{eq:11}). It is zero where elastin is free of
+stress, and multiplied by $\varphi^{e} c^{e}$ it is the isochoric part of the
+energy that the prestretch stores in elastin. In the cylinder it did not vary
+around the circumference or along the axis and fell through the wall, from
+$4.42$ at the integration points nearest the lumen to $2.60$ nearest the
+adventitia, with a median of $3.24$ (Fig.~\ref{fig:4}A). In the aorta it was
+almost three orders of magnitude smaller, with a median of
+$4.6 \times 10^{-3}$ and $98\%$ of the integration points between
+$6.8 \times 10^{-4}$ and $1.8 \times 10^{-2}$, and it varied in patches over
+the whole vessel (Fig.~\ref{fig:4}B). In the heart it was another order of
+magnitude smaller, with a median of $2.8 \times 10^{-4}$ ($2.0 \times 10^{-5}$
+to $1.8 \times 10^{-3}$) outside the great vessels. Elastin was stretched more
+in the left heart than in the right: next to the endocardium, the median was
+$5.2 \times 10^{-4}$ in the left ventricle and $4.2 \times 10^{-4}$ in the left
+atrium, against $2.0 \times 10^{-4}$ in both right chambers
+(Fig.~\ref{fig:4}C).
 
 \begin{figure}[p]
   \centering
-  \includegraphics[width=\textwidth]{figures/figure2.pdf}
+  \includegraphics[width=\textwidth]{figures/figure3.pdf}
   \caption{Convergence of the AIM for the cylindrical, aortic and cardiac
   geometry, and what the configuration it returns is worth. \textbf{Top}: the
-  maximum residual displacement $\max\left\|\tens{U}^{k}\right\|$ on a
-  logarithmic scale against the iteration $k$, iteration $0$ being the
-  unprestressed state, or for the cylinder the thin-walled estimate.
+  maximum residual displacement $\left\|\tens{U}_{k}\right\|_{\infty}$ on a
+  logarithmic scale against the iteration $k$. At $k = 0$, the initial estimate
+  is loaded: the imaged geometry, or for the cylinder the thin-wall solution.
   \textbf{Bottom}: the
   residual $\max\left\|\tens{U}_{\mathrm{G\&R}}\right\|$ that each prestressed
   configuration develops when it is loaded as a constrained mixture and
@@ -949,67 +1103,72 @@ carry a stiff elastic support (Fig.~\ref{fig:3}C).
   is a prestress whose residual is the whole of the error. The red symbols in
   the cardiac panel are the idealized left ventricle of Gebauer et al.\
   \cite{ref08}.}
-  \label{fig:2}
+  \label{fig:3}
 \end{figure}
 
 \begin{figure}[h]
   \centering
   \setlength{\tabcolsep}{4pt}
   \begin{tabular}{@{}ccc@{}}
-    \includegraphics[height=2.5in]{figures/figure3a.pdf} &
-    \includegraphics[height=2.5in]{figures/figure3b.pdf} &
-    \includegraphics[height=2.5in]{figures/figure3c.pdf} \\[-2pt]
+    \includegraphics[height=2.5in]{figures/figure4a.pdf} &
+    \includegraphics[height=2.5in]{figures/figure4b.pdf} &
+    \includegraphics[height=2.5in]{figures/figure4c.pdf} \\[-2pt]
     \textbf{A} & \textbf{B} & \textbf{C}
   \end{tabular}
-  \caption{Magnitude of the prestress displacement
-  $\left\|\tens{u}\right\| = \left\|\tens{x} - \tens{X}_{e}\right\|$ in
-  $\mathrm{mm}$ at convergence, drawn on the \textit{in vivo} configuration
-  $\tens{x}$ for (\textbf{A}) the cylinder, (\textbf{B}) the aorta and
-  (\textbf{C}) the heart, each with its own scale. The scale is clipped just
-  above the $99$th percentile and the arrow marks where it is clipped; the
-  maxima are $0.524\unit{mm}$, $3.64\unit{mm}$ and $1.40\unit{mm}$. This
-  is the prestress, not the residual of Fig.~\ref{fig:2}, and it does not go
-  to zero with the iteration. The gradient along the cylinder is not a
-  gradient of prestretch, which does not vary along its axis: the axial part
-  of $\tens{u}$ is the uniform axial prestretch integrated from the symmetry
-  plane at the bottom, which is the one place the wall cannot move
-  axially.}
-  \label{fig:3}
+  \caption{Stretch of elastin at convergence, as $\overline{I}_{1}^{\,e} - 3$
+  (Eq.~\ref{eq:11}), which is zero where elastin is free of stress, averaged
+  over each element and drawn on the \textit{in vivo} configuration $\tens{x}$
+  for (\textbf{A}) the cylinder, (\textbf{B}) the aorta and (\textbf{C}) the
+  heart, each with its own scale. The scale is clipped just above the $99$th
+  percentile and the arrow marks where it is clipped. Grey elements have their
+  stretch imposed rather than computed: those on the clamped boundaries and, in
+  the heart, the great vessels, which are held by stiff springs. The cylinder is
+  seen from above, so that both its outside, the adventitia, and its inside,
+  the lumen, are visible, and the heart is cut on the four-chamber plane as in
+  Fig.~\ref{fig:5}. The panels are not drawn to one scale: the cylinder is
+  $1.4\unit{mm}$ across, the aorta $222\unit{mm}$ tall and the heart
+  $160\unit{mm}$.}
+  \label{fig:4}
 \end{figure}
 
 \bmhead{Elastin prestretches}
 
-We denote the principal stretches of the elastin prestretch $\tens{G}_{e}$ by
+We denote the principal stretches of the elastin prestretch $\tens{G}^{e}$ by
 $\lambda_{1}^{e} \ge \lambda_{2}^{e} \ge \lambda_{3}^{e}$. In the cylinder,
 the elastin prestretch did not vary around the circumference or along the
-axis, only through the wall (Fig.~\ref{fig:4}, top). The first principal
+axis, only through the wall (Fig.~\ref{fig:5}, top). The first principal
 stretch $\lambda_{1}^{e}$ was oriented circumferentially, with a median of
-$1.873$ (lowest to highest stretch range: $1.675-2.195$). It decreased from
+$1.873$ (lowest to highest stretch range: $1.675$--$2.195$). It decreased from
 $2.23$ at the lumen to $1.66$ at the adventitia. The second principal stretch
 $\lambda_{2}^{e}$ was oriented axially and was $1.623$ throughout, and the third
 $\lambda_{3}^{e}$ was oriented radially, with a median of $0.330$
-$(0.287-0.365)$. Elastin was thus stretched to almost twice its length around
+($0.287$--$0.365$). Elastin was thus stretched to almost twice its length around
 the circumference and by $62\%$ along the axis, and compressed to a third of
 its thickness. In the aorta and in the heart, the principal
 prestretches varied regionally and the principal directions were less regular
-than in the cylinder (Fig.~\ref{fig:4}, middle and bottom row). The histograms
+than in the cylinder (Fig.~\ref{fig:5}, middle and bottom row). The histograms
 of the three principal stretches give a qualitative overview of their spread
-(Fig.~\ref{fig:5}).
+(Fig.~\ref{fig:6}).
 
 Over the $292692$ integration points of the aortic wall, the first principal
 stretch had a median of $1.035$, with $98\%$ of the integration points between
 $1.010$ and $1.078$. The second was centered close to unity, with a median of
-$0.996$ ($0.977-1.015$), and the third had a median of $0.969$
-($0.939-0.988$). Elastin was thus mainly stretched along the first principal
+$0.996$ ($0.977$--$1.015$), and the third had a median of $0.969$
+($0.939$--$0.988$). Elastin was thus mainly stretched along the first principal
 direction, remained unstretched along the second principal direction, and
-compressed along the third. The full ranges were $1.000-1.171$,
-$0.932-1.046$ and $0.863-0.999$. The ten elements with the largest first
+compressed along the third. The full ranges were $1.000$--$1.171$,
+$0.932$--$1.046$ and $0.863$--$0.999$. The ten elements with the largest first
 principal stretch all lay at the origin of one supra-aortic branch.
 
+%% PENDING: these numbers and the heart row of Fig. 6 count materials 1-4 of the
+%% mesh as myocardium.  By where they sit, 3 and 4 are the great vessels and 5 is
+%% an epicardial layer (HeartMesh.GREAT_VESSELS in src/prestress/heart.py), so the
+%% count takes in the vessels and leaves out material 5.  Fig. 4 and its numbers
+%% leave out 3 and 4 only.
 The myocardium showed the same pattern an order of magnitude smaller. Over its
-$937936$ integration points the medians were $1.009$ ($1.002-1.025$), $1.000$
-($0.994-1.007$) and $0.993$ ($0.976-0.999$), with full ranges $0.998-1.082$,
-$0.973-1.018$ and $0.915-1.001$. The chambers are loaded at diastatic
+$937936$ integration points the medians were $1.009$ ($1.002$--$1.025$), $1.000$
+($0.994$--$1.007$) and $0.993$ ($0.976$--$0.999$), with full ranges $0.998$--$1.082$,
+$0.973$--$1.018$ and $0.915$--$1.001$. The chambers are loaded at diastatic
 pressures an order of magnitude below the aortic one, so the prestretch needed
 to carry them is correspondingly smaller; the ordering of the three principal
 stretches is unchanged.
@@ -1021,19 +1180,19 @@ stretches is unchanged.
     & $\lambda_{1}^{e}$ & $\lambda_{2}^{e}$ & $\lambda_{3}^{e}$ \\
     % the cylinder is wider than it is tall, so its row is set by width
     \parbox[b][1.24in][c]{1.6em}{\centering\rotatebox{90}{Cylinder}}
-      & \includegraphics[width=1.7in]{figures/figure4a1.png}
-      & \includegraphics[width=1.7in]{figures/figure4a2.png}
-      & \includegraphics[width=1.7in]{figures/figure4a3.png} \\
+      & \includegraphics[width=1.7in]{figures/figure5a1.png}
+      & \includegraphics[width=1.7in]{figures/figure5a2.png}
+      & \includegraphics[width=1.7in]{figures/figure5a3.png} \\
     \parbox[b][2.1in][c]{1.6em}{\centering\rotatebox{90}{Aorta}}
-      & \includegraphics[height=2.1in]{figures/figure4b1.png}
-      & \includegraphics[height=2.1in]{figures/figure4b2.png}
-      & \includegraphics[height=2.1in]{figures/figure4b3.png} \\
+      & \includegraphics[height=2.1in]{figures/figure5b1.png}
+      & \includegraphics[height=2.1in]{figures/figure5b2.png}
+      & \includegraphics[height=2.1in]{figures/figure5b3.png} \\
     \parbox[b][2.1in][c]{1.6em}{\centering\rotatebox{90}{Heart}}
-      & \includegraphics[height=2.1in]{figures/figure4c1.png}
-      & \includegraphics[height=2.1in]{figures/figure4c2.png}
-      & \includegraphics[height=2.1in]{figures/figure4c3.png} \\
+      & \includegraphics[height=2.1in]{figures/figure5c1.png}
+      & \includegraphics[height=2.1in]{figures/figure5c2.png}
+      & \includegraphics[height=2.1in]{figures/figure5c3.png} \\
   \end{tabular}
-  \caption{Principal directions of the elastin prestretch $\tens{G}_{e}$ at
+  \caption{Principal directions of the elastin prestretch $\tens{G}^{e}$ at
   the integration points of the cylinder (top), the aorta (middle) and the
   heart (bottom). The columns from left to right show the directions of the
   first, second and third principal stretch ($\lambda_{1}^{e}$,
@@ -1047,16 +1206,16 @@ stretches is unchanged.
   its axis and the heart on the four-chamber plane. The aorta and its branches
   do not lie in one plane, so their cut follows the depth of the vessel
   centerlines. Lines that would cross the cut are omitted. The magnitudes are
-  in Fig.~\ref{fig:5}.}
-  \label{fig:4}
+  in Fig.~\ref{fig:6}.}
+  \label{fig:5}
 \end{figure}
 
 \begin{figure}[p]
   \centering
-  \includegraphics[width=\textwidth]{figures/figure5.pdf}
+  \includegraphics[width=\textwidth]{figures/figure6.pdf}
   \caption{Histograms of the first (left), second (middle) and third (right)
   principal stretch ($\lambda_{1}^{e}$, $\lambda_{2}^{e}$ and
-  $\lambda_{3}^{e}$) of the elastin prestretch $\tens{G}_{e}$ at all
+  $\lambda_{3}^{e}$) of the elastin prestretch $\tens{G}^{e}$ at all
   $1\,304\,356$ integration points of the cylinder (top), the aortic geometry
   (middle) and the myocardium (bottom); bin width $0.002$, counts on a
   logarithmic scale. The stretch axes of the three columns cover different
@@ -1065,36 +1224,8 @@ stretches is unchanged.
   so each of its spikes is one of the twelve layers of integration points. The solid red line marks a stretch of $1$, at
   which elastin is neither stretched nor compressed, and the dotted blue line
   the median.}
-  \label{fig:5}
+  \label{fig:6}
 \end{figure}
-
-\bmhead{Analytical verification}
-
-The cylinder was compared with the two analytical solutions of
-Section~\ref{sec:examples}. The thin-walled solution returns the prestretches
-published by Latorre and Humphrey, $\lambda_{\theta}^{e} = 1.90$ and
-$\lambda_{z}^{e} = 1.62$, because the loads were derived from them. Relative to
-these, the median circumferential prestretch of the AIM was $1.4\%$ lower, the
-axial prestretch $0.16\%$ higher and the median radial prestretch $1.6\%$
-higher. The circumferential difference comes from the thickness of the wall,
-across which this prestretch falls from $2.23$ to $1.66$. Its average over the
-wall volume, $1.893$, is $0.36\%$ below the thin-walled value: $-0.6\%$ because
-the wall is thick when it is unloaded and $+0.3\%$ because the finite element
-model is slightly compressible.
-
-The thick-walled solution with the bulk modulus of the finite element model
-gives a stress-free inner radius $R_{i,o} = 0.2905\unit{mm}$, a wall thickness
-$H_{o} = 0.1225\unit{mm}$ and a length $L_{o} = 0.6169\unit{mm}$. The AIM gave
-$0.2905$, $0.1226$ and $0.6163\unit{mm}$, which differ by $0.003\%$, $0.09\%$ and
-$0.10\%$; the thin-walled solution gives $0.2895$, $0.1231$ and
-$0.6173\unit{mm}$. When the mesh was refined from $n_{r} = 3$ to $n_{r} = 12$, the
-error of the stress-free positions, $e_{X}$ (Eq.~\ref{eq:error}), decreased from
-$0.80\%$ to $0.050\%$, and that of the prestretch, $e_{G}$, from $4.78\%$ to
-$1.17\%$. These are the orders of $2.0$ and $1.00$ to $1.03$ expected for linear
-hexahedral elements. On the mesh of Figs.~\ref{fig:2}--\ref{fig:5}
-($n_{r} = 6$), the errors were $0.20\%$ and $2.35\%$. The residual of the AIM
-contributes nothing measurable to them: its floor is eleven orders of
-magnitude below the prestress.
 
 \section{Discussion}
 
@@ -1103,22 +1234,31 @@ prestressed reference configuration for constrained mixture models using a
 fixed-point iterative method. To this end, we adapted the AIM, which identifies
 the stress-free configuration of a geometry obtained from medical imaging. The
 adaptation was based on the fact that, in CMMs, the stresses of the constituents
-that turn over are prescribed via their preferred prestretch. Their contribution
-to equilibrium is therefore known in advance and could be carried by the mixture
-itself during the iteration, along the directions the deformation gives it. In
-this way, each constituent was assigned to the \textit{in
-vivo} configuration with its preferred stress state, which is the
-mechanobiological requirement for homeostasis. We applied the method to an
-idealized cylindrical vessel, which allowed for verification against an
-analytical solution, to a patient-specific human aorta, to demonstrate its
+that turn over are prescribed via their preferred prestretch. Their natural
+configurations can therefore be chosen before each forward solve such that every
+constituent reaches its preferred stress in the \textit{in vivo} configuration, which
+is the mechanobiological requirement for homeostasis. The stress-free configuration of
+elastin is then the only unknown. We applied the method to a
+cylindrical mouse aorta, which allowed for verification against published values
+and analytical solutions, to a patient-specific human aorta, to demonstrate its
 applicability to complex geometries, and to a four-chamber heart, to
 demonstrate that it is not confined to vessels.
 
+A small residual shows that the iteration has converged, but not that it has converged
+to the right configuration. The cylinder allowed us to test this. On the finest mesh,
+the stress-free positions deviated from the thick-wall solution by $0.11\%$ of the
+prestress displacement, and the deviation decreased at the rate expected for the
+elements. The thin-wall solution of Latorre and Humphrey \cite{ref13} gave the mean
+prestretch to within $0.4\%$. It cannot represent the gradient of the prestretch through the wall, which arises because the
+wall is thin \textit{in vivo} but not when it is unloaded.
+
+%% PENDING: the aorta's iteration counts and residuals in this and the next three
+%% paragraphs are from main's run with the old fiber angle.
 The AIM converged for all three geometries, but the convergence behavior
 differed between them. The residual of the heart decreased from the order of
 $\mathcal{O}\left(10^{0}\right)\unit{mm}$ to
 $\mathcal{O}\left(10^{-10}\right)\unit{mm}$ in $13$ iterations. The cylinder
-started from the thin-walled estimate at
+started from the thin-wall estimate at
 $\mathcal{O}\left(10^{-3}\right)\unit{mm}$ and reached
 $\mathcal{O}\left(10^{-12}\right)\unit{mm}$ in $20$ iterations. The aorta
 required $34$ iterations to decrease from
@@ -1131,7 +1271,7 @@ supra-aortic branches lead to a deformation that varies in every direction,
 which takes more iterations to correct. The cylinder in turn needed more
 iterations per decade than the heart. Its collagen is several times stiffer
 than its elastin, so a forward solve shows only a fraction of the error in the
-stress-free configuration (Fig.~\ref{fig:2}, bottom), and each update corrects
+stress-free configuration (Fig.~\ref{fig:3}, bottom), and each update corrects
 correspondingly less of it. Each of the three
 settled at the precision of the reported nodal positions, so the floor is not
 a property of the iteration and the three values are not comparable with one
@@ -1145,11 +1285,7 @@ the residual was well below the tolerance of $0.1\unit{mm}$ used for an aortic
 dissection \cite{ref18}. Gebauer et al.\ \cite{ref08}, who used the generalized
 prestressing algorithm for an idealized left ventricle, investigated tolerances
 down to $0.001\unit{mm}$. It should, however, be noted that in these studies,
-the iterations were terminated at a tolerance chosen \textit{a priori}. In
-addition, the unloaded dimensions of the cylinder agreed with the thick-walled
-analytical solution to within $0.1\%$. Its elastin prestretch agreed with the
-thin-walled values published by Latorre and Humphrey to within
-$1.6\%$, a difference explained by the thickness of the unloaded wall.
+the iterations were terminated at a tolerance chosen \textit{a priori}.
 
 The lower residuals obtained in our simulations resulted from continuing the
 iterations until the residual no longer decreased substantially. The number of
@@ -1167,13 +1303,12 @@ monotonically until the residual settled. The only rise before the floor, of
 $72\%$, occurred in the cylinder, one iteration before the residual dropped by
 more than two orders of magnitude.
 
-The residual such an algorithm reports is only as informative as the operator
-that produced it. Because the fiber stresses here are carried along the
-directions the deformation gives them and integrated over the deformed volume,
-the operator that is iterated is the one that defines mechanobiological
-equilibrium. Figure~\ref{fig:2} measures the consequence. For the aorta and
-the heart, the displacement a G\&R simulation would develop from each iterate
-falls with the AIM residual over nine and ten decades, so the residual is the
+The residual such an algorithm reports is only as informative as the forward solve
+that produced it. Here, the forward solve is that of the mixture itself, and the fibers
+return to their homeostatic stress at its fixed point, so this fixed point is
+mechanobiological equilibrium. Figure~\ref{fig:3} measures the consequence. For the
+aorta and the heart, the displacement a G\&R simulation would develop from each
+iterate falls with the AIM residual over nine and ten decades, so the residual is the
 whole of the error and not a statement about the iteration alone. For the
 cylinder, the distance to mechanobiological equilibrium also falls with the
 AIM residual, but is up to $19$ times larger, because the residual is measured
@@ -1182,13 +1317,11 @@ tolerance on the residual then bounds the distance to equilibrium only up to
 that factor. Had the fiber contribution been
 assembled once, on the imaged geometry and with the directions as deposited,
 the iteration would still converge in its own norm, but its fixed point would
-be an equilibrium of that load case rather than of the mixture. A residual of
-$10^{-9}\unit{mm}$ is evidence of a homeostatic reference configuration only
-if the operator that produced it is the one that defines homeostasis.
+be an equilibrium of that load case rather than of the mixture.
 
 The method is, in practice, a loop around a solver that anyone working with
-CMMs already has. It needs the fiber architecture and the prescribed
-homeostatic stresses, which such a code carries, one forward solve per
+CMMs already has. It needs the fiber architecture and the deposition stretches,
+which such a code carries, one forward solve per
 iteration, and the nodal positions that solve returns. It reads nothing from
 the solver's internal variables and writes nothing into them, so it can be
 added to an existing implementation without touching the constitutive model,
@@ -1196,11 +1329,10 @@ and it does not matter whether that implementation is commercial or
 open-source.
 
 The three examples in this study differed not only in geometry, but also in
-the composition of the tissue. The cylinder consisted of elastin, circumferential
-smooth muscle and four collagen families, the aorta of elastin and two diagonal fiber
+the composition of the tissue. The mouse aorta consisted of elastin, smooth muscle
+and four collagen families, the human aorta of elastin and two diagonal fiber
 families, and the myocardium of elastin, a myocyte family and four collagen
-families. This goes on to show that the method is not restricted to tissue
-compositions. Since the stresses of the constituents that turn over
+families. The method is thus not restricted to one tissue composition. Since the stresses of the constituents that turn over
 are prescribed, each additional fiber family or constituent simply contributes
 one more known term to the mixture stress (Eq.~\ref{eq:3}), while the procedure
 itself remains unchanged. This also holds for isotropic constituents, such as
@@ -1218,8 +1350,8 @@ was deposited, and therefore depends on the geometry and loading of the tissue
 \cite{ref08,ref15}. As a consequence, the elastin prestretch is generally
 heterogeneous and cannot be prescribed \textit{a priori}. Our results confirm
 this. Even in the cylinder, whose geometry and loads do not vary along the
-axis, the circumferential prestretch of elastin fell from $2.23$ at the lumen
-to $1.66$ at the adventitia. In the aorta, the direction of the principal
+axis, the circumferential prestretch of elastin fell by a quarter, from $2.23$ at
+the lumen to $1.66$ at the adventitia. In the aorta, the direction of the principal
 stretches varied throughout the wall as well as their magnitude. Gebauer et al.\ \cite{ref08}
 similarly found a heterogeneous elastin prestretch in an idealized left
 ventricle, with the largest stretches at the endocardium. Prescribing a uniform
@@ -1255,13 +1387,173 @@ In conclusion, we adapted the AIM to establish a mechanically homeostatic
 prestressed reference configuration for constrained mixture models, iterating
 on the mixture itself so that its fixed point is a mechanobiological
 equilibrium by construction. The method is a loop around a forward solve: it
-needs the fiber architecture and the prescribed homeostatic stresses that a
+needs the fiber architecture and the deposition stretches that a
 constrained mixture code already carries, and no access to the solver's
-internal variables. It converged for an idealized cylinder, a patient-specific
-aorta and a four-chamber heart, and agreed well with the analytical
-solution. This makes homeostatic constrained
+internal variables. It converged for a cylindrical mouse aorta, a patient-specific
+human aorta and a four-chamber heart. On the cylinder, it approached the thick-wall
+solution at the rates expected for the finite elements. This makes homeostatic constrained
 mixture models more accessible for patient-specific growth and remodeling
 simulations in commercial and open-source software.
+
+\appendix
+\renewcommand{\thesection}{\Alph{section}}
+\renewcommand{\thesubsection}{\Alph{section}.\arabic{subsection}}
+\renewcommand{\theequation}{A\arabic{equation}}
+\setcounter{equation}{0}
+
+\refstepcounter{section}\label{app:cylinder}
+\section*{Appendix~\thesection.\quad Analytical solutions for the cylinder}
+
+We use the notation of Section~\ref{sec:analytic}. With its radial component, the
+prestretch of elastin is
+\begin{equation}\label{eq:cylstretch}
+  \lambda_{\theta}^{e} = \frac{r}{R}, \qquad
+  \lambda_{r}^{e} = \frac{\dd r}{\dd R}, \qquad
+  \lambda_{z}^{e} = \frac{l}{L}.
+\end{equation}
+
+\textit{In vivo}, each fiber family carries its homeostatic stress at an angle
+$\omega^{f}$ to the axial direction. The fiber stress is therefore uniform
+through the wall, with the circumferential and axial components
+\begin{equation}\label{eq:12}
+  \hat{\sigma}_{\theta} = \sum_{f} \varphi^{f}\,\sigma_{h}^{f}
+    \sin^{2}\omega^{f}, \qquad
+  \hat{\sigma}_{z} = \sum_{f} \varphi^{f}\,\sigma_{h}^{f}
+    \cos^{2}\omega^{f},
+\end{equation}
+which are $125.1$ and $179.9\unit{kPa}$ for this vessel. The shear modulus of
+elastin is $\mu = 30.5\unit{kPa}$. The Cauchy stress has the radial, circumferential
+and axial components $\sigma_{rr}$, $\sigma_{\theta\theta}$ and $\sigma_{zz}$. In an
+incompressible wall, the deformation does not determine their mean, but it determines
+their differences:
+\begin{equation}\label{eq:diff}
+\begin{aligned}
+  \sigma_{\theta\theta} - \sigma_{rr} &= \mu\left[(\lambda_{\theta}^{e})^{2}
+    - (\lambda_{r}^{e})^{2}\right] + \hat{\sigma}_{\theta}, \\
+  \sigma_{zz} - \sigma_{rr} &= \mu\left[(\lambda_{z}^{e})^{2}
+    - (\lambda_{r}^{e})^{2}\right] + \hat{\sigma}_{z}.
+\end{aligned}
+\end{equation}
+
+Equilibrium of the wall under the pressure $P$ and the axial force $F$ requires
+\begin{equation}\label{eq:cyleq}
+  \frac{\dd \sigma_{rr}}{\dd r} = \frac{\sigma_{\theta\theta} - \sigma_{rr}}{r},
+  \qquad \sigma_{rr}(r_{\mathrm{in}}) = -P, \qquad \sigma_{rr}(r_{\mathrm{in}} + h) = 0, \qquad
+  2\pi \int_{r_{\mathrm{in}}}^{r_{\mathrm{in}}+h} \sigma_{zz}\,r\ \dd r = F.
+\end{equation}
+
+\subsection{Thin wall}\label{app:thin}
+
+The solution of Latorre and Humphrey \cite{ref13} uses a single stretch for
+the whole wall and replaces the stresses by their means,
+\begin{equation}\label{eq:thin}
+  \sigma_{rr} = -\frac{P}{2}, \qquad
+  \sigma_{\theta\theta} = \frac{P\,r_{\mathrm{in}}}{h}, \qquad
+  \sigma_{zz} = \frac{F}{\pi h\left(2 r_{\mathrm{in}} + h\right)}.
+\end{equation}
+
+The last two follow from Eq.~\ref{eq:cyleq} for any thickness, if
+$\sigma_{\theta\theta}$ is averaged over the thickness and $\sigma_{zz}$ over the
+cross section. The approximations are the uniform stretch and the mean radial
+stress. Inserting Eq.~\ref{eq:thin} into Eq.~\ref{eq:diff} and requiring
+$\lambda_{r}^{e} \lambda_{\theta}^{e} \lambda_{z}^{e} = 1$ leaves one cubic
+equation for the squared radial stretch $\xi = (\lambda_{r}^{e})^{2}$:
+\begin{equation}\label{eq:14}
+\begin{gathered}
+  \xi\,(\xi + A)\,(\xi + B) = 1, \\
+  A = \frac{1}{\mu}\left[P\left(\frac{r_{\mathrm{in}}}{h}
+      + \frac{1}{2}\right) - \hat{\sigma}_{\theta}\right], \qquad
+  B = \frac{1}{\mu}\left[\frac{F}{\pi h\left(2 r_{\mathrm{in}} + h\right)}
+      + \frac{P}{2} - \hat{\sigma}_{z}\right],
+\end{gathered}
+\end{equation}
+with $(\lambda_{\theta}^{e})^{2} = \xi + A$ and $(\lambda_{z}^{e})^{2} = \xi + B$.
+Exactly one root makes all three squared stretches positive, because their
+product then increases from $0$ to $\infty$ with $\xi$. The stress-free dimensions
+are $H = h/\lambda_{r}^{e}$, $L = l/\lambda_{z}^{e}$ and $R_{\mathrm{in}} = (r_{\mathrm{in}} +
+h/2)/\lambda_{\theta}^{e} - H/2$. The stretch is assigned to the middle of the wall,
+which conserves its volume. Conversely, Eqs.~\ref{eq:diff} and \ref{eq:thin} give the
+loads $P$ and $F$ for given prestretches, which is how we obtained them from the
+published values.
+
+\subsection{Thick wall}\label{app:thick}
+
+This wall is thin \textit{in vivo}, with $h/r_{\mathrm{in}} = 0.06$, but not when it is
+unloaded. Elastin shrinks to $53\%$ of its \textit{in vivo} circumference and $62\%$ of
+its length, so its thickness triples, and $H/R_{\mathrm{in}}$ is about $0.4$.
+The prestretch therefore varies through the wall, which a thin-wall solution cannot
+represent. Conservation of volume gives the stress-free radius of every point in
+terms of two constants, $R_{\mathrm{in}}$ and $\lambda_{z}^{e}$,
+\begin{equation}\label{eq:thickmap}
+  R^{2}(r) = R_{\mathrm{in}}^{2} + \lambda_{z}^{e}\left(r^{2} - r_{\mathrm{in}}^{2}\right), \qquad
+  \lambda_{\theta}^{e} = \frac{r}{R}, \qquad
+  \lambda_{r}^{e} = \frac{1}{\lambda_{\theta}^{e} \lambda_{z}^{e}}.
+\end{equation}
+
+Inserting Eqs.~\ref{eq:diff} and \ref{eq:thickmap} into Eq.~\ref{eq:cyleq} allows
+both integrals to be evaluated in closed form. With the outer radius $r_{\mathrm{out}} = r_{\mathrm{in}} +
+h$ and the circumferential stretches $\lambda_{\mathrm{in}} = \lambda_{\theta}^{e}(r_{\mathrm{in}})$ and
+$\lambda_{\mathrm{out}} = \lambda_{\theta}^{e}(r_{\mathrm{out}})$ at the two surfaces, the loads are
+\begin{equation}\label{eq:thickloads}
+\begin{aligned}
+  P &= \hat{\sigma}_{\theta} \ln\frac{r_{\mathrm{out}}}{r_{\mathrm{in}}}
+    + \frac{\mu}{\lambda_{z}^{e}}\left[\ln\frac{\lambda_{\mathrm{in}}}{\lambda_{\mathrm{out}}}
+    + \frac{1}{2\lambda_{z}^{e}}\left(\frac{1}{\lambda_{\mathrm{out}}^{2}}
+    - \frac{1}{\lambda_{\mathrm{in}}^{2}}\right)\right], \\
+  F &= \pi r_{\mathrm{in}}^{2} P + \pi\left(r_{\mathrm{out}}^{2} - r_{\mathrm{in}}^{2}\right)
+    \left[\mu\left((\lambda_{z}^{e})^{2} - \frac{1}{\lambda_{z}^{e}}\right)
+    + \hat{\sigma}_{z} - \frac{\hat{\sigma}_{\theta}}{2}\right]
+    + \frac{\pi \mu r_{\mathrm{in}}^{2}}{(\lambda_{z}^{e})^{2}}
+    \left(\frac{1}{\lambda_{\mathrm{in}}^{2}} - \lambda_{z}^{e}\right)
+    \ln\frac{\lambda_{\mathrm{in}}}{\lambda_{\mathrm{out}}}.
+\end{aligned}
+\end{equation}
+
+For given loads, these are two algebraic equations for $R_{\mathrm{in}}$ and
+$\lambda_{z}^{e}$.
+
+The finite element wall is only nearly incompressible. To separate this effect from
+the error of the mesh, we also solved the thick wall with the penalty parameter $K$ of
+the finite element model (Eq.~\ref{eq:split}). Volume is then no longer conserved,
+$\lambda_{r}^{e} = J^{e} / (\lambda_{\theta}^{e} \lambda_{z}^{e})$, and the state of
+the wall follows from
+\begin{equation}\label{eq:thick}
+\begin{gathered}
+  \frac{\dd R}{\dd r} = \frac{\lambda_{\theta}^{e} \lambda_{z}^{e}}{J^{e}}, \qquad
+  \frac{\dd \sigma_{rr}}{\dd r} = \frac{1}{r}\left\{\mu\,(J^{e})^{-5/3}
+    \left[(\lambda_{\theta}^{e})^{2} - (\lambda_{r}^{e})^{2}\right]
+    + \hat{\sigma}_{\theta}\right\}, \\
+  \sigma_{rr} = K\,\frac{\ln J^{e}}{J^{e}} + \frac{\mu\,(J^{e})^{-5/3}}{3}
+    \left[2 (\lambda_{r}^{e})^{2} - (\lambda_{\theta}^{e})^{2}
+    - (\lambda_{z}^{e})^{2}\right] - \frac{\hat{\sigma}_{\theta}
+    + \hat{\sigma}_{z}}{3}.
+\end{gathered}
+\end{equation}
+
+The last line is the radial component of Eq.~\ref{eq:split} and determines $J^{e}$ at
+every radius. We integrated the two differential equations outwards from
+$\sigma_{rr}(r_{\mathrm{in}}) = -P$ and adjusted $R_{\mathrm{in}}$ and $\lambda_{z}^{e}$ until the two
+remaining conditions of Eq.~\ref{eq:cyleq} were met. This solution approaches
+Eq.~\ref{eq:thickloads} as $1/K$.
+
+\subsection{Stability of the forward solve}\label{app:stability}
+
+A vessel loaded by a prescribed pressure is in stable equilibrium only if
+its pressure rises with its radius. For the thin wall at constant length,
+Eqs.~\ref{eq:diff} and \ref{eq:thin} give $P = h\,(\sigma_{\theta\theta} -
+\sigma_{rr})/(r_{\mathrm{in}} + h/2)$, and the pressure rises if
+\begin{equation}\label{eq:stability}
+  4 \mu (\lambda_{r}^{e})^{2} + \sum_{f} \varphi^{f}
+  \left(\left.\frac{\dd \sigma^{f}}{\dd \ln \lambda^{f}}
+  \right|_{\lambda_{h}^{f}}
+  - 2 \sigma_{h}^{f}\right) \sin^{4}\omega^{f} > 0.
+\end{equation}
+
+If every family is held at its homeostatic stress during the solve, the
+derivative is zero, and each family in tension lowers the stability of the wall.
+The left-hand side is then $-156\unit{kPa}$ for this vessel, and the imaged
+geometry is not a stable state of the forward solve. With fibers that stiffen
+according to Eq.~\ref{eq:forward}, it is $965\unit{kPa}$.
 
 \bibliographystyle{sn-vancouver-num}
 \bibliography{references}

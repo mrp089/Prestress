@@ -369,7 +369,9 @@ def run_aim(
     scale: float | str | None = None,
     norm: str = "max",
     X0: np.ndarray | None = None,
+    aitken_first: int = 0,
     max_step: float | None = None,
+    checkpoint: Callable[[list, list], None] | None = None,
 ) -> AIMResult:
     """Run Algorithm 1 and return the stress-free elastin configuration.
 
@@ -580,6 +582,22 @@ def run_aim(
     ``max|U|`` in millimetres whatever is chosen here, so nothing
     downstream shifts under it; the scaled quantity is ``residual_rel``,
     and it is what ``tol`` and ``eps_c`` test once ``scale`` is set.
+
+    ``aitken_first`` delays the multisecant update: the first that many
+    iterations take Aitken steps, and the window only starts filling at the
+    last of them, so no pair from before the switch enters the model.  From
+    the imaged geometry of the mouse aorta, where elastin is stretched to
+    almost twice its unloaded circumference, IQN-ILS and Anderson both end
+    within six iterations on a configuration FEBio cannot load, and Aitken
+    alone needs 60 iterations for 8e-6 mm.  Ten Aitken iterations followed
+    by IQN-ILS reach 1e-6 mm at iteration 40 and the same reference as a
+    start from the thin-wall solution, to 5e-8 mm at every node.  0 keeps
+    the multisecant update from the first iteration.
+
+    ``checkpoint(configs, residual)`` is called after every iteration with
+    the iterates so far, so that a run which dies late still leaves them.
+    The heart's same-settings AIM reached its floor at iteration 16 and
+    died at 25 on an unreadable log, with nothing stored.
     """
     x_target = mesh.nodes.copy()
     # X_1 <- x unless a starting reference is handed in.  Seeding from a
@@ -590,6 +608,8 @@ def run_aim(
 
     if qn not in ("anderson", "iqn-ils"):
         raise ValueError(f"unknown quasi-Newton variant {qn!r}")
+    if aitken_first < 0:
+        raise ValueError(f"aitken_first must be >= 0, got {aitken_first}")
     scale_of, span = _scale_fn(x_target, scale, norm)
 
     beta = beta0
@@ -652,12 +672,14 @@ def run_aim(
         res.append(r)
         rel.append(r_rel)
         betas.append(beta)
+        if checkpoint is not None:
+            checkpoint(configs, res)
 
         # the change is measured on whatever the stopping test watches, so
         # that eps_c means the same thing with and without a scale
         c = abs(rel[-1] - rel[-2]) / rel[-2] if k > 1 else np.nan
         chg.append(c)
-        if anderson:
+        if anderson and k >= aitken_first:
             hist_X.append(X.copy())
             hist_U.append(U.copy())
             if len(hist_X) > anderson + 1:

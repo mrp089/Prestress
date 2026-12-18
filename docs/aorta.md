@@ -36,13 +36,15 @@ all volumes positive, median thickness 0.721 mm against the 0.722 mm asked for.
 
 ## The fibre architecture
 
-Two families at ±30° to the local axial direction, as in the manuscript. There
+Two families at ±30° to the local circumferential direction (±60° to the axial
+one), as in the manuscript and as Smoljkić et al. (2017) and Parikh et al. (2024)
+measure the angle. Until 2026-12-17 they sat at ±30° to the axial direction. There
 is no centreline, so the axial direction comes from the gradient of the geodesic
 distance to the inlet: Dijkstra over the surface graph (the inlet ring is found
 automatically as the widest open boundary), smoothed, then the piecewise-linear
 gradient projected into the tangent plane.
 
-Checks: `|f1| = 1.0000`, `f1 . f2 = 0.500` (exactly `cos 60°`), `|f1 . n| =
+Checks: `|f1| = 1.0000`, `f1 . f2 = -0.500` (exactly `cos 120°`), `|f1 . n| =
 2.6e-15`.
 
 ## Why the extrusion is hard, and what actually works
@@ -108,7 +110,7 @@ sigma_ef . n  =  sum_families sigma (m . n) m  =  0
 ```
 
 **exactly**, for any in-plane fibre architecture at any angle — the cylinder's
-circumferential family and the aorta's ±30° diagonal families alike. The angle
+circumferential family and the aorta's ±60° diagonal families alike. The angle
 only sets the direction *within* the tangent plane.
 
 So Eq. 9, taken literally, contributes **nothing at all**. The whole fibre

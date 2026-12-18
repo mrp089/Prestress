@@ -679,7 +679,7 @@ def recover(angle_from: str, out: Path, n_theta: int, n_r: int, n_z: int,
             max_step: float | None = None,
             fd_eps: float = 1e-3, end_load: str = "planar",
             restart: Path | None = None, store_all: bool = False,
-            feb_kw: dict | None = None) -> None:
+            feb_kw: dict | None = None, aitken_first: int = 0) -> None:
     """The 3D AIM run that recovers Table 1's deposition stretch.
 
     Two changes from the run that failed, and the first is the substantive
@@ -735,6 +735,7 @@ def recover(angle_from: str, out: Path, n_theta: int, n_r: int, n_z: int,
                   beta0=beta0, beta_min=beta_min, beta_max=beta_max,
                   anderson=anderson, qn=qn, qn_filter=qn_filter,
                   scale=scale, norm=norm, max_step=max_step,
+                  aitken_first=aitken_first,
                   verbose=True)
     X = aim.configs[-1]
     ref, spa = directed_stretches(model, X, x, frame)
@@ -770,7 +771,7 @@ def recover(angle_from: str, out: Path, n_theta: int, n_r: int, n_z: int,
                         residual=float(aim.residual[-1]),
                         residual_rel=float(aim.residual_rel[-1]),
                         # the whole trajectory, not just where it stopped:
-                        # the convergence panel of Fig. 2 needs the curve,
+                        # the convergence panel of Fig. 3 needs the curve,
                         # and re-running to recover it costs a FEBio job
                         history=[float(v) for v in aim.residual],
                         history_rel=[float(v) for v in aim.residual_rel],
@@ -801,7 +802,7 @@ def equilibrate_iterate(k: int, out: Path, angle_from: str, n_theta: int,
                         release: str = "fade",
                         feb_kw: dict | None = None,
                         release_rtol: float | None = None) -> dict | None:
-    """Fig. 2's bottom row for one stored iterate of this vessel.
+    """Fig. 3's bottom row for one stored iterate of this vessel.
 
     The same measurement as the aorta and the heart: every family held at
     its homeostatic stress, once at fixed mass and once with mass balance,
@@ -917,7 +918,7 @@ def load_run(run, k: int | None = None):
     ``run`` is the folder of a ``--recover --store-all`` run; the mesh is
     rebuilt from its ``recover.json``, so nothing but FEBio-free Python is
     needed.  ``k`` counts as the ladder does, from 1 for the starting
-    configuration (Fig. 2 draws it at 0); by default the iterate the floor
+    configuration (Fig. 3 draws it at 0); by default the iterate the floor
     criterion stops at.
     """
     from prestress.ladder import iterates_file
@@ -1059,6 +1060,9 @@ def main() -> None:
                     help="carry the families as Fung fibres at their "
                          "deposition stretch instead of at prescribed "
                          "sigma_h; same fixed point, stable forward solve")
+    ap.add_argument("--aitken-first", type=int, default=0,
+                    help="Aitken updates for this many iterations before the "
+                         "multisecant one takes over (0 = from the start)")
     ap.add_argument("--restart", type=Path, default=None,
                     help="with --recover, start from the last X_e of this "
                          "run folder or .npz, on the same mesh")
@@ -1075,7 +1079,7 @@ def main() -> None:
                          "ladder layout (iterates.npz) for --equil")
     ap.add_argument("--equil", type=int, default=None, metavar="K",
                     help="equilibrate stored iterate K of --out with every "
-                         "family at sigma_h (Fig. 2, bottom row), then stop")
+                         "family at sigma_h (Fig. 3, bottom row), then stop")
     ap.add_argument("--equil-start", choices=("forward", "image", "ramp"),
                     default="forward",
                     help="where the equilibration holds the nodes before "
@@ -1176,7 +1180,8 @@ def main() -> None:
                 norm=args.norm, jfnk=args.jfnk, kmax=args.kmax,
                 fd_eps=args.fd_eps, end_load=args.end_load,
                 restart=args.restart, store_all=args.store_all,
-                feb_kw=feb_kw, max_step=args.max_step)
+                feb_kw=feb_kw, max_step=args.max_step,
+                aitken_first=args.aitken_first)
         return
 
     if args.seed_analytic:

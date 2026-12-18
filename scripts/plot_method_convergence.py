@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Convergence of each iteration variant, on all three geometries.
 
-The top panel of Fig. 2 asks how fast the AIM residual falls on one
+The top panel of Fig. 3 asks how fast the AIM residual falls on one
 geometry.  This asks something narrower and more useful for choosing an
 iteration: with the geometry, the mesh and the forward model all held
 fixed, how does the residual fall for each way of driving the fixed
@@ -10,7 +10,7 @@ part is the whole question, because every setting in this work was tuned
 on the mouse cylinder and then assumed to carry.
 
 Two x-axes, and the difference is not cosmetic.  Against the iterate k
-(the default, matching Fig. 2) a Jacobian-free Newton step counts as one
+(the default, matching Fig. 3) a Jacobian-free Newton step counts as one
 iterate while costing ten to twenty forward solves, so the panel flatters
 it.  ``--x solves`` counts forward solves instead, which is what the
 wall clock is made of and the only axis on which the variants can be
@@ -107,7 +107,7 @@ def main() -> int:
     ap.add_argument("--out", type=Path,
                     default=Path("output/fig_method_convergence.pdf"))
     ap.add_argument("--x", choices=("iterate", "solves"), default="iterate",
-                    help="iterate k matches Fig. 2; solves is the honest "
+                    help="iterate k matches Fig. 3; solves is the honest "
                          "cost axis when a variant spends many per iterate")
     ap.add_argument("--png", action="store_true")
     for c in CASES:

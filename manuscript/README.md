@@ -22,7 +22,7 @@ Both PDFs come from the same `manuscript.tex`; `submission` just defines
 | | |
 |---|---|
 | `manuscript.tex` | the whole article, one file |
-| `references.bib` | the references, keys `ref01` … `ref33` = numbers [1] … [33] |
+| `references.bib` | the references, keys `ref01` … `ref41` = numbers [1] … [41] |
 | `figures/` | the figures the build uses |
 | `figures/original/` | the figures as extracted from the original `.docx` |
 | `style/bst/` | Springer's Vancouver numbered style |
@@ -39,22 +39,43 @@ pins the numbering.
 so a change of convention is one line. The `d` in `d = \theta`,
 `\lambda_d^\alpha` and `\sigma_{dd}` is an index and stays italic.
 
+## Notation
+
+One position for each kind of label, in the text, the captions and the figures:
+
+| position | meaning | examples |
+|---|---|---|
+| superscript | constituent: `e` elastin, `f` fiber family, `\alpha` any | `\tens{X}^{e}`, `\varphi^{f}`, `c_{1}^{f}`, `\lambda_{1}^{e}` |
+| subscript `k` | iteration, counted from 0 | `\tens{X}_{k}`, `\tens{U}_{k}`, `\beta_{k}` |
+| subscript `o` | in vivo state | `\kappa_{o}`, `\tens{G}_{o}`, `J_{o}` |
+| subscript `h` | homeostatic | `\lambda_{h}^{f}`, `\sigma_{h}^{f}` |
+| subscript `\mathrm{t}` | tissue level, weighted by the mass fraction | `\tsigma_{\mathrm{t}}^{f}` |
+
+Cylinder dimensions are lowercase in vivo (`r_{\mathrm{in}}`, `h`, `l`) and
+uppercase when elastin is free of stress (`R_{\mathrm{in}}`, `H`, `L`).
+`\|.\|` is the Euclidean norm of a vector, `\|.\|_{\infty}` the largest
+component of a nodal field, which is what `run_aim` reports as `max|U|`.
+
+Passages that still rest on superseded runs are marked `%% PENDING` in
+`manuscript.tex`.
+
 ## Figures
 
 `figure1.tex` is a TikZ drawing, `\input` straight into the float, so it sets
-in the document's own fonts and needs no build step. It replaces the `.docx`
-bitmap, which drew the formulation the paper no longer uses -- `F_in vivo`,
-`F_ef`, `F_effective` and the fiber traction `t^ef`, none of which appear in
-the text. The bitmap is kept in `figures/original/`.
+in the document's own fonts and needs no build step. Its three panels are the
+configurations of the mixture, the nodal force balance, and what the AIM and the
+G&R code exchange in one iteration. The bitmap it replaced, which drew a
+formulation the paper no longer uses, is kept in `figures/original/`.
 
 The rest are built from the archived results in the repository root's `data/`,
 by the scripts the root `Makefile` drives:
 
 | file | command |
 |---|---|
-| `figure2.pdf` | `scripts/plot_convergence.py`, in full below |
-| `figure3{a,b,c}.pdf`, `figure4{a,b,c}{1,2,3}.png` | `scripts/visualize_prestress.py --from-vtu data/vtu/{cylinder,aorta,heart}.vtu` |
-| `figure5.pdf` | `scripts/prestretch_hist.py --root data --cases cylinder aorta heart --own-axes cylinder --no-suptitle --font-scale 2.6 --title cylinder=Cylinder aorta=Aorta heart=Heart` |
+| `figure2.pdf`, Table 2 | `scripts/plot_cylinder_verification.py --from-json --no-update-panel`, which reads `figure2.json` |
+| `figure3.pdf` | `scripts/plot_convergence.py`, in full below |
+| `figure4{a,b,c}.pdf`, `figure5{a,b,c}{1,2,3}.png` | `scripts/visualize_prestress.py --from-vtu data/vtu/{cylinder,aorta,heart}.vtu` |
+| `figure6.pdf` | `scripts/prestretch_hist.py --root data --cases cylinder aorta heart --own-axes cylinder --no-suptitle --font-scale 2.6 --title cylinder=Cylinder aorta=Aorta heart=Heart` |
 
 ```bash
 python scripts/plot_convergence.py --root data --no-suptitle --font-scale 1.6 \
@@ -67,25 +88,39 @@ python scripts/plot_convergence.py --root data --no-suptitle --font-scale 1.6 \
                "aorta=130 mmHg, two diagonal families" \
                "heart=8/6 mmHg, myocyte and four collagen families" \
     --xlabel "cylinder=AIM iteration   (0 = thin-wall estimate)" \
-    --labels AIM AIM-E --out manuscript/figures/figure2.pdf
+    --labels AIM AIM-E --out manuscript/figures/figure3.pdf
 ```
 
-Figures 1, 2, 3 and 5 are vector; figures 3 and 4 carry a volume rendering
-inside them, which stays raster. The `figure4*` panels carry no text at all and are
+Figures 1, 2, 3, 4 and 6 are vector; figures 4 and 5 carry a volume rendering
+inside them, which stays raster. The `figure5*` panels carry no text at all and are
 labelled by the LaTeX tabular that lays them out.
 
-`figure3{a,b,c}` are composed, not screenshotted: `--bar-below` (the default)
+`figure4{a,b,c}` are the `_invariant.pdf` panels: the elastin invariant
+`Ibar_1^e - 3`, computed at the integration points from the archived mesh and
+displacement and averaged per element. Each case has its own view
+(`INVARIANT_VIEW` in the script): the cylinder uncut, seen from 30 degrees
+above and drawn at 0.55 of the panel's model height, since it is a 1 mm
+segment beside a whole aorta and heart; the aorta whole; the heart cut on the
+four-chamber plane. Elements whose stretch is imposed are grey: the clamped
+boundaries, and the heart's great vessels, which `vtu/heart.vtu` marks in its
+`support` array (materials 3 and 4; see `HeartMesh.GREAT_VESSELS`). The
+`_displacement.pdf` panels, `||u||`, are still written but no longer in the
+paper.
+
+The panels are composed, not screenshotted: `--bar-below` (the default)
 renders the model with no colour bar, crops it to the ink, and places it in
 matplotlib over a horizontal bar typeset with the manuscript's own preamble, so
 the bar's numerals match the caption's. The panel is written at exactly
 `--panel-height` inches, which has to equal the height the `\includegraphics`
-asks for (2.5 in), or the type is scaled off its 9 pt on the page.
+asks for (2.5 in), or the type is scaled off its 9 pt on the page. (Until
+December 2026 plotstyle's `savefig.bbox = "tight"` overrode this and cropped
+the panels to 2.41 in.)
 
 The cylinder is Latorre's vessel on the 96x6x16 mesh with the planar loaded
 end, one run for all its panels: `output/cyl_planar_deep`, archived as
 `data/aim/cylinder_planar/` (every AIM iterate and the run's `recover.json`).
-Fig. 2 equilibrates each iterate (`ladders/cylinder_planar.json`); Figs. 3A,
-4 (top) and 5 (top) show iterate 23, where the floor criterion stops.
+Fig. 3 equilibrates each iterate (`ladders/cylinder_planar.json`); Figs. 4A,
+5 (top) and 6 (top) show iterate 23, where the floor criterion stops.
 `vtu/cylinder.vtu` is written by `scripts/visualize_prestress.py --case
 cylinder --npz data/aim/cylinder_planar`, and `prestretch_cylinder.npz` by
 `scripts/prestretch_hist.py --extract cylinder --ladder
@@ -97,9 +132,9 @@ section 5). The older cylinder (`output/cyl_v3_aim_e`, 120 mmHg, `c_e = 260`
 kPa, see `docs/corrections.md` Sec. 1) is archived as
 `vtu/cylinder_ce260.vtu` and `prestretch_cylinder_ce260.npz`.
 
-The aorta panels of Figs. 3-5 come from `output/aorta_k1_p130_tight` (130
+The aorta panels of Figs. 4-6 come from `output/aorta_k1_p130_tight` (130
 mmHg, `k = 1` kPa/mm, uniform 1.4 mm surface mesh), the heart's from
-`output/heart_tight` (diastatic pressures, `k = 2` kPa/mm). Fig. 2's aorta and
+`output/heart_tight` (diastatic pressures, `k = 2` kPa/mm). Fig. 3's aorta and
 heart columns (`ladders/aorta_common.json`, `ladders/heart_common.json`) come
 from `aorta_a15b2` and `heart_a15b2`: the runs with stiffening fibers
 (`aorta_stiff_aim`, `heart_stiff_aim`, whose stress-free configurations agree

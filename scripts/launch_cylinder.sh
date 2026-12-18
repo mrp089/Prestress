@@ -275,14 +275,15 @@ l2 () {
 }
 
 fig2 () {
-  # Fig. 2's cylinder (data/ladders/cylinder_planar.json, first run as
+  # (named when the convergence figure was Fig. 2; it is Fig. 3 now)
+  # Fig. 3's cylinder (data/ladders/cylinder_planar.json, first run as
   # output/cyl_planar_deep).  The settings all three columns share:
   # Anderson 15, beta_max 2, 10 load steps, launch_tight.sh's FEBio
   # tolerances; the planar end (the default); every iterate kept, then each
   # equilibrated by hold and release with the full tangent, then collected.
   # Not COMMON: no prestretch scaling and no Anderson 5.  Before 2026-12-18
   # this was l2_r06 again with a free end (output/cyl_fig2_r06).
-  echo "Fig. 2 cylinder, every iterate kept and equilibrated:"
+  echo "Fig. 3 cylinder, every iterate kept and equilibrated:"
   local TOL="--etol 1e-16 --rtol 1e-15 --min-residual 1e-16 --max-ups 0"
   local M="--n-r 6 --n-theta 96 --n-z 16 --exact-pullback --n-steps 10"
   local A E C
@@ -309,7 +310,7 @@ unify () {
   # FEBio tolerances, 10 load steps, Anderson 5, beta_max 8, from the image,
   # absolute residual.  fig2_r06 ran the writer's default tolerances, 40
   # steps, Anderson 15, beta_max 2, from the thin-wall estimate, residual
-  # scaled by the prestretch.  One change at a time, on Fig. 2's mesh.
+  # scaled by the prestretch.  One change at a time, on Fig. 3's mesh.
   echo "Cylinder AIM, settings of the aorta and heart:"
   local TOL="--etol 1e-16 --rtol 1e-15 --min-residual 1e-16 --max-ups 0"
   local G="--recover --exact-pullback --n-r 6 --n-theta 96 --n-z 16 --tol 1e-12 --max-iter 48 --store-all"
@@ -335,11 +336,11 @@ unify () {
 }
 
 fig2equil () {
-  # Fig. 2's bottom row for the cylinder: every stored iterate of fig2_r06,
+  # Fig. 3's bottom row for the cylinder: every stored iterate of fig2_r06,
   # held where the AIM's forward solve left it and let go with every family
   # at sigma_h (mouse_dta.py --equil).  A solve that does not settle still
   # writes its row, marked as not converged.  AFTER=<job> waits for the AIM.
-  echo "Fig. 2 cylinder, equilibrations:"
+  echo "Fig. 3 cylinder, equilibrations:"
   # O and EQX pick another output folder (holding iterates.npz) and add
   # equilibration flags, e.g. EQX="--release-rtol 1e-15 $TOL"
   local O=${O:-output/cyl_fig2_r06} G="--n-steps 40 --exact-pullback --n-r 6 --n-theta 96 --n-z 16 ${EQX:-}"

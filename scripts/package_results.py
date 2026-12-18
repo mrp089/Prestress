@@ -28,8 +28,8 @@ from pathlib import Path
 # published path -> source, relative to the repository root
 CONTENTS = {
     # Latorre's vessel with the planar end, iterate 23 of cyl_planar_deep:
-    # the run behind Fig. 2's cylinder column, its prestretch histogram and
-    # Figs. 3A and 4A since 18 December 2026.  aim/cylinder_planar/ holds
+    # the run behind Fig. 3's cylinder column, its prestretch histogram and
+    # Figs. 4A and 5A since 18 December 2026.  aim/cylinder_planar/ holds
     # every iterate and the run's recover.json, from which
     # visualize_prestress.py --case cylinder --npz rebuilds the field.
     "vtu/cylinder.vtu": "output/cyl_planar_deep/fig_prestress_cylinder.vtu",
@@ -46,7 +46,7 @@ CONTENTS = {
     "vtu/cylinder_ce260.vtu": "output/cyl_v3_aim_e/fig_prestress_cylinder.vtu",
     "vtu/cylinder_ce1000.vtu": "output/cylinder/fig_prestress_cylinder.vtu",
     # The aorta is published from the 130 mmHg AIM-E run, the same one the
-    # ladder below and Figs. 3B, 4 (bottom) and 5 (bottom) come from.  The
+    # ladder below and Figs. 4B, 5 (middle) and 6 (middle) come from.  The
     # 97 mmHg elastin-load field that used to sit here is kept beside it:
     # it is what the figures showed before December 2026, and nothing else
     # in the archive would let a reader tell the two apart.

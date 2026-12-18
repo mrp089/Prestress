@@ -61,12 +61,12 @@ cp output/prestretch_aorta.npz data/
 
 echo "--- manuscript figures"
 FIGS=manuscript/figures
-cp "$LOCAL/fig_prestress_aorta_displacement.pdf" $FIGS/figure3b.pdf
+cp "$LOCAL/fig_prestress_aorta_invariant.pdf" $FIGS/figure4b.pdf
 for j in 1 2 3; do
-  cp "$LOCAL/fig_prestress_aorta_lambda$j.png" $FIGS/figure4b$j.png
+  cp "$LOCAL/fig_prestress_aorta_lambda$j.png" $FIGS/figure5b$j.png
 done
 
 echo
-echo "done.  Figures 2 and 5 show all three geometries: redraw them with the"
+echo "done.  Figures 3 and 6 show all three geometries: redraw them with the"
 echo "commands in manuscript/README.md, then update the aortic numbers in"
 echo "manuscript/manuscript.tex."

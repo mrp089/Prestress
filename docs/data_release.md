@@ -110,7 +110,7 @@ mirror or an institutional copy works without editing the code.
 | `aim/*.npz` | reference configurations and residual histories, to recompute rather than replay |
 
 `vtu/aorta.vtu` is the 130 mmHg AIM-E run, the same one `ladders/aorta_p130_aim_e.json`
-and `prestretch_aorta.npz` come from and the one Figs. 3B, 4 (middle) and 5
+and `prestretch_aorta.npz` come from and the one Figs. 4B, 5 (middle) and 6
 (middle) show, and `vtu/heart.vtu` is `output/heart_tight`, which stands in the
 same relation to `ladders/heart_aim_e.json` and `prestretch_heart.npz`. Each of
 their predecessors is packed beside them under its own name rather than
@@ -143,5 +143,5 @@ independent routes imply the manuscript actually used
 `c_e = 1000` kPa, where the same stretch is 1.028. The two disagree because
 they answer different questions, not because one is wrong, so both are
 packed. Until December 2026 the 1000 kPa field was published as
-`vtu/cylinder.vtu`, which meant the archive could not redraw Figs. 3A and 4A;
+`vtu/cylinder.vtu`, which meant the archive could not redraw Figs. 4A and 5A;
 it now can.

@@ -60,7 +60,20 @@ class HeartMesh:
     # Materials 1-4 are myocardium and carry the prescribed fibre stress;
     # material 5 is the great vessels, a soft isotropic support with no
     # myocardium and so no homeostatic state of its own.
+    #
+    # NOTE: that reading follows the BACI deck's material names
+    # (docs/heart.md), and the mesh does not bear it out.  By where the
+    # elements sit: 1 touches the LV and RV endocardium (both ventricles),
+    # 2 the LA and RA endocardium (the atria), 3 and 4 the vessel springs
+    # of dsurf20 (62 % of their elements; their nodes move a median 0.01 mm
+    # against 0.27 mm elsewhere), and 5 touches no chamber and only 1.3 %
+    # of it the vessel springs -- an epicardial layer in the grooves.  So
+    # the great vessels are 3 and 4.  MYOCARDIUM is left as it was because
+    # Fig. 6 and the heart's prestretch numbers rest on it; changing it
+    # means redrawing those.  The FE model is not affected: every element
+    # gets the same mixture.
     MYOCARDIUM = (1, 2, 3, 4)
+    GREAT_VESSELS = (3, 4)
 
     def myocardial_nodes(self) -> np.ndarray:
         """Boolean mask over nodes touched by a myocardial element.

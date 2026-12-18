@@ -4,6 +4,10 @@ Overnight debugging, 17-18 December 2026. Question: why do the AIM residual
 and the G&R equilibration converge so differently on Latorre's cylinder than
 on the heart, and can the three cases run with the same settings and inputs?
 
+Figure numbers in this note are those of 18 December 2026. The verification
+figure has since become Fig. 2, so Fig. 2 here is Fig. 3 in the manuscript,
+and Figs. 3, 4 and 5 here are Figs. 4, 5 and 6.
+
 ## Short answer
 
 Updated in the morning of 18 December after the planar-end runs (section 5);
