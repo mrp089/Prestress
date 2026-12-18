@@ -6,28 +6,46 @@ on the heart, and can the three cases run with the same settings and inputs?
 
 ## Short answer
 
-Three separate things were mixed together; the fourth point answers the
-settings question.
+Updated in the morning of 18 December after the planar-end runs (section 5);
+sections 1-4 keep the night's reasoning as it was found.
 
-1. **The AIM is slower on the cylinder because of its parameters, not its
-   settings.** The AIM rebuilds every fibre's deposition stretch from the
-   current reference, so at the image only elastin depends on X. The forward
-   solve that turns that imbalance into a displacement carries the fibres'
-   stiffness as well. One AIM step therefore corrects X by roughly
-   k_e / (k_e + k_f) of what it should, and that ratio is 0.05-0.17 on the
-   cylinder, 0.72 on the heart and 0.94-0.99 on the aorta (table below). The
-   same ratio predicts how far each iterate sits from the converged reference
-   relative to its residual, and it matches all three ladders.
-2. **The G&R test amplifies the cylinder's error for the same reason, and
-   its sigma_h state is unstable.** With every family held at sigma_h the
-   fibres lose their stiffness and add the softening of a constant stress
-   (the soap-bubble effect). The cylinder's wall misses the thin-wall
-   stability bound 2 mu lam_r^2 > sum phi sigma_h n_theta^4 by 13x; the heart
-   clears it by about 50x and the aorta by 120x or more. Hold-and-release still
-   finds the equilibrium nearest the image, because Newton does not care
-   whether an equilibrium is stable, but the displacement it measures is
-   about 50x the AIM residual instead of about 1x.
-3. **The mass-balance runs failed for a reason unrelated to either: a wrong
+1. **Most of the difference was the cylinder's free loaded end.** Tying
+   every node of the loaded end to one axial displacement (FEBio linear
+   constraints, `--end-load planar`, the plane-sections condition of the
+   thin- and thick-wall solutions) and changing nothing else, on Fig. 2's
+   mesh with the common settings:
+   - the AIM reaches 2.0e-12 mm at iterate 21, against 1.7e-8 mm after 48
+     with the free end. Through iterate 17 it falls 0.39 decades per
+     iterate, against 0.11 with the free end, 0.26 on the aorta and 0.83
+     on the heart;
+   - every G&R release converges under both laws, iterates 1-3 included,
+     and none is wrinkled;
+   - the G&R displacement over the AIM residual falls from a median of
+     51 (fixed mass) and 92 (mass balance) to 5 and 7, over the iterates
+     above the floors (ranges 7-156 and 16-232 before, 2-19 and 1-49
+     after);
+   - the stretch field no longer varies along the axis, and the recovered
+     det G_e is 1.003 instead of 1.026 (Table 1: 1.000).
+2. **What remains of the difference is the parameters.** The cylinder's
+   G&R ratio is still about 5x the heart's (1.1-1.8). That is the AIM's
+   sensitivity: one AIM step corrects X by about k_e / (k_e + k_f) of what
+   it should, 0.05-0.17 on the cylinder against 0.72 on the heart and
+   0.94-0.99 on the aorta, so an iterate's reference sits about 6x its
+   residual from the answer, and the G&R test measures that distance
+   (section 1).
+3. **The cylinder's sigma_h equilibrium at the image is unstable; the
+   heart's and aorta's are not.** Scaling the release's pressure by 0.99
+   and 1.01 at the converged iterate moves the lumen out by 6e-4 mm and in
+   by 6e-4 mm, under both laws: the radius falls as the pressure rises, as
+   the thin-wall criterion (missed by 13x) predicts. Ramping the load from
+   zero lands 0.63 mm from the image at every iterate, on the stable
+   branch, while the heart's and aorta's ramps reach the image.
+   Hold-and-release finds the unstable equilibrium because Newton
+   converges to the nearest root whether it is stable or not. The Methods
+   sentence is therefore right that the state is unstable, but the test is
+   possible; on the cylinder it measures the distance to an equilibrium
+   that a G&R simulation would leave.
+4. **The mass-balance runs failed for a reason unrelated to either: a wrong
    tangent in the plugin.** FEBio's three-field domain takes the material's
    deviatoric tangent as a major-symmetric tensor. The mass-balance factor
    (1 - phi_e J_o/J)/phi_c0 has no potential, so its true tangent is not
@@ -37,34 +55,29 @@ settings question.
    the cylinder (4). What I reported yesterday as "a round-off stall" was this.
    Fixed mass does have a potential (W = phi sigma_h J_o ln lambda-bar), which
    is why every fixed-mass run converged quadratically.
-4. **One set of settings now runs all three.** AIM: Anderson 15,
-   beta_max 2, 10 load steps, FEBio etol 1e-16, rtol 1e-15,
-   min_residual 1e-16, max_ups 0. Equilibration: hold at the forward
-   solution, fade, release floor 1e-15, full tangent, the hold's free node
-   inside the wall. The FEBio tolerances and load steps made no difference.
-   The AIM settings mattered only in one combination: the heart's and
-   aorta's old Anderson 5 with beta_max 8 makes the cylinder 20x slower.
-   With the common settings the cylinder's AIM is unchanged, the aorta
-   reaches its floor 4 iterates sooner, and the heart stays within 13% of
-   its Fig. 2 run at every iterate and reaches the same 1e-10 mm floor at
-   iterate 14. The one setting that cannot be shared is the cylinder's
-   start: from the image its AIM fails under every variant tried, because
-   its reference lies about half the radius away.
-5. **The cylinder's G&R test has a second equilibrium, at its loaded free
-   end.** Four of the cylinder's roughly 180 converged releases (two runs,
-   two laws) end with a wrinkle of four or six circumferential waves at the
-   end that carries the dead axial load; every other release is
-   axisymmetric to 1e-8 mm. The same iterate, released twice, landed once
-   on each branch, and only the wrinkled one sits far above the trend
-   (iterate 10: 3.6e-3 against 1.8e-3 mm). The heart and aorta have no free
-   edge: their openings are clamped. Section 4.
+5. **One set of settings runs all three.** AIM: Anderson 15, beta_max 2,
+   10 load steps, FEBio etol 1e-16, rtol 1e-15, min_residual 1e-16,
+   max_ups 0. Equilibration: hold at the forward solution, fade, release
+   floor 1e-15, full tangent, the hold's free node inside the wall. With
+   them the aorta reaches its floor 4 iterates sooner and the heart stays
+   within 13% of its Fig. 2 run and reaches the same 1e-10 mm floor. The
+   inputs differ only where the geometry needs it: material, element type
+   and boundary conditions (the aorta's and heart's clamped openings, the
+   cylinder's symmetry planes and, if adopted, its planar end). The one
+   setting that cannot be shared is the cylinder's start, the thin-wall
+   estimate: from the image its AIM fails, because its reference lies
+   about half the radius away.
 
-With the tangent fixed, Fig. 2's cylinder column now shows the same test
-as the aorta and heart, under the same law (mass balance): 42 of 45
-equilibrations converge, at 16-235x the AIM residual (fixed mass: all 45,
-7-157x). Iterates 1-3 still fail under mass balance. The figure and caption
-are committed (9e2e40f); the Methods sentence saying the test is not
-possible for the cylinder is not changed and now contradicts the figure.
+What I would change, for you to decide: give the cylinder the planar end
+(one line in `cylinder_model`, already in the code as an option), redraw
+Fig. 2 from the planar ladder, and reword the Methods sentence on the
+cylinder's G&R test (point 3). The draft figure and the numbers are in
+section 5.
+
+With the tangent fixed and the free end, Fig. 2's committed cylinder column
+(9e2e40f) shows 42 of 45 mass-balance equilibrations converging, at 16-235x
+the AIM residual (fixed mass: all 45, 7-157x); iterates 1-3 fail, and
+iterate 4 sat on the wrinkled branch of section 4.
 
 ![](cylinder_vs_heart.png)
 
@@ -131,11 +144,13 @@ tangent):
 | 100x | 644, stable 8x | 1.3-3.5 | converges everywhere, 0.7-2.4 |
 
 At 100x the cylinder looks like the heart: both laws converge and the
-equilibrated state sits within 1-3x the AIM residual of the image. So the
-size of the cylinder's G&R ratio is a property of Eq. 3 applied to a
-fibre-dominated wall, not of the cylinder's mesh, boundary conditions or
-solver settings. Clamping the length instead of the dead end load does not
-change the criterion.
+equilibrated state sits within 1-3x the AIM residual of the image. I concluded
+from this that the size of the cylinder's G&R ratio is a property of Eq. 3
+applied to a fibre-dominated wall, not of the cylinder's mesh, boundary
+conditions or solver settings. Section 5 corrects the boundary-condition
+part: the free loaded end accounted for about 8x of the ratio, and with the
+end kept planar the ratio is about what the AIM's sensitivity predicts. The
+instability itself is real (section 5, pressure test).
 
 ## 3. The plugin's tangent
 
@@ -240,12 +255,160 @@ model and the thin-wall analysis describe. The common-settings draft shows
 it as measured, so iterates 10 and 14 sit 2x and 1.7x above their
 neighbours' trend.
 
-Two set-ups would remove the branch, neither tried: keep the loaded end
-planar (every end node with the same axial displacement, which FEBio can
-impose as linear constraints, the plane-sections assumption of the
-thick-wall solution) or clamp the end ring in its plane. Both change the
-cylinder's input file, and the second also changes the AIM's answer near
-the end.
+Two set-ups would remove the branch: keep the loaded end planar (every
+end node with the same axial displacement, which FEBio can impose as
+linear constraints, the plane-sections assumption of the thick-wall
+solution) or clamp the end ring in its plane. The first was tried and does
+(section 5); the second would also change the AIM's answer near the end
+and was not tried.
+
+## 5. A planar loaded end
+
+Set-up. Every node of the loaded end (z = l) is tied in z to one leader
+node by FEBio 4 `linear constraint` BCs, which FEBio imposes exactly by
+elimination. Radial and circumferential motion of the end stay free, so
+the end still expands; only its axial warping is removed. FEBio drops a
+nodal load on an eliminated dof: the first attempt left the end unloaded,
+and the AIM's first iterate shortened the cylinder from 1.0 to 0.59 mm.
+The whole end force (41.866 mN) therefore acts on the leader, which through
+the constraints is the same load on a planar end. A hold leaves the tied
+dofs to equilibrium. The runs below used a scratch wrapper
+(`scratch_planar_end.py` in `~/repos/Prestress-l2`); the same thing is now
+`cylinder_model(end_load="planar")` and `mouse_dta.py --end-load planar`,
+which reproduces the wrapper's 48x3x8 AIM to every printed digit
+(8.760189e-5 mm at iterate 4) and its fixed-mass release (6.5856e-3 mm).
+The default is still the free end.
+
+AIM, Fig. 2's mesh (96x6x16) and the common settings, max|U_k| in mm
+(`cyl_planar_deep`, 30 iterates; the aorta and heart are the
+common-settings runs of section "Can the three run with the same
+settings?"):
+
+| k | cylinder, free end | cylinder, planar end | aorta | heart |
+|---|---|---|---|---|
+| 1 | 1.8e-3 | 1.2e-3 | 1.19 | 1.15 |
+| 5 | 1.1e-4 | 2.2e-5 | 7.5e-2 | 6.1e-4 |
+| 10 | 4.8e-5 | 6.0e-8 | 3.3e-3 | 3.6e-8 |
+| 15 | 1.6e-5 | 2.5e-9 | 1.7e-4 | floor |
+| 20 | 7.0e-6 | 2.3e-12 | 6.6e-6 | |
+| 30 | 1.1e-6 | 2.0e-12 | 1.7e-8 | |
+| floor | 1.7-4.5e-8 over 41-48 | 2.0e-12 from 21 | 2.2e-9 from 34 | 1.0e-10 from 14 |
+
+Through iterate 17 the planar cylinder falls 0.39 decades per iterate,
+against 0.11 with the free end, 0.26 on the aorta and 0.83 on the heart.
+Iterate 18 rises to 1.2e-9 mm and iterate 19 falls to 5.4e-12 mm, after
+which the residual stays between 2.0e-12 and 2.1e-12 mm. A second run,
+with the default stopping tolerance (`cyl_planar`, stopped at iterate 17
+below 1e-9 mm), matches it to four or five digits through iterate 8 and
+by 6% or better after that, the kind of run-to-run drift two free-end runs
+showed after iterate 30.
+
+The recovered medians of G_e (circumferential, axial, radial, det) are
+1.8735, 1.6225, 0.3300, 1.0032 against 1.8775, 1.6225, 0.3368, 1.0259 with
+the free end and Table 1's 1.90, 1.62, 0.3249, 1.000. The circumferential
+stretch per element, sorted by radius, is the same at all 16 axial
+stations to 8e-10. With the free end it differs from the station next to
+z = 0 by 1e-4 at z < l/4, 1e-3 at mid-length, 4e-3 at z = 0.75 l and 2e-2
+at the end ring: the end's disturbance reaches the symmetry plane.
+
+G&R test, the same ladder, hold at the forward solution, fade, full
+tangent, interior free node. Every release of all 30 iterates converges
+under both laws, iterates 1-3 included:
+
+| iterates | fixed mass / AIM | mass balance / AIM |
+|---|---|---|
+| free end (`cyl_u_a15b2`), 1-48 | 7-156, median 51 | 16-232, median 92; 1-3 fail |
+| planar end, 1-18 | 2.2-19, median 5.2 | 0.9-49, median 7.1 |
+| planar end, 19-30 | 30-78 | 25-58 |
+| heart (Fig. 2 ladder) | 1.1-1.8 | 1.1-2.2 |
+| aorta (common settings) | 1.0-1.4 | 1.0-1.4 |
+
+From iterate 19 the AIM residual is at its floor of 2e-12 mm and every
+release ends at 1.2-1.6e-10 mm, the equilibration's own floor (the heart's
+is 1.8-2.2e-10), so those ratios compare two floors rather than an iterate
+with its equilibrium. No release is wrinkled: the largest
+non-axisymmetric part in the ladder is 3.3e-8 mm (iterate 3, fixed mass,
+on 1.6e-3 mm of axisymmetric motion), and below 1e-8 mm in all but four of
+the 60 releases (`output/modes_cyl_planar_deep.txt`).
+
+The remaining ratio of about 5 is what section 1 predicts from the AIM's
+sensitivity (6 for the hoop direction, 19 axially): the planar end removed
+the amplification the free end added, not the cylinder's own.
+
+Is the sigma_h state stable? Two tests, both with the planar end:
+
+- Ramp instead of hold (`--equil-start ramp`, iterates 1, 2, 3, 4, 8, 12
+  and 17). Every ramp converges, under both laws, to a state 0.63 mm from
+  the image (fixed mass 0.633-0.641 mm, mass balance 0.629-0.632 mm),
+  including at iterate 17, whose AIM residual is 7e-10 mm. The heart's and
+  aorta's ramps reach the image.
+- Pressure scaled by 0.99 and 1.01 in the hold and the release
+  (`scratch_ptest.py`, iterates 8 and 17, both laws converge):
+
+  | | lumen, p x 0.99 | lumen, p x 1.01 | outer wall, 0.99 | outer wall, 1.01 |
+  |---|---|---|---|---|
+  | fixed mass | +5.7e-4 mm | -5.8e-4 mm | +2.6e-4 | -2.7e-4 |
+  | mass balance | +6.0e-4 mm | -6.1e-4 mm | +2.9e-4 | -3.0e-4 |
+
+  (mean radial change against p x 1, the same at both iterates to the
+  digits shown). The radius falls as the pressure rises: the image's
+  sigma_h equilibrium is on the falling branch of the pressure-radius
+  curve, which under a prescribed pressure is unstable. The ramp, which
+  follows the rising branch from zero load, ends on the stable equilibrium
+  0.63 mm away.
+
+So the thin-wall criterion of section 2 (missed by 13x) holds in 3D.
+Hold-and-release finds the unstable equilibrium because Newton converges
+to the nearest root whatever its stability. That makes the test
+well-defined on the cylinder, but what it measures there is the distance
+to a state that a G&R simulation with every family held at sigma_h would
+leave. This is a property of that model with Latorre's parameters (elastin
+too soft for its fibres at lambda_theta = 1.9), not of the numerics.
+Whether Latorre and Humphrey's own stability analysis, with a finite
+stress-mediated gain instead of every family held at sigma_h, gives the
+same answer for these parameters I have not checked.
+
+One more equilibrium, near an early iterate. On the coarse 48x3x8 mesh the
+wrapper's and the code's iterate-1 inputs differ only by round-off (1e-17
+in the holding forces), yet the mass-balance releases ended 3.28e-2 and
+4.47e-3 mm from the image. The first carries a non-axisymmetric part of
+1.5e-2 mm rms, an n = 2 axial mode along the whole length (half-wave
+l/4, symmetric about mid-length), larger than its axisymmetric part. It is
+not an end effect and the planar end does not remove it. Its iterate is
+far from converged (1.3e-3 mm); none of the 60 releases on Fig. 2's mesh
+found such a branch.
+
+Mesh study. The planar end was also run on the five meshes of the L2 study
+(`cyl_l2p_r03` to `r12`, the study's own settings: 40 load steps,
+Anderson 15, 30 iterates, no restart). Over z < l/4, which is where
+`l2_convergence.py` measures, it changes the errors in the third digit:
+e_X 0.800% against 0.795% and e_G 4.778% against 4.777% at n_r = 3, e_X
+0.450% against 0.446% and e_G 3.550% against 3.549% at n_r = 4, orders 2.00
+and 1.03. Its AIM converges further: 6.9e-11 mm after 30 iterates against
+2.5e-10 after 45 at n_r = 3, and 1.9e-11 from scratch against 1.2e-10 with
+a restart at n_r = 4. The finer levels were still running at the time of
+writing.
+
+What adopting it would change:
+
+- `cylinder_model`'s default end load to `planar` (and `--end-load` in
+  `mouse_dta.py`), and the cylinder's Fig. 2 ladder and mesh study rerun
+  with it. The draft figure below uses the planar ladder; the mesh study's
+  table changes in the third digit.
+- Methods, cylinder set-up: "One end of the segment was held in the axial
+  direction. The other end carried the axial force f ..." would read
+  something like "... The other end was kept planar and carried the axial
+  force f ...".
+- Methods, the G&R test: "The test is not possible for the cylinder, where
+  this state is unstable" is no longer right as written. The test runs;
+  its equilibrium is unstable. The test is also described as a reload,
+  which is the ramp; all three now use the hold and release.
+
+![](fig2_draft_planar.png)
+
+Draft of Fig. 2 with the common settings: cylinder with the planar end
+(iterates 0-22 of `cyl_planar_deep`), aorta `aorta_common`, heart
+`heart_common`. Not written to `manuscript/figures/`.
 
 ## Settings that differed
 
@@ -279,7 +442,8 @@ move X_e away from Latorre's answer.
 
 Yes, except for the cylinder's start, which cannot be the image. The
 heart and aorta move to the cylinder's Anderson 15 with beta_max 2 and
-everything else is shared.
+everything else is shared. The inputs differ where the geometry needs it;
+for the cylinder that should include the planar end of section 5.
 
 AIM. Fig. 2's cylinder mesh (96x6x16), from the thin-wall estimate,
 max|U_k| in mm. Every run but the first uses the heart's FEBio tolerances

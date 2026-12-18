@@ -1009,11 +1009,13 @@ def main() -> None:
                     help="rebuild the fibre pull-back from each iterate")
     ap.add_argument("--bulk-ratio", type=float, default=None,
                     help="K / c_e; default 1000 (see build)")
-    ap.add_argument("--end-load", choices=("nodal", "pressure"),
+    ap.add_argument("--end-load", choices=("nodal", "pressure", "planar"),
                     default="nodal",
                     help="how the axial tether is applied; 'pressure' is the "
                          "follower traction used before 2026-12-16, kept to "
-                         "reproduce those runs (see cylinder_model)")
+                         "reproduce those runs; 'planar' is 'nodal' with the "
+                         "loaded end kept plane (see cylinder_model). Give "
+                         "the same value to --recover and --equil")
     ap.add_argument("--constitutive", action="store_true",
                     help="carry the families as Fung fibres at their "
                          "deposition stretch instead of at prescribed "

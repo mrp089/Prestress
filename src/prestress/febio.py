@@ -72,6 +72,10 @@ class FEModel:
     # mesh does, which is what a comparison against an imposed resultant
     # needs.
     nodal_loads: np.ndarray | None = None  # (n_node, 3) dead forces [mN]
+    # Exact linear constraints u_follower = u_leader in one axis, written as
+    # FEBio 4 "linear constraint" BCs and imposed by elimination.  FEBio
+    # drops a nodal load on an eliminated dof, so a follower carries none.
+    ties: tuple = ()                       # (follower, leader, axis) triples
 
     @property
     def n_node(self) -> int:
@@ -169,17 +173,39 @@ def cylinder_model(mesh: CylinderMesh, axial_stress: float = 0.0,
     pressure over the *reference* surface, which here is the AIM iterate, and
     that annulus is larger than the imaged one by ``1/(G_theta G_r)`` -- a
     factor of about 1.6, not a correction of a third of a per cent.
+
+    ``planar`` is ``nodal`` with the loaded end kept plane: every end node
+    moves axially with one leader node, through exact linear constraints,
+    and the whole end force acts on the leader (FEBio drops a nodal load on
+    a constrained dof).  Radial and circumferential motion stay free.  This
+    is the plane-sections condition of the thin- and thick-wall solutions,
+    so the FE state no longer varies along the axis.  With the free end the
+    dead forces cannot match the thick wall's ``sigma_zz(r)`` either, and
+    the end disturbance they cause reaches the symmetry plane on Latorre's
+    cylinder (``lam_theta`` off by 2e-2 at the end, 4e-3 at mid-length,
+    1e-4 at ``z = 0``).  Under every family at ``sigma_h`` that free edge is
+    also where the G&R test finds a second, wrinkled equilibrium, and it
+    slows the AIM about 3x per iterate (docs/cylinder_vs_heart.md).
     """
-    if end_load not in ("nodal", "pressure"):
-        raise ValueError(
-            f"end_load must be 'nodal' or 'pressure', not {end_load!r}")
-    surfaces, pressures, nodal = {}, (), None
+    if end_load not in ("nodal", "pressure", "planar"):
+        raise ValueError(f"end_load must be 'nodal', 'pressure' or "
+                         f"'planar', not {end_load!r}")
+    surfaces, pressures, nodal, ties = {}, (), None, ()
     if axial_stress:
         if end_load == "pressure":
             surfaces = {"end": cylinder_top_facets(mesh)}
             pressures = (("end", -float(axial_stress)),)
         else:
             nodal = end_nodal_forces(mesh, axial_stress)
+    if end_load == "planar":
+        z = np.asarray(mesh.nodes)[:, 2]
+        end = np.flatnonzero(np.isclose(z, z.max(), rtol=0.0, atol=1e-9))
+        leader = int(end[0])
+        ties = tuple((int(i), leader, 2) for i in end[1:])
+        if nodal is not None:
+            followers = end[1:]
+            nodal[leader, 2] += nodal[followers, 2].sum()
+            nodal[followers, 2] = 0.0
     return FEModel(
         nodes=mesh.nodes, elements=mesh.hexes, facets=mesh.inner_facets,
         elem_type="hex8", facet_type="quad4",
@@ -188,6 +214,7 @@ def cylinder_model(mesh: CylinderMesh, axial_stress: float = 0.0,
              ("bcy", "fix_y", (0, 1, 0)),
              ("bcz", "fix_z", (0, 0, 1))),
         surfaces=surfaces, pressures=pressures, nodal_loads=nodal,
+        ties=ties,
     )
 
 
@@ -320,13 +347,25 @@ def _fmt_nodesets(sets: dict) -> str:
     )
 
 
-def _fmt_bcs(bcs) -> str:
-    return "\n".join(
+def _fmt_bcs(bcs, ties=()) -> str:
+    out = [
         f'    <bc name="{name}" type="zero displacement" node_set="{nset}">\n'
         f"      <x_dof>{x}</x_dof><y_dof>{y}</y_dof><z_dof>{z}</z_dof>\n"
         "    </bc>"
         for name, nset, (x, y, z) in bcs
-    )
+    ]
+    # FEBio 4: <node>/<dof> is the eliminated dof, set to the sum of
+    # value * child dof.
+    out += [
+        f'    <bc name="tie{f + 1}" type="linear constraint">\n'
+        f"      <node>{f + 1}</node>\n"
+        f"      <dof>{'xyz'[a]}</dof>\n"
+        f"      <child_dof><node>{lead + 1}</node><dof>{'xyz'[a]}</dof>"
+        "<value>1</value></child_dof>\n"
+        "    </bc>"
+        for f, lead, a in ties
+    ]
+    return "\n".join(out)
 
 
 def _fmt_node_map(name: str, values: np.ndarray) -> str:
@@ -508,7 +547,7 @@ def _assemble(
   </MeshDomains>
 {meshdata_block}\
   <Boundary>
-{_fmt_bcs(model.bcs)}
+{_fmt_bcs(model.bcs, getattr(model, "ties", ()))}
   </Boundary>
   <Loads>
     <surface_load name="luminal_pressure" type="pressure" surface="lumen">
@@ -919,7 +958,12 @@ def _indent(block: str, n: int) -> str:
 
 
 def _fixed_dofs(model) -> list[set[int]]:
-    """0-based node ids held fixed in x, y and z by the model's own BCs."""
+    """0-based node ids whose x, y and z the model's own BCs constrain.
+
+    Held fixed, or tied by a linear constraint.  A hold leaves both alone:
+    a tied end is set by the dead load and its held neighbours, so it needs
+    no holding force.
+    """
     sets = (model.nodesets if isinstance(model.nodesets, dict)
             else dict(model.nodesets))
     fixed: list[set[int]] = [set(), set(), set()]
@@ -928,6 +972,8 @@ def _fixed_dofs(model) -> list[set[int]]:
         for a in range(3):
             if dofs[a]:
                 fixed[a] |= ids
+    for follower, leader, a in getattr(model, "ties", ()):
+        fixed[a] |= {int(follower), int(leader)}
     return fixed
 
 
