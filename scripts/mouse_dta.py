@@ -841,8 +841,8 @@ def equilibrate_iterate(k: int, out: Path, angle_from: str, n_theta: int,
     # moves the wall.  On 48 x 3 x 8 at the converged iterate the defaults
     # left the faded release 1.1e-6 mm from the image and the jump 7.3e-7;
     # tightened, both give 7.32e-7.
-    tol = dict(rtol=1e-15, etol=1e-16, min_residual=1e-16, max_ups=0,
-               **(feb_kw or {}))
+    tol = {**dict(rtol=1e-15, etol=1e-16, min_residual=1e-16, max_ups=0),
+           **(feb_kw or {})}
     kw = dict(families=families, growth=True, n_steps=n_steps, start=start,
               release=release, on_failure="return",
               release_rtol=release_rtol, **tol)

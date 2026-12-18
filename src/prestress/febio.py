@@ -891,12 +891,25 @@ def holding_forces(react: np.ndarray, model) -> np.ndarray:
 
 
 def _lone_node(model, n_node: int) -> int:
-    """The node a hold leaves unprescribed (see ``_carry_to``)."""
+    """The node a hold leaves unprescribed (see ``_carry_to``).
+
+    FEBio needs one free equation, so one node finds its own equilibrium
+    among held neighbours.  It is taken inside the wall, among the free
+    nodes shared by the most elements, where no load acts on it.  The
+    middle free node by number sat on the cylinder's pressurised lumen,
+    and on that unstable sigma_h problem it was enough to change the
+    answer: iterate 4's mass-balance release settled at 2.04e-2 mm from
+    the image with it and at 9.63e-3 mm with an interior node, the value
+    a start from the fixed-mass equilibrium also reaches.
+    """
     pinned = set().union(*_fixed_dofs(model))
     free = [i for i in range(n_node) if i not in pinned]
     if not free:
         raise ValueError("every node is fixed; nothing to carry")
-    return free[len(free) // 2]
+    count = np.bincount(np.asarray(model.elements).ravel(), minlength=n_node)
+    most = max(count[i] for i in free)
+    inner = [i for i in free if count[i] == most]
+    return inner[len(inner) // 2]
 
 
 def _indent(block: str, n: int) -> str:
